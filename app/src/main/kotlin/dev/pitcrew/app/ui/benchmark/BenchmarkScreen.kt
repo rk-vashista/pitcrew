@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.pitcrew.app.R
 import dev.pitcrew.app.benchmark.BenchSlot
 import dev.pitcrew.app.ui.components.PitcrewCard
@@ -222,7 +223,7 @@ private fun SpeedBar(fraction: Float, value: String, label: String, group: Strin
     Column(modifier = Modifier.padding(bottom = Spacing.Xxs)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = PitcrewTheme.text.monoLarge, color = MaterialTheme.colorScheme.primary)
+            Text(value, style = PitcrewTheme.mono.copy(fontSize = 16.sp), color = MaterialTheme.colorScheme.primary)
         }
         Box(
             modifier = Modifier

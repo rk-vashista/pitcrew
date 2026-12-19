@@ -44,7 +44,6 @@
     <!-- Onboarding -->
     <string name="onboarding_step_count">Step %1$d of %2$d</string>
     <string name="onboarding_back">Back</string>
-    <string name="onboarding_skip">Skip</string>
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_not_now">Not now</string>
     <string name="onboarding_allowed">Allowed</string>
@@ -64,12 +63,10 @@
     <string name="crew_step_title">Pick your crew</string>
     <string name="crew_step_body">Pitcrew needs a few small models. They download once and then work with no connection.</string>
     <string name="crew_step_listener_title">Listener</string>
-    <string name="crew_step_listener_hint">Moonshine is fastest. Whisper is the other proven choice.</string>
     <string name="crew_step_recommended">Recommended</string>
     <string name="crew_step_smarter_title">Smarter replies</string>
     <string name="crew_step_smarter_body">Adds %1$s for open-ended questions. Needs about %2$s of RAM.</string>
     <string name="crew_step_also_included">Also included</string>
-    <string name="crew_step_total">Download size</string>
     <string name="crew_step_wifi">Use Wi-Fi if you can. Downloads resume if they are interrupted, and you can carry on while they run.</string>
     <string name="crew_step_download">Download crew · %1$s</string>
     <string name="crew_step_retry">Try again · %1$s</string>
@@ -116,7 +113,6 @@
     <string name="car_allow">Allow Bluetooth</string>
     <string name="car_pick">Choose your car</string>
     <string name="car_none_paired">No paired devices. Pair your car in Bluetooth settings, then return here.</string>
-    <string name="cd_car_selected">%1$s is your car</string>
 
     <string name="done_title">You are ready</string>
     <string name="done_how_title">How it works</string>
@@ -147,7 +143,6 @@
     <string name="permission_bluetooth">Bluetooth</string>
 
     <!-- Crew slots -->
-    <string name="model_slot_thinker">Thinker</string>
     <string name="model_slot_line">%1$s · %2$s</string>
 
     <!-- Drive -->
@@ -267,4 +262,116 @@
     <string name="bench_hint_thinker">Fixed prompt, at most 64 tokens.</string>
     <string name="cd_bench_run">Run benchmark for %1$s</string>
     <string name="cd_bench_bar">%1$d percent of the fastest %2$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Changes apply right away, even during a drive.</string>
+    <string name="settings_section_listening">Listening</string>
+    <string name="settings_section_messages">Messages</string>
+    <string name="settings_section_voice">Voice and thinking</string>
+    <string name="settings_section_car">Your car</string>
+    <string name="settings_section_permissions">Permissions</string>
+    <string name="settings_section_crew">Crew</string>
+    <string name="settings_section_about">About</string>
+
+    <string name="setting_wake_word">Hey Pitcrew</string>
+    <string name="setting_wake_word_summary">Listen for the wake phrase during a drive. Turn it off to use only the button.</string>
+    <string name="setting_sensitivity">Wake word sensitivity</string>
+    <string name="setting_sensitivity_summary">Higher wakes more easily, with more false wakes.</string>
+    <string name="setting_follow_up">Follow-up window</string>
+    <string name="setting_follow_up_summary">How long Pitcrew keeps listening after it speaks, so you can answer without the wake word.</string>
+    <string name="setting_off">Off</string>
+
+    <string name="setting_announce">Announce messages</string>
+    <string name="setting_announce_summary">Read new messages aloud as they arrive.</string>
+    <string name="setting_read_mode">What to read</string>
+    <string name="setting_read_mode_always">Always</string>
+    <string name="setting_read_mode_ask">Ask first</string>
+    <string name="setting_read_mode_sender">Sender only</string>
+    <string name="setting_read_mode_always_summary">Reads who it is from and the whole message.</string>
+    <string name="setting_read_mode_ask_summary">Says who it is from, then asks “read it?” before the message.</string>
+    <string name="setting_read_mode_sender_summary">Says who it is from and never reads the message.</string>
+
+    <string name="setting_speech_rate">Speech rate</string>
+    <string name="setting_speech_rate_summary">How fast Pitcrew talks. 1.00× is normal.</string>
+    <string name="setting_system_voice">Use the system voice</string>
+    <string name="setting_system_voice_summary">Speak with Android’s own voice instead of the Piper voice from your crew. Lighter, but less natural.</string>
+    <string name="setting_use_thinker">Use the thinker</string>
+    <string name="setting_use_thinker_summary">Let the language model handle requests that simple rules miss. Off is faster and uses less memory.</string>
+
+    <string name="setting_car_devices">Car devices</string>
+    <string name="setting_car_devices_summary">Bluetooth devices that count as your car.</string>
+    <string name="setting_car_none">No car chosen yet.</string>
+    <string name="setting_car_add">Add a car</string>
+    <string name="setting_car_remove">Remove %1$s</string>
+    <string name="setting_car_prompt">Offer to start when the car connects</string>
+    <string name="setting_car_prompt_summary">Posts a “Start driving” notification. It never starts the microphone by itself.</string>
+    <string name="setting_car_stop">End the drive when the car disconnects</string>
+    <string name="setting_car_stop_summary">Stops listening when the last car device disconnects.</string>
+    <string name="car_dialog_title">Choose your car</string>
+    <string name="car_dialog_empty">No other paired devices. Pair your car in Bluetooth settings first.</string>
+    <string name="car_dialog_needs_permission">Pitcrew needs the Bluetooth permission to list your paired devices.</string>
+    <string name="car_dialog_allow">Allow Bluetooth</string>
+    <string name="car_dialog_close">Close</string>
+
+    <string name="permission_row_allowed">Allowed</string>
+    <string name="permission_row_off">Not allowed</string>
+    <string name="permission_row_optional">Optional</string>
+    <string name="permission_fix">Fix</string>
+    <string name="permission_microphone_why">Hear you during a drive.</string>
+    <string name="permission_notifications_why">Show the driving and download notifications.</string>
+    <string name="permission_notification_access_why">Read and reply to messages, control music.</string>
+    <string name="permission_calls_why">Announce, answer and reject calls.</string>
+    <string name="permission_contacts_why">Say who is calling.</string>
+    <string name="permission_bluetooth_why">List your paired devices to find your car.</string>
+
+    <string name="settings_crew_link">Manage models</string>
+    <string name="settings_crew_link_summary">Download, swap or delete the listener, thinker and voice.</string>
+    <string name="settings_about_link">About Pitcrew</string>
+    <string name="settings_privacy_link">Privacy</string>
+    <string name="settings_privacy_link_summary">What stays on your phone and what does not.</string>
+    <string name="settings_licences_link">Open-source licences</string>
+    <string name="settings_licences_link_summary">Pitcrew is GPL-3.0-or-later. Every component is listed.</string>
+    <string name="settings_reset_onboarding">Run setup again</string>
+    <string name="reset_dialog_title">Run setup again?</string>
+    <string name="reset_dialog_body">The first-run steps open again. Nothing is deleted.</string>
+    <string name="reset_dialog_confirm">Run setup</string>
+
+    <!-- About, privacy, licences -->
+    <string name="about_title">About</string>
+    <string name="about_tagline">The crew that handles your phone while you drive. Offline. Open source.</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_github">Source code on GitHub</string>
+    <string name="about_github_url" translatable="false">https://github.com/rk-vashista/pitcrew</string>
+    <string name="about_license_title">Licence</string>
+    <string name="about_license_body">Pitcrew is free software under the GNU General Public License, version 3 or later. You may use, study, change and share it under those terms. There is no warranty.</string>
+    <string name="about_license_full">Read the full GPL-3.0 text</string>
+    <string name="about_license_url" translatable="false">https://www.gnu.org/licenses/gpl-3.0.html</string>
+    <string name="back">Back</string>
+
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_lead">Nothing you say, and nothing you hear, leaves this phone.</string>
+    <string name="privacy_network_title">The only network use</string>
+    <string name="privacy_network_body">Pitcrew goes online only to download models you choose, from the servers below. It sends no data with those requests beyond what any download needs.</string>
+    <string name="privacy_network_hosts">Model downloads come from %1$s.</string>
+    <string name="privacy_no_analytics_title">No analytics, no account</string>
+    <string name="privacy_no_analytics_body">There is no sign-in, no tracking, no advertising and no crash reporting service.</string>
+    <string name="privacy_messages_title">Messages stay in memory</string>
+    <string name="privacy_messages_body">Message text is read from the notification, spoken and dropped. It is never saved to disk and never written to logs.</string>
+    <string name="privacy_mic_title">The microphone is for drives only</string>
+    <string name="privacy_mic_body">The microphone opens only while a driving session is running, and a notification says so. Audio is processed on the phone and is not kept.</string>
+    <string name="privacy_local_title">Models run here</string>
+    <string name="privacy_local_body">Speech recognition, the language model and the voice all run on this phone’s processor.</string>
+    <string name="privacy_stored_title">What is stored</string>
+    <string name="privacy_stored_body">Your settings, the models you downloaded, and benchmark timings. Nothing else.</string>
+
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_lead">Pitcrew is licensed GPL-3.0-or-later. These are the components inside it.</string>
+    <string name="licences_credits_title">Credits</string>
+    <string name="licences_credit_clip_title">Benchmark clip</string>
+    <string name="licences_credit_clip_body">The 6.6-second speech sample used by the Benchmark screen is distributed with the sherpa-onnx model packages (Apache-2.0). The speech is from LibriSpeech (Panayotov et al., CC BY 4.0), read by LibriVox volunteers.</string>
+    <string name="licences_credit_icons_title">Icons</string>
+    <string name="licences_credit_icons_body">Material Design icons by Google, Apache-2.0.</string>
+    <string name="licences_notices_title">Third-party notices</string>
+    <string name="licences_notices_missing">The notices file could not be loaded.</string>
 </resources>

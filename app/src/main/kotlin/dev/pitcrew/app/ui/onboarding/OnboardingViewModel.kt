@@ -123,6 +123,8 @@ class OnboardingViewModel(
     }
 
     fun finish() {
+        // Back to the first step, so "Run setup again" from Settings starts at the beginning.
+        saved[KEY_STEP] = OnboardingStep.Welcome.ordinal
         viewModelScope.launch { settings.update { it.copy(onboardingComplete = true) } }
     }
 

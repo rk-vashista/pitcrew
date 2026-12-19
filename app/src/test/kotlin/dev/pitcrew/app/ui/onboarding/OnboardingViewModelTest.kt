@@ -145,6 +145,17 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `finishing returns to the first step for a later rerun`() = runTest {
+        val rig = rig()
+        rig.viewModel.next()
+        rig.viewModel.next()
+        rig.viewModel.finish()
+        runCurrent()
+
+        assertEquals(OnboardingStep.Welcome, rig.viewModel.uiState.value.step)
+    }
+
+    @Test
     fun `finished downloads read as done`() = runTest {
         val rig = rig()
         rig.viewModel.downloadCrew()

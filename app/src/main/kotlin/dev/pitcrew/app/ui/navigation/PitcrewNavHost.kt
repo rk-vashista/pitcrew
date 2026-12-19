@@ -28,12 +28,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.pitcrew.app.R
 import dev.pitcrew.app.di.AppContainer
+import dev.pitcrew.app.ui.about.AboutRoute
+import dev.pitcrew.app.ui.about.LicencesRoute
+import dev.pitcrew.app.ui.about.PrivacyRoute
 import dev.pitcrew.app.ui.benchmark.BenchmarkRoute
 import dev.pitcrew.app.ui.benchmark.BenchmarkViewModel
 import dev.pitcrew.app.ui.drive.DriveRoute
 import dev.pitcrew.app.ui.drive.DriveViewModel
 import dev.pitcrew.app.ui.models.ModelsRoute
 import dev.pitcrew.app.ui.models.ModelsViewModel
+import dev.pitcrew.app.ui.settings.SettingsRoute
+import dev.pitcrew.app.ui.settings.SettingsViewModel
 import dev.pitcrew.app.ui.theme.PitcrewTheme
 
 /** The four top-level screens, in bottom-bar order. */
@@ -46,6 +51,13 @@ enum class Destination(
     Crew("crew", R.string.nav_crew, R.drawable.ic_group),
     Benchmark("benchmark", R.string.nav_benchmark, R.drawable.ic_speed),
     Settings("settings", R.string.nav_settings, R.drawable.ic_settings),
+}
+
+/** Pages reached from Settings. They hide the bottom bar and return with back. */
+private object SettingsPages {
+    const val About = "settings/about"
+    const val Privacy = "settings/privacy"
+    const val Licences = "settings/licences"
 }
 
 /** Switches to a top-level screen, keeping each one's state and never stacking copies. */
@@ -99,14 +111,27 @@ fun PitcrewNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 val viewModel: BenchmarkViewModel = viewModel(factory = BenchmarkViewModel.factory(container))
                 BenchmarkRoute(viewModel, onOpenCrew = { navController.navigateTopLevel(Destination.Crew) })
             }
-            composable(Destination.Settings.route) { Placeholder("Settings") }
+            composable(Destination.Settings.route) {
+                val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
+                SettingsRoute(
+                    viewModel,
+                    onOpenCrew = { navController.navigateTopLevel(Destination.Crew) },
+                    onOpenAbout = { navController.navigate(SettingsPages.About) },
+                    onOpenPrivacy = { navController.navigate(SettingsPages.Privacy) },
+                    onOpenLicences = { navController.navigate(SettingsPages.Licences) },
+                )
+            }
+            composable(SettingsPages.About) {
+                AboutRoute(
+                    onBack = navController::popBackStack,
+                    onOpenPrivacy = { navController.navigate(SettingsPages.Privacy) },
+                    onOpenLicences = { navController.navigate(SettingsPages.Licences) },
+                )
+            }
+            composable(SettingsPages.Privacy) { PrivacyRoute(container.modelRepository, onBack = navController::popBackStack) }
+            composable(SettingsPages.Licences) { LicencesRoute(onBack = navController::popBackStack) }
         }
     }
-}
-
-@Composable
-private fun Placeholder(name: String) {
-    Text(name)
 }
 
 @Composable
