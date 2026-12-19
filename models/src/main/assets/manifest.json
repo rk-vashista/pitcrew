@@ -1,0 +1,292 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "id": "whisper-tiny-en",
+      "slot": "listener",
+      "name": "Whisper tiny (English)",
+      "description": "Tiny and fast. English only",
+      "family": "whisper",
+      "quantization": "int8",
+      "languages": [
+        "en"
+      ],
+      "minRamMb": 400,
+      "license": "MIT",
+      "licenseUrl": "https://github.com/openai/whisper/blob/main/LICENSE",
+      "files": [
+        {
+          "path": "tiny.en-encoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/main/tiny.en-encoder.int8.onnx",
+          "sizeBytes": 12937772,
+          "sha256": "0ce578b827c94a961aacb8fa14b02f096504b337e5c94be37c36238cbe3e8bc6"
+        },
+        {
+          "path": "tiny.en-decoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/main/tiny.en-decoder.int8.onnx",
+          "sizeBytes": 89853865,
+          "sha256": "06c0e6ff6348d427e51839219d1c886c18cfdf411e629e33f5e1679bff9c1527"
+        },
+        {
+          "path": "tiny.en-tokens.txt",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/main/tiny.en-tokens.txt",
+          "sizeBytes": 835554,
+          "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+        }
+      ]
+    },
+    {
+      "id": "whisper-base-en",
+      "slot": "listener",
+      "name": "Whisper base (English)",
+      "description": "Best quality for its size",
+      "family": "whisper",
+      "quantization": "int8",
+      "languages": [
+        "en"
+      ],
+      "minRamMb": 600,
+      "license": "MIT",
+      "licenseUrl": "https://github.com/openai/whisper/blob/main/LICENSE",
+      "files": [
+        {
+          "path": "base.en-encoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/main/base.en-encoder.int8.onnx",
+          "sizeBytes": 29120534,
+          "sha256": "ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823"
+        },
+        {
+          "path": "base.en-decoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/main/base.en-decoder.int8.onnx",
+          "sizeBytes": 130669978,
+          "sha256": "f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41"
+        },
+        {
+          "path": "base.en-tokens.txt",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/main/base.en-tokens.txt",
+          "sizeBytes": 835554,
+          "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+        }
+      ]
+    },
+    {
+      "id": "moonshine-tiny-en",
+      "slot": "listener",
+      "name": "Moonshine tiny (English)",
+      "description": "Faster, lower accuracy",
+      "family": "moonshine",
+      "quantization": "int8",
+      "languages": [
+        "en"
+      ],
+      "minRamMb": 400,
+      "license": "MIT",
+      "licenseUrl": "https://github.com/usefulsensors/moonshine/blob/main/LICENSE",
+      "files": [
+        {
+          "path": "preprocess.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/main/preprocess.onnx",
+          "sizeBytes": 6800738,
+          "sha256": "f33addce61a143460fe753b5ee5b7db255e5140b5b779c065b94f6c83ff0bf4e"
+        },
+        {
+          "path": "encode.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/main/encode.int8.onnx",
+          "sizeBytes": 18249187,
+          "sha256": "8774dfba578de027ec6595c2c654a0836434489bc963a0db124a7f181f571acb"
+        },
+        {
+          "path": "uncached_decode.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/main/uncached_decode.int8.onnx",
+          "sizeBytes": 53216096,
+          "sha256": "216737000dd5881a17aa043f6bbd286add33e4c3b0ae257153e2ec15438bdc41"
+        },
+        {
+          "path": "cached_decode.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/main/cached_decode.int8.onnx",
+          "sizeBytes": 45264830,
+          "sha256": "2aff28bba6a03d8dcf5c9feac45462629bae37317442299f28115ad09da773f6"
+        },
+        {
+          "path": "tokens.txt",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/main/tokens.txt",
+          "sizeBytes": 436688,
+          "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea"
+        }
+      ]
+    },
+    {
+      "id": "gemma-3-1b-it-q4km",
+      "slot": "thinker",
+      "name": "Gemma 3 1B",
+      "description": "Best quality for its size",
+      "family": "gemma",
+      "quantization": "Q4_K_M",
+      "languages": [
+        "en"
+      ],
+      "minRamMb": 1600,
+      "license": "Gemma Terms of Use",
+      "licenseUrl": "https://ai.google.dev/gemma/terms",
+      "files": [
+        {
+          "path": "gemma-3-1b-it-Q4_K_M.gguf",
+          "url": "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf",
+          "sizeBytes": 806058272,
+          "sha256": "8270790f3ab69fdfe860b7b64008d9a19986d8df7e407bb018184caa08798ebd"
+        }
+      ]
+    },
+    {
+      "id": "qwen2.5-1.5b-instruct-q4km",
+      "slot": "thinker",
+      "name": "Qwen2.5 1.5B",
+      "description": "Strong reasoning, more languages",
+      "family": "qwen",
+      "quantization": "Q4_K_M",
+      "languages": [
+        "en",
+        "zh",
+        "fr",
+        "es",
+        "pt",
+        "de",
+        "it",
+        "ru",
+        "ja",
+        "ko",
+        "vi",
+        "th",
+        "ar"
+      ],
+      "minRamMb": 2200,
+      "license": "Apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "files": [
+        {
+          "path": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+          "sizeBytes": 1117320736,
+          "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+        }
+      ]
+    },
+    {
+      "id": "llama-3.2-1b-instruct-q4km",
+      "slot": "thinker",
+      "name": "Llama 3.2 1B",
+      "description": "Fast and well rounded",
+      "family": "llama",
+      "quantization": "Q4_K_M",
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "it",
+        "pt",
+        "hi",
+        "es",
+        "th"
+      ],
+      "minRamMb": 1600,
+      "license": "Llama 3.2 Community License",
+      "licenseUrl": "https://www.llama.com/llama3_2/license/",
+      "files": [
+        {
+          "path": "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+          "url": "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+          "sizeBytes": 807694464,
+          "sha256": "6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83"
+        }
+      ]
+    },
+    {
+      "id": "functiongemma-270m-it-q4km",
+      "slot": "thinker",
+      "name": "FunctionGemma 270M",
+      "description": "Tiny and fast. Built for commands",
+      "family": "gemma",
+      "quantization": "Q4_K_M",
+      "languages": [
+        "en"
+      ],
+      "minRamMb": 600,
+      "license": "Gemma Terms of Use",
+      "licenseUrl": "https://ai.google.dev/gemma/terms",
+      "files": [
+        {
+          "path": "functiongemma-270m-it-Q4_K_M.gguf",
+          "url": "https://huggingface.co/unsloth/functiongemma-270m-it-GGUF/resolve/main/functiongemma-270m-it-Q4_K_M.gguf",
+          "sizeBytes": 253127904,
+          "sha256": "7474135cf63b5de86bd29d2feb92c644d48e9df5e1ac31550662af373c67d0fc"
+        }
+      ]
+    },
+    {
+      "id": "piper-en-us-amy-medium",
+      "slot": "voice",
+      "name": "Piper Amy (US English)",
+      "description": "Clear and friendly",
+      "family": "piper",
+      "quantization": "fp32",
+      "languages": [
+        "en-US"
+      ],
+      "minRamMb": 500,
+      "license": "Unverified — review before release",
+      "licenseUrl": "https://github.com/MycroftAI/mimic3-voices",
+      "files": [
+        {
+          "path": "vits-piper-en_US-amy-medium.tar.bz2",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-medium.tar.bz2",
+          "sizeBytes": 67223746,
+          "sha256": "9a5d1fc497f85e8022b785bff5f8105203b1e33099ee6265203efc70b0cb0264",
+          "archive": "tar_bz2"
+        }
+      ]
+    },
+    {
+      "id": "piper-en-us-lessac-medium",
+      "slot": "voice",
+      "name": "Piper Lessac (US English)",
+      "description": "Natural and steady",
+      "family": "piper",
+      "quantization": "fp32",
+      "languages": [
+        "en-US"
+      ],
+      "minRamMb": 500,
+      "license": "Unverified — review before release",
+      "licenseUrl": "https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/",
+      "files": [
+        {
+          "path": "vits-piper-en_US-lessac-medium.tar.bz2",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium.tar.bz2",
+          "sizeBytes": 67230653,
+          "sha256": "9e3febfacf0abf4270172d2958bcec246032b7e88efc2720840cc80c93de334e",
+          "archive": "tar_bz2"
+        }
+      ]
+    },
+    {
+      "id": "silero-vad",
+      "slot": "vad",
+      "name": "Silero VAD",
+      "description": "Tiny and fast. Works in any language",
+      "family": "silero",
+      "quantization": "fp32",
+      "languages": [],
+      "minRamMb": 200,
+      "license": "MIT",
+      "licenseUrl": "https://github.com/snakers4/silero-vad/blob/master/LICENSE",
+      "files": [
+        {
+          "path": "silero_vad.onnx",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+          "sizeBytes": 643854,
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+        }
+      ]
+    }
+  ]
+}

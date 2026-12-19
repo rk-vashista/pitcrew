@@ -1,0 +1,166 @@
+package dev.pitcrew.models
+
+import dev.pitcrew.core.ModelSlot
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class DefaultModelRepositoryTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private class FakeDownloader : ModelDownloader {
+        val enqueued = mutableListOf<String>()
+        val cancelled = mutableListOf<String>()
+        val states = mutableMapOf<String, MutableStateFlow<InstallState>>()
+
+        override fun enqueue(entry: ModelEntry) {
+            enqueued += entry.id
+        }
+
+        override fun cancel(id: String) {
+            cancelled += id
+        }
+
+        override fun progress(id: String): Flow<InstallState> =
+            states.getOrPut(id) { MutableStateFlow(InstallState.NotInstalled) }
+    }
+
+    private fun entry(id: String, slot: ModelSlot) = ModelEntry(
+        id = id, slot = slot, name = id, description = "d", family = "f", quantization = "q",
+        languages = listOf("en"), minRamMb = 100, license = "MIT",
+        files = listOf(ModelFile("a.bin", "https://example.com/a", 1, "a".repeat(64))),
+    )
+
+    private val ears = entry("ears", ModelSlot.LISTENER)
+    private val moreEars = entry("more-ears", ModelSlot.LISTENER)
+    private val brain = entry("brain", ModelSlot.THINKER)
+    private val store by lazy { ModelStore(temp.newFolder("models")) }
+    private val defaults = ModelDefaults(FakeSharedPreferences())
+    private val downloader = FakeDownloader()
+    private var freeStorage = 1_000L
+
+    private val repository by lazy {
+        DefaultModelRepository(
+            manifest = ModelManifest(1, listOf(ears, moreEars, brain)),
+            store = store,
+            defaults = defaults,
+            downloader = downloader,
+            capabilities = object : DeviceCapabilities {
+                override fun current() = DeviceInfo(totalRamBytes = 8_000, freeStorageBytes = freeStorage)
+            },
+        )
+    }
+
+    /** Puts [id] on disk and has the downloader report it as installed. */
+    private fun install(id: String) {
+        store.modelDir(id).mkdirs()
+        store.markInstalled(id)
+        downloader.states.getOrPut(id) { MutableStateFlow(InstallState.NotInstalled) }.value = InstallState.Installed(0)
+    }
+
+    private fun states() = runBlocking { repository.models.first() }.associateBy { it.entry.id }
+
+    @Test
+    fun `lists every catalogue model with the downloader's state`() {
+        downloader.states["ears"] = MutableStateFlow(InstallState.Downloading(1, 2))
+
+        val states = states()
+
+        assertEquals(setOf("ears", "more-ears", "brain"), states.keys)
+        assertEquals(InstallState.Downloading(1, 2), states.getValue("ears").install)
+        assertEquals(InstallState.NotInstalled, states.getValue("brain").install)
+        assertTrue(states.values.none { it.isDefault })
+    }
+
+    @Test
+    fun `download enqueues a model that is not installed`() = runBlocking {
+        repository.download("ears")
+
+        assertEquals(listOf("ears"), downloader.enqueued)
+    }
+
+    @Test
+    fun `download is a no-op for an installed model`() = runBlocking {
+        install("ears")
+
+        repository.download("ears")
+
+        assertTrue(downloader.enqueued.isEmpty())
+    }
+
+    @Test
+    fun `unknown ids are rejected by every operation`() {
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.download("nope") } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.cancel("nope") } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.delete("nope") } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.setDefault("nope") } }
+        assertTrue(downloader.enqueued.isEmpty() && downloader.cancelled.isEmpty())
+    }
+
+    @Test
+    fun `cancel is passed to the downloader`() = runBlocking {
+        repository.cancel("ears")
+
+        assertEquals(listOf("ears"), downloader.cancelled)
+    }
+
+    @Test
+    fun `setDefault requires an installed model and replaces the slot's previous default`() = runBlocking {
+        repository.setDefault("ears")
+        assertTrue(states().values.none { it.isDefault })
+
+        install("ears")
+        install("more-ears")
+        install("brain")
+        repository.setDefault("ears")
+        repository.setDefault("brain")
+        repository.setDefault("more-ears")
+
+        val states = states()
+        assertEquals(setOf("more-ears", "brain"), states.values.filter { it.isDefault }.map { it.entry.id }.toSet())
+    }
+
+    @Test
+    fun `deleting a model removes it from disk and clears its default`() = runBlocking {
+        install("ears")
+        repository.setDefault("ears")
+
+        repository.delete("ears")
+        downloader.states.getValue("ears").value = InstallState.NotInstalled
+
+        assertEquals(null, store.installedSizeBytes("ears"))
+        assertEquals(null, defaults.get(ModelSlot.LISTENER))
+        assertFalse(states().getValue("ears").isDefault)
+        assertEquals(listOf("ears"), downloader.cancelled)
+    }
+
+    @Test
+    fun `device is read again after an install`() = runBlocking {
+        val readings = withTimeout(5_000) {
+            repository.device
+                .onEach {
+                    if (it.freeStorageBytes == 1_000L) {
+                        freeStorage = 400
+                        install("ears")
+                    }
+                }
+                .take(2)
+                .toList()
+        }
+
+        assertEquals(listOf(DeviceInfo(8_000, 1_000), DeviceInfo(8_000, 400)), readings)
+    }
+}

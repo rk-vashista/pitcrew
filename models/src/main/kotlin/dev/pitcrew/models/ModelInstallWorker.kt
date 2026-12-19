@@ -1,0 +1,77 @@
+package dev.pitcrew.models
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkerParameters
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.serialization.json.Json
+
+private const val PROGRESS_INTERVAL_MS = 250L
+private const val NOTIFICATION_INTERVAL_MS = 1000L
+
+/**
+ * Runs the install of one model in the background; a thin adapter between WorkManager and
+ * [ModelInstaller].
+ *
+ * Being stopped by the system (for example when the network drops) is not a failure: partial files
+ * stay on disk and the next run resumes them. Discarding them is [WorkManagerModelDownloader.cancel]'s job.
+ */
+internal class ModelInstallWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    private val entry: ModelEntry by lazy {
+        Json.decodeFromString(ModelEntry.serializer(), checkNotNull(inputData.getString(KEY_ENTRY)))
+    }
+    private val notification = DownloadNotification(context)
+
+    override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(initialState())
+
+    @OptIn(FlowPreview::class)
+    override suspend fun doWork(): Result = coroutineScope {
+        val graph = ModelsGraph(applicationContext)
+        val state = MutableStateFlow<InstallState>(initialState())
+        // Promoting to a foreground service can be refused (for example when started from the
+        // background); the download still works without it, only less protected from being killed.
+        val foreground = promote(state.value)
+        setProgress(state.value.toProgressData())
+        val progress = launch { state.sample(PROGRESS_INTERVAL_MS).collect { setProgress(it.toProgressData()) } }
+        val notifications = if (foreground) {
+            launch { state.sample(NOTIFICATION_INTERVAL_MS).collect { promote(it) } }
+        } else {
+            null
+        }
+        try {
+            runInterruptible(Dispatchers.IO) { graph.installer.install(entry) { state.value = it } }
+            graph.defaults.setIfAbsent(entry.slot, entry.id)
+            Result.success()
+        } catch (e: IOException) {
+            Result.failure(failureData(e.toUserMessage()))
+        } finally {
+            progress.cancel()
+            notifications?.cancel()
+        }
+    }
+
+    private fun initialState() = InstallState.Downloading(0, entry.totalSizeBytes)
+
+    private fun foregroundInfo(state: InstallState) = notification.foregroundInfo(entry.id, entry.name, state)
+
+    private suspend fun promote(state: InstallState): Boolean = try {
+        setForeground(foregroundInfo(state))
+        true
+    } catch (e: IllegalStateException) {
+        false
+    } catch (e: SecurityException) {
+        false
+    }
+
+    internal companion object {
+        const val KEY_ENTRY = "entry"
+    }
+}
