@@ -3,6 +3,7 @@ package dev.pitcrew.tools.notifications
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ public class PitcrewNotificationListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        Notifications.configure(applicationContext)
         parser = NotificationParser(applicationContext)
     }
 
@@ -30,7 +32,12 @@ public class PitcrewNotificationListener : NotificationListenerService() {
         } catch (_: SecurityException) {
             emptyArray()
         }
-        Notifications.store.replaceAll(active.mapNotNull { parser.parse(it) })
+        val ranking = try {
+            currentRanking
+        } catch (_: Exception) {
+            null
+        }
+        Notifications.store.replaceAll(active.filter { it.notification.category != Notification.CATEGORY_CALL }.map { parser.parse(it, importanceOf(ranking, it.key)) })
         Notifications.calls.update(active.toList())
     }
 
@@ -45,12 +52,19 @@ public class PitcrewNotificationListener : NotificationListenerService() {
         }
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         if (sbn.notification.category == Notification.CATEGORY_CALL) {
             Notifications.calls.posted(sbn)
             return
         }
-        parser.parse(sbn)?.let { Notifications.store.onPosted(it) }
+        Notifications.store.onPosted(parser.parse(sbn, importanceOf(rankingMap, sbn.key)))
+    }
+
+    /** The importance of the channel this notification was posted to, as the user has it set, or null if unknown. */
+    private fun importanceOf(ranking: RankingMap?, key: String): Int? {
+        if (ranking == null) return null
+        val r = Ranking()
+        return if (ranking.getRanking(key, r)) r.importance else null
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
@@ -70,8 +84,27 @@ public class PitcrewNotificationListener : NotificationListenerService() {
 
 /** Process-wide state shared between the listener service (system-bound) and the tools. */
 internal object Notifications {
-    val store = MessageStore()
+    @Volatile
+    private var ownPackage = ""
+
+    @Volatile
+    private var defaultSms: () -> String? = { null }
+
+    val store = MessageStore(AnnouncePolicy(ownPackage = { ownPackage }, defaultSmsPackage = { defaultSms() }))
     val calls = CallNotifications()
     val connected = MutableStateFlow(false)
+
+    /** Tells the announcement policy which package is Pitcrew's own and how to find the default SMS app. Cheap and idempotent. */
+    fun configure(context: Context) {
+        val app = context.applicationContext
+        ownPackage = app.packageName
+        defaultSms = {
+            try {
+                Telephony.Sms.getDefaultSmsPackage(app)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
     val isConnected: StateFlow<Boolean> get() = connected.asStateFlow()
 }

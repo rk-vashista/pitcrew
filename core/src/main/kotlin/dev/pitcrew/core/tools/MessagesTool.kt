@@ -7,8 +7,19 @@ public interface MessagesTool : Tool {
     /** Messages as they arrive, for announcing them. Hot: collecting does not replay old messages. */
     public val incoming: Flow<IncomingMessage>
 
-    /** Unread messages that are still on the notification shade, oldest first. Empty if access is off. */
+    /**
+     * Unread messages that are still on the notification shade, oldest first, one entry per message (several
+     * entries can share a [IncomingMessage.key]). Messages the user has already answered and one-time codes
+     * are left out. Empty if access is off.
+     */
     public suspend fun unread(): List<IncomingMessage>
+
+    /**
+     * Whether the notification with key [messageKey] is still showing, so a queued announcement can be dropped when
+     * the user has dismissed or read it in the meantime. The default says yes, which is right for tools with no
+     * way to tell.
+     */
+    public suspend fun isShowing(messageKey: String): Boolean = true
 
     /**
      * Sends [text] as a reply to the message with key [messageKey], without opening the app.
@@ -22,7 +33,8 @@ public interface MessagesTool : Tool {
 }
 
 /**
- * A message notification.
+ * One message from a notification. A notification that carries several new messages arrives as several of these,
+ * oldest first, sharing a [key].
  *
  * @property key stable identifier, valid while the notification exists. Pass it back to
  *   [MessagesTool.reply] and [MessagesTool.markRead].
@@ -33,6 +45,9 @@ public interface MessagesTool : Tool {
  * @property text the message body. Empty if the app redacted it, for example a one-time code.
  * @property timestampMillis when it was posted, in epoch milliseconds.
  * @property canReply whether the notification has an inline reply action.
+ * @property conversationId identifies the conversation across notifications and apps' updates: the same for every
+ *   message of one chat, whether the app posts one notification per message or updates a single one. Null when the
+ *   source cannot say, in which case the app plus [conversationTitle] or [sender] is the best guess.
  */
 public data class IncomingMessage(
     val key: String,
@@ -43,4 +58,5 @@ public data class IncomingMessage(
     val text: String,
     val timestampMillis: Long,
     val canReply: Boolean,
+    val conversationId: String? = null,
 )

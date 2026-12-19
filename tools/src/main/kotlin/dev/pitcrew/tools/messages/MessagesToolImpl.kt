@@ -28,6 +28,8 @@ internal class MessagesToolImpl(
 
     override suspend fun unread(): List<IncomingMessage> = if (hasAccess()) store.unread() else emptyList()
 
+    override suspend fun isShowing(messageKey: String): Boolean = !hasAccess() || store.isShowing(messageKey)
+
     override suspend fun reply(messageKey: String, text: String): ToolResult {
         if (!hasAccess()) return ToolResult.Failure(FailureReason.PERMISSION_MISSING, "Notification access is off")
         val channel = store.reply(messageKey)
