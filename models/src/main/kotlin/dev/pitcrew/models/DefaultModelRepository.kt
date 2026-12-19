@@ -68,13 +68,23 @@ internal class DefaultModelRepository(
         return withContext(Dispatchers.IO) { if (store.installedSizeBytes(id) != null) store.modelDir(id) else null }
     }
 
-    override suspend fun defaultModel(slot: ModelSlot): ModelEntry? = withContext(Dispatchers.IO) {
-        val id = defaults.get(slot) ?: return@withContext null
-        manifest.models.firstOrNull { it.id == id && it.slot == slot && store.installedSizeBytes(id) != null }
+    override suspend fun defaultModel(slot: ModelSlot): ModelEntry? = withContext(Dispatchers.IO) { resolveDefault(slot) }
+
+    /**
+     * The model the crew uses for [slot]. The user's own choice wins while it is installed. Otherwise the best
+     * installed model does: [CrewModels.DEFAULT_LISTENER] first, then catalogue order. That makes the result
+     * independent of which download happened to finish first.
+     */
+    private fun resolveDefault(slot: ModelSlot): ModelEntry? {
+        fun installed(entry: ModelEntry) = entry.slot == slot && store.installedSizeBytes(entry.id) != null
+        val chosen = defaults.get(slot)?.takeIf { !defaults.isAuto(slot) }
+        manifest.models.firstOrNull { it.id == chosen && installed(it) }?.let { return it }
+        return manifest.models.firstOrNull { it.id == CrewModels.DEFAULT_LISTENER && installed(it) }
+            ?: manifest.models.firstOrNull { installed(it) }
     }
 
     private fun stateOf(entry: ModelEntry): Flow<ModelState> = downloader.progress(entry.id).map { install ->
-        ModelState(entry, install, isDefault = install is InstallState.Installed && defaults.get(entry.slot) == entry.id)
+        ModelState(entry, install, isDefault = install is InstallState.Installed && resolveDefault(entry.slot)?.id == entry.id)
     }
 
     private fun entryOf(id: String): ModelEntry =

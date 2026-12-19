@@ -48,7 +48,7 @@ class UtteranceTest {
         assertTrue("trimmed to the speech plus padding, got $seconds s for $expected s of speech", seconds in expected * 0.8f..expected + 1.5f)
         val transcriber = SherpaTranscriber()
         try {
-            transcriber.load(TestFiles.modelDir("whisper-tiny-en"))
+            transcriber.load(TestFiles.modelDir("moonshine-base-en"))
             val heard = WordMatch.words(transcriber.transcribe(utterance.pcm))
             assertTrue("trimming must not cut the first or last words: $heard", heard.first() == "after" && heard.last() == "brothels")
         } finally {

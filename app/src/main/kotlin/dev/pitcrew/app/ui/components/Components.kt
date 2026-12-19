@@ -70,9 +70,11 @@ fun SecondaryButton(
     @DrawableRes icon: Int? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color = MaterialTheme.colorScheme.outline,
+    enabled: Boolean = true,
 ) {
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.heightIn(min = height),
         shape = PillShape,
         border = BorderStroke(1.dp, borderColor),

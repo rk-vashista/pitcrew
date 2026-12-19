@@ -12,22 +12,23 @@ import org.junit.Test
 class StatusTextTest {
     @Test
     fun idleSaysWhatToSayWhenTheWakeWordIsOn() {
-        assertEquals("Listening for 'Hey Pitcrew'", StatusText.of(AssistantState.Idle, wakeWordOn = true, micFailed = false))
-        assertEquals("Ready. Tap Talk to speak", StatusText.of(AssistantState.Idle, wakeWordOn = false, micFailed = false))
+        assertEquals("Listening for 'Hey Pitcrew'", StatusText.of(AssistantState.Idle, wakePhrase = "Hey Pitcrew", micFailed = false))
+        assertEquals("Listening for 'OK Crew'", StatusText.of(AssistantState.Idle, wakePhrase = "OK Crew", micFailed = false))
+        assertEquals("Ready. Tap Talk to speak", StatusText.of(AssistantState.Idle, wakePhrase = null, micFailed = false))
     }
 
     @Test
     fun activeStatesAreNamedAndNeverCarryMessageText() {
-        assertEquals("Speaking", StatusText.of(AssistantState.Speaking("Rahul says: secret"), true, false))
+        assertEquals("Speaking", StatusText.of(AssistantState.Speaking("Rahul says: secret"), "Hey Pitcrew", false))
         val confirm = AssistantState.AwaitingConfirmation("Reply to Rahul: 'secret'. Send it?", PendingAction.SendReply("k", "a", "Rahul", "secret"))
-        assertEquals("Waiting for yes or no", StatusText.of(confirm, true, false))
-        assertEquals("Listening", StatusText.of(AssistantState.Listening(0.2f), true, false))
+        assertEquals("Waiting for yes or no", StatusText.of(confirm, "Hey Pitcrew", false))
+        assertEquals("Listening", StatusText.of(AssistantState.Listening(0.2f), "Hey Pitcrew", false))
     }
 
     @Test
     fun aMicrophoneFailureOutranksEverything() {
-        assertEquals("Microphone unavailable", StatusText.of(AssistantState.Idle, true, micFailed = true))
-        assertEquals("Allow the microphone", StatusText.of(AssistantState.Error("Allow the microphone", false), true, false))
+        assertEquals("Microphone unavailable", StatusText.of(AssistantState.Idle, "Hey Pitcrew", micFailed = true))
+        assertEquals("Allow the microphone", StatusText.of(AssistantState.Error("Allow the microphone", false), "Hey Pitcrew", false))
     }
 
     @Test

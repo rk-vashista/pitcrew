@@ -45,17 +45,16 @@ object DeviceRig {
     fun modelRoot(): File = File(root, "models")
 
     private val catalogue = listOf(
-        Triple("whisper-tiny-en", ModelSlot.LISTENER, "Whisper tiny"),
-        Triple("moonshine-tiny-en", ModelSlot.LISTENER, "Moonshine tiny"),
+        Triple("moonshine-base-en", ModelSlot.LISTENER, "Moonshine base"),
+        Triple("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet"),
         Triple("piper-en-us-amy-medium", ModelSlot.VOICE, "Piper Amy"),
         Triple("silero-vad", ModelSlot.VAD, "Silero VAD"),
-        Triple("kws-zipformer-gigaspeech-3.3m-int8", ModelSlot.WAKE, "Zipformer KWS"),
         Triple("functiongemma-270m-it-q4km", ModelSlot.THINKER, "FunctionGemma 270M"),
         Triple("gemma-3-1b-it-q4km", ModelSlot.THINKER, "Gemma 3 1B"),
     )
 
-    /** Which listener to use: Moonshine when pushed, else Whisper. */
-    private val preferred = mapOf(ModelSlot.LISTENER to "whisper-tiny-en", ModelSlot.THINKER to "functiongemma-270m-it-q4km")
+    /** Which listener to use: Moonshine base (quick to load) when pushed, else whatever is there. */
+    private val preferred = mapOf(ModelSlot.LISTENER to "moonshine-base-en", ModelSlot.THINKER to "functiongemma-270m-it-q4km")
 
     fun hasModel(id: String) = File(modelRoot(), id).isDirectory
 

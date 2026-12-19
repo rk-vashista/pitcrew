@@ -26,25 +26,25 @@ class TranscriberTest {
     fun tearDown() = transcriber.release()
 
     @Test
-    fun whisperTinyEnglishTranscribesKnownRecordings() = runBlocking {
-        checkModel("whisper-tiny-en", maxWer = 0.25f)
+    fun moonshineBaseTranscribesKnownRecordings() = runBlocking {
+        checkModel("moonshine-base-en", maxWer = 0.25f)
     }
 
     @Test
-    fun moonshineTinyEnglishTranscribesKnownRecordings() = runBlocking {
-        checkModel("moonshine-tiny-en", maxWer = 0.25f)
+    fun parakeetTranscribesKnownRecordings() = runBlocking {
+        checkModel("parakeet-tdt-0.6b-v2-int8", maxWer = 0.15f)
     }
 
     @Test
-    fun whisperJoinsChunksOfAudioLongerThanThirtySeconds() = runBlocking {
-        transcriber.load(TestFiles.modelDir("whisper-tiny-en"))
+    fun joinsChunksOfAudioLongerThanThirtySeconds() = runBlocking {
+        transcriber.load(TestFiles.modelDir("moonshine-base-en"))
         val clip = TestFiles.wav("0.wav")
         val long = FloatArray(clip.size * 5)
-        repeat(5) { clip.copyInto(long, it * clip.size) } // about 33 s, more than Whisper accepts at once
+        repeat(5) { clip.copyInto(long, it * clip.size) } // about 33 s, more than a model takes at once
 
         val (text, millis) = Bench.timed { transcriber.transcribe(long) }
 
-        Bench.rtf("whisper-tiny-en", "long-33s-2-chunks", long.size / 16_000f, millis)
+        Bench.rtf("moonshine-base-en", "long-33s-2-chunks", long.size / 16_000f, millis)
         val lamps = Regex("lamps", RegexOption.IGNORE_CASE).findAll(text).count()
         assertTrue("every repetition should survive chunking, got $lamps in: $text", lamps >= 4)
     }

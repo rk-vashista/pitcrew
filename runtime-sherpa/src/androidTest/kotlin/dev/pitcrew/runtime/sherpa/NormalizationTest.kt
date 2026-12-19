@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** What gain normalization does to a quiet recording, as heard by Moonshine, the default listener. */
+/** What gain normalization does to a quiet recording, as heard by Moonshine base. */
 @RunWith(AndroidJUnit4::class)
 class NormalizationTest {
     private val transcriber = SherpaTranscriber()
@@ -19,7 +19,7 @@ class NormalizationTest {
 
     @Test
     fun aQuietRecordingIsHeardAtLeastAsWellAfterNormalizing() = runBlocking {
-        transcriber.load(TestFiles.modelDir("moonshine-tiny-en"))
+        transcriber.load(TestFiles.modelDir("moonshine-base-en"))
         val clip = TestFiles.wav("0.wav")
         val results = StringBuilder()
         var worstAfter = 0f
@@ -31,7 +31,7 @@ class NormalizationTest {
             results.append("gain=$gain wer raw=${"%.2f".format(raw)} normalized=${"%.2f".format(after)}\n")
             worstAfter = maxOf(worstAfter, after)
         }
-        Log.i("PitcrewBench", "normalization with moonshine-tiny-en:\n$results")
+        Log.i("PitcrewBench", "normalization with moonshine-base-en:\n$results")
         assertTrue("normalized WER stays good at every level, worst $worstAfter\n$results", worstAfter <= 0.25f)
     }
 }

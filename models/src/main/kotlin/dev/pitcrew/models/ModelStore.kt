@@ -14,7 +14,7 @@ private const val INSTALLED_MARKER = ".installed"
  * and atomically, and holds the size the model occupies, so a crash at any earlier point leaves a
  * directory that is simply treated as incomplete.
  */
-internal class ModelStore(private val root: File) {
+internal class ModelStore(val root: File) {
     /** The directory that holds the files of the model [id]. */
     fun modelDir(id: String): File = File(root, id)
 

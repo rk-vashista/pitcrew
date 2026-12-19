@@ -61,20 +61,18 @@
     <string name="welcome_get_started">Get started</string>
 
     <string name="crew_step_title">Pick your crew</string>
-    <string name="crew_step_body">Pitcrew needs a few small models. They download once and then work with no connection.</string>
-    <string name="crew_step_listener_title">Listener</string>
+    <string name="crew_step_body">Pitcrew needs a few models: the ears, the brain, a voice and a voice detector. They download once (%1$s) and then work with no connection.</string>
     <string name="crew_step_recommended">Recommended</string>
-    <string name="crew_step_smarter_title">Smarter replies</string>
-    <string name="crew_step_smarter_body">Adds %1$s for open-ended questions. Needs about %2$s of RAM.</string>
-    <string name="crew_step_also_included">Also included</string>
     <string name="crew_step_wifi">Use Wi-Fi if you can. Downloads resume if they are interrupted, and you can carry on while they run.</string>
-    <string name="crew_step_download">Download crew · %1$s</string>
+    <string name="crew_step_download">Download recommended crew · %1$s</string>
     <string name="crew_step_retry">Try again · %1$s</string>
     <string name="crew_step_downloading">Downloading %1$d%% · %2$d of %3$d done</string>
     <string name="crew_step_done">Crew ready. All models are installed.</string>
     <string name="crew_step_failed_title">Download stopped</string>
     <string name="crew_step_continue_background">Continue while downloading</string>
     <string name="crew_step_installed">Installed</string>
+    <string name="crew_step_customize">Customize</string>
+    <string name="crew_customize_back">Back to setup</string>
     <string name="crew_step_skip">Skip for now</string>
 
     <string name="mic_title">Let Pitcrew hear you</string>
@@ -117,12 +115,12 @@
     <string name="done_title">You are ready</string>
     <string name="done_how_title">How it works</string>
     <string name="done_how_start">Tap Start driving, then put the phone away.</string>
-    <string name="done_how_talk">Say “Hey Pitcrew”, press your headset button, or just answer when Pitcrew speaks.</string>
+    <string name="done_how_talk">Say “%1$s”, press your headset button, or just answer when Pitcrew speaks.</string>
     <string name="done_how_stop">Say “stop driving” when you arrive.</string>
     <string name="done_examples_title">Try saying</string>
-    <string name="done_example_1">“Hey Pitcrew, read my messages”</string>
-    <string name="done_example_2">“Hey Pitcrew, next song”</string>
-    <string name="done_example_3">“Hey Pitcrew, answer”</string>
+    <string name="done_example_1">“%1$s, read my messages”</string>
+    <string name="done_example_2">“%1$s, next song”</string>
+    <string name="done_example_3">“%1$s, answer”</string>
     <string name="done_tile_title">Add the Quick Settings tile</string>
     <string name="done_tile_body">Start driving from the notification shade without opening the app.</string>
     <string name="done_tile_add">Add tile</string>
@@ -154,7 +152,7 @@
 
     <string name="caption_not_driving">Ready when you are</string>
     <string name="caption_loading">Waking the crew</string>
-    <string name="caption_wake_word">Say “Hey Pitcrew”</string>
+    <string name="caption_wake_word">Say “%1$s”</string>
     <string name="caption_push_to_talk">Hold to talk</string>
     <string name="caption_listening">Listening…</string>
     <string name="caption_transcribing">Got it…</string>
@@ -215,8 +213,16 @@
     <string name="slot_voice_role">Text to speech</string>
     <string name="slot_vad">Voice detector</string>
     <string name="slot_vad_role">Detects when you speak</string>
-    <string name="slot_wake">Wake word</string>
-    <string name="slot_wake_role">Listens for “Hey Pitcrew”</string>
+    <string name="recommended_title">Download the recommended crew</string>
+    <string name="recommended_body">The listener, the brain, a voice and a voice detector, so Pitcrew works on its own.</string>
+    <string name="support_title">Support crew</string>
+    <string name="support_subtitle">Voice detector and wake phrase</string>
+    <string name="support_wake_title">Wake phrase</string>
+    <string name="support_wake_body">Hears the phrase you pick in Settings. It is the same download as the listener Moonshine base.</string>
+    <string name="support_wake_row">Listens for your wake phrase. Also a fast listener</string>
+    <string name="delete_wake_warning">This also turns off the wake phrase. You can still talk with the button.</string>
+    <string name="cd_expand">Show</string>
+    <string name="cd_collapse">Hide</string>
     <string name="slot_on_duty">On duty: %1$s</string>
     <string name="slot_nobody">Nobody on duty. Download one below.</string>
     <string name="cd_show_details">Show details for %1$s</string>
@@ -276,9 +282,22 @@
     <string name="settings_section_crew">Crew</string>
     <string name="settings_section_about">About</string>
 
-    <string name="setting_wake_word">Hey Pitcrew</string>
-    <string name="setting_wake_word_summary">Listen for the wake phrase during a drive. Turn it off to use only the button.</string>
-    <string name="setting_sensitivity">Wake word sensitivity</string>
+    <string name="setting_wake_word">Listen for the wake phrase</string>
+    <string name="setting_wake_word_summary">Wake Pitcrew by voice during a drive. Turn it off to use only the buttons.</string>
+    <string name="setting_wake_phrase">Wake phrase</string>
+    <string name="setting_wake_phrase_summary">What you say to wake Pitcrew. Pick anything you like.</string>
+    <string name="setting_wake_phrase_label">Wake phrase</string>
+    <string name="setting_wake_phrase_helper">2 to 5 words, letters only. Two or three distinct words work best.</string>
+    <string name="wake_test_button">Test it</string>
+    <string name="wake_test_listening_button">Listening…</string>
+    <string name="wake_test_listening">Listening for up to 4 seconds. Say your phrase now.</string>
+    <string name="wake_test_heard">Heard: “%1$s”</string>
+    <string name="wake_test_matched">That matches your wake phrase.</string>
+    <string name="wake_test_not_matched">That does not match “%1$s”. Try again, or choose words that sound more distinct.</string>
+    <string name="wake_test_no_speech">Nothing heard. Check the microphone and try again.</string>
+    <string name="wake_test_needs_microphone">Testing needs the microphone.</string>
+    <string name="wake_test_model_missing">The wake phrase needs Moonshine base. Download it in Crew.</string>
+    <string name="setting_sensitivity">Wake phrase sensitivity</string>
     <string name="setting_sensitivity_summary">Higher wakes more easily, with more false wakes.</string>
     <string name="setting_follow_up">Follow-up window</string>
     <string name="setting_follow_up_summary">How long Pitcrew keeps listening after it speaks, so you can answer without the wake word.</string>

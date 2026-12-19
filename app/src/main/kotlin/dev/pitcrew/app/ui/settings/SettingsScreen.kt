@@ -70,6 +70,11 @@ class SettingsActions(
     val onOpenPrivacy: () -> Unit,
     val onOpenLicences: () -> Unit,
     val onResetOnboarding: () -> Unit,
+    /** Saves a valid wake phrase; invalid text is ignored. */
+    val onWakePhrase: (String) -> Unit = {},
+    /** Listens once and compares what it heard with the phrase being edited. */
+    val onTestWake: (String) -> Unit = {},
+    val onDismissWakeTest: () -> Unit = {},
 ) {
     companion object {
         val None = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
@@ -89,6 +94,16 @@ fun SettingsScreen(state: SettingsUiState, versionName: String, actions: Setting
         item {
             SettingsSection(stringResource(R.string.settings_section_listening)) {
                 SwitchRow(stringResource(R.string.setting_wake_word), stringResource(R.string.setting_wake_word_summary), settings.wakeWordEnabled, actions.onWakeWord)
+                WakePhraseRow(
+                    phrase = settings.wakePhrase,
+                    test = state.wakeTest,
+                    microphoneAllowed = state.permissions.isGranted(AppPermission.Microphone),
+                    onCommit = actions.onWakePhrase,
+                    onTest = actions.onTestWake,
+                    onDismissTest = actions.onDismissWakeTest,
+                    onAllowMicrophone = { actions.onFixPermission(AppPermission.Microphone) },
+                    onOpenCrew = actions.onOpenCrew,
+                )
                 SliderRow(
                     title = stringResource(R.string.setting_sensitivity),
                     summary = stringResource(R.string.setting_sensitivity_summary),

@@ -54,6 +54,42 @@ class AsrModelFilesTest {
     }
 
     @Test
+    fun `detects a nemo transducer such as parakeet`() {
+        val names = listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "README.md", "test_wavs")
+
+        val files = AsrModelFiles.detect(names) as AsrModelFiles.NemoTransducer
+
+        assertEquals("encoder.int8.onnx", files.encoder.name)
+        assertEquals("decoder.int8.onnx", files.decoder.name)
+        assertEquals("joiner.int8.onnx", files.joiner.name)
+        assertEquals("tokens.txt", files.tokens.name)
+    }
+
+    @Test
+    fun `detects moonshine v2 from its ort files`() {
+        val names = listOf("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt")
+
+        val files = AsrModelFiles.detect(names) as AsrModelFiles.MoonshineV2
+
+        assertEquals("encoder_model.ort", files.encoder.name)
+        assertEquals("decoder_model_merged.ort", files.mergedDecoder.name)
+    }
+
+    @Test
+    fun `a moonshine v1 directory is not mistaken for v2 or a transducer`() {
+        val names = listOf("preprocess.onnx", "encode.int8.onnx", "uncached_decode.int8.onnx", "cached_decode.int8.onnx", "tokens.txt")
+
+        assertTrue(AsrModelFiles.detect(names) is AsrModelFiles.Moonshine)
+    }
+
+    @Test
+    fun `rejects a transducer without a joiner`() {
+        val names = listOf("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt")
+
+        assertThrows(IllegalArgumentException::class.java) { AsrModelFiles.detect(names) }
+    }
+
+    @Test
     fun `resolves names against the model directory`() {
         val dir = File("/models/m")
         val names = listOf("tiny.en-encoder.int8.onnx", "tiny.en-decoder.int8.onnx", "tiny.en-tokens.txt")

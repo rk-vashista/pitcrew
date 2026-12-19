@@ -29,6 +29,9 @@ internal interface SpeechDetector : AutoCloseable {
 
     /** Ends the stream: returns the segment still in progress, if any. */
     fun flush(): List<SpeechSegment>
+
+    /** Forgets all audio and state so the detector can start a new stream. The default does nothing. */
+    fun reset() {}
 }
 
 /** Tuning for [SherpaVad], with durations in seconds. */
@@ -78,7 +81,7 @@ internal class SherpaVad(modelFile: File, private val settings: VadSettings = Va
     }
 
     /** Forgets all audio and state so the detector can start a new stream. */
-    fun reset() {
+    override fun reset() {
         vad.reset()
     }
 

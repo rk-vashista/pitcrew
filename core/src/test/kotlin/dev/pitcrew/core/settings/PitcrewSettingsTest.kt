@@ -13,6 +13,7 @@ class PitcrewSettingsTest {
 
         assertTrue(settings.wakeWordEnabled)
         assertEquals(0.5f, settings.wakeWordSensitivity, 0f)
+        assertEquals("Hey Pitcrew", settings.wakePhrase)
         assertTrue(settings.announceMessages)
         assertEquals(MessageReadMode.ALWAYS, settings.readMessageBody)
         assertEquals(6, settings.followUpSeconds)
@@ -41,6 +42,20 @@ class PitcrewSettingsTest {
         }
         listOf(-1, 31).forEach { value ->
             assertThrows(IllegalArgumentException::class.java) { PitcrewSettings(followUpSeconds = value) }
+        }
+    }
+
+    @Test
+    fun acceptsTwoToFiveWordsOfLetters() {
+        listOf("Hey Pitcrew", "OK Crew", "hey co pilot", "Okay there my trusty crew").forEach {
+            assertEquals(it, PitcrewSettings(wakePhrase = it).wakePhrase)
+        }
+    }
+
+    @Test
+    fun rejectsPhrasesThatAreTooShortTooLongOrNotLetters() {
+        listOf("", "Pitcrew", "one two three four five six", "Hey Pitcrew 2", "Hey, Pitcrew", "Hey  Pitcrew", " Hey Pitcrew", "a ${"b".repeat(21)}").forEach {
+            assertThrows(it, IllegalArgumentException::class.java) { PitcrewSettings(wakePhrase = it) }
         }
     }
 

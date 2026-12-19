@@ -10,6 +10,8 @@ class ModelActions(
     val onCancel: (String) -> Unit,
     val onDelete: (String) -> Unit,
     val onSetDefault: (String) -> Unit,
+    /** Downloads the recommended crew: every id in the list. */
+    val onDownloadRecommended: (List<String>) -> Unit = {},
 ) {
     companion object {
         /** Ignores every action, for previews. */

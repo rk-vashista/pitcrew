@@ -21,9 +21,9 @@ the language model and the voice all run locally, and the only network use is do
 
 | Module | Type | Depends on | Status | Role |
 |---|---|---|---|---|
-| `core` | pure JVM | coroutines | done | Contracts, plus `RulesIntentRouter`, `CompositeIntentRouter` and `Confirmation`: `Transcriber`, `Reasoner`, `Speaker`, `ModelSlot`, and the assistant, intent and tool contracts in `dev.pitcrew.core.assistant`, `.intent` and `.tools`. No Android. |
+| `core` | pure JVM | coroutines | done | Contracts, plus `RulesIntentRouter`, `CompositeIntentRouter`, `Confirmation` and the wake phrase rules (`WakePhrase`, `WakeMatcher`, `WakePhraseTester`): `Transcriber`, `Reasoner`, `Speaker`, `ModelSlot`, and the assistant, intent and tool contracts in `dev.pitcrew.core.assistant`, `.intent` and `.tools`. No Android. |
 | `models` | Android library | `core` | done | Manifest, resumable SHA-256-verified downloads (WorkManager), repository of installed models, per-model locks. |
-| `runtime-sherpa` | Android library | `core` | done | `SherpaTranscriber` (Whisper, Moonshine), `SherpaVad` (Silero), `UtteranceCapture` and `MicRecorder`, `SherpaSpeaker` (Piper) and `SystemSpeaker` fallback, `SherpaKeywordSpotter` (wake word) and `SharedMic` (one microphone for everything), on sherpa-onnx 2.0.4. |
+| `runtime-sherpa` | Android library | `core` | done | `SherpaTranscriber` (Parakeet and other NeMo transducers, Moonshine v2, Whisper, Moonshine v1), `SherpaVad` (Silero), `WakeListener` (the wake phrase), `UtteranceCapture` and `MicRecorder`, `SherpaSpeaker` (Piper) and `SystemSpeaker` fallback, and `SharedMic` (one microphone for everything), on sherpa-onnx 2.0.4. |
 | `runtime-llama` | Android library, C++ | `core` | done | `LlamaReasoner` on llama.cpp over JNI, plus the FunctionGemma prompt builder. |
 | `tools` | Android library | `core` | done, device checks pending | `PitcrewNotificationListener`, `AnnouncePolicy` and `ConversationTracker` (which messages are announced, and which are new), `MessagesTool` (inline reply through `RemoteInput`), `MediaTool` (active media sessions), `CallTool` (`TelephonyCallback`, `TelecomManager`), `ToolAvailability`, and `createToolbox(context)`. Debug builds add a fake-message receiver. |
 | `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | done, device checks pending | `DrivingAssistantSession` (state machine, confirmation, follow-ups), `ModelIntentRouter`, `DrivingService`, the tile, the car receiver, the headset button and `drivingController(...)`. Receives the tools as a `Toolbox`. |
@@ -32,38 +32,61 @@ the language model and the voice all run locally, and the only network use is do
 Rules: `core` has no Android dependency. Runtime modules know nothing about each other. `tools` knows
 nothing about `driving`. Only `app` wires concrete classes together. See `CONTRACTS.md`.
 
-## Wake-word model
+## Wake phrase
 
-The `wake` slot (`kws-zipformer-gigaspeech-3.3m-int8`) is one 17.6 MB `.tar.bz2` from the sherpa-onnx
-`kws-models` release. Its GitHub `digest` is null, so the manifest SHA-256 was computed from the
-downloaded archive and equals the release's `checksum.txt` entry. The archive wraps one directory, which
-`TarBz2Extractor` strips, so these land flat in the model directory:
+The wake phrase is free text the user chooses in Settings ("Hey Pitcrew" by default; 2 to 5 words of letters, see
+`WakePhrase`). There is no keyword model. A voice-activity detector watches the shared microphone and a small speech
+model transcribes each short burst of speech, which is compared with the phrase:
 
-- Used: `encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx`, `decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx`,
-  `joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx` (about 5.2 MB together) and `tokens.txt`.
-- `keywords.txt` is only the vendor's example (Hey Siri, Alexa and so on). `driving` writes its own file
-  with "Hey Pitcrew" as BPE tokens; `bpe.model` is the input to that tokenisation (`sherpa-onnx-cli text2token`)
-  and is not needed at run time.
-- Unused: the fp32 `.onnx` variants of the three parts (about 13.9 MB), `keywords_raw.txt`, `README.md`
-  and `test_wavs/`. They stay on disk because `ModelStore` extracts the whole archive.
+```
+ SharedMic frames ──► Silero VAD ──► burst (lead-in 0.3 s, up to 2.5 s judged) ──► Moonshine base ──► WakeMatcher
+                       (idle, no audio focus,                                      (own recognizer,         │
+                        no mode change)                                             or the listener's)      ▼
+                                                                         no match: drop        match: wake (open capture)
+                                                                                               or command in the same breath
+```
 
-## Wake word and the shared microphone
+- **Which model.** Moonshine base (MIT, 111 MB). It is also a listener, so the wake phrase has no catalogue entry
+  of its own: `CrewModels.WAKE_DETECTOR` names the listener entry and the runtime looks it up there. The
+  alternative, a second `wake` entry pointing at the same archive, would install the same 111 MB twice. The price is
+  coupling: deleting Moonshine base from Crew turns the wake phrase off, so the delete dialog says so, and the Crew
+  screen shows it as the "Wake phrase" row of the support crew. When Moonshine base is also the main listener the very
+  same recognizer serves both, otherwise a second one is loaded for the session and freed at its end.
+- **Bursts.** `WakeListener` starts a burst when the VAD (threshold 0.5, closes after 0.45 s of silence) hears
+  speech and keeps 0.3 s of lead-in. Bursts under 0.45 s of speech are not decoded. A burst of up to 2.5 s is
+  decoded whole. A longer one is judged on its first 2.5 s only; on a match the listener keeps collecting until the
+  speech ends (at most 12 s) so a command spoken in the same breath is complete, on a miss the rest is skipped
+  without being decoded. That bounds the cost of a radio or a conversation to one decode per burst.
+- **Matching.** `WakeMatcher` ignores case and punctuation, aligns the phrase to the spoken words (one phrase word
+  may be two spoken words and the reverse, so "pitcrew", "pit crew" and "pit-crew" all match) and scores each word
+  pair by the better of edit similarity of the letters and edit similarity of a consonant skeleton (blind to vowel
+  spelling and to "c"/"k", "ph"/"f"). The phrase must start within the first two words. `wakeWordSensitivity` maps to
+  the acceptance threshold: 0 is 0.92, 0.5 is 0.79, 1 is 0.65 (`WakeMatcher.thresholdFor`).
+- **Command in the same breath.** If words follow the phrase, the whole burst is transcribed again by the main listener
+  (skipped when that is the model that already did it), the phrase is cut off the front of the better text, and the
+  rest goes to `session.submitText`. If the main listener does not hear the phrase, Moonshine's own remainder is used.
+  Otherwise `session.onWake(preRollSeconds)` opens a capture whose pre-roll starts just after the phrase, so a command
+  begun while the phrase was still being recognised is not cut.
+- **Echo and debounce.** While a turn runs (`acceptsWake` is false) the detector is reset and frames are dropped, and
+  the microphone is ignored for 0.8 s after, then until the VAD has seen quiet, so Pitcrew's own voice is never judged
+  from its middle. After a wake nothing is judged for 1.5 s.
+- **Privacy.** Audio stays in memory and is dropped after the decode. Debug logs carry transcripts only through
+  `PitcrewLog.user`, which does nothing in a release build.
+- **Test it.** `WakePhraseTester` (implemented by `WakePhraseTesterImpl` in `driving`, reached with
+  `wakePhraseTester(context)`) captures once for up to 4 s through the shared microphone and `MicLease`, transcribes
+  with Moonshine base and reports what was heard and whether it matched. It needs the microphone permission but no
+  session; while it runs the session's own detector is held off (`WakeGate`).
 
-`SherpaKeywordSpotter` runs the KWS model above. It writes a one-line placeholder `keywords.txt` into the
-cache (the native code insists on the file) and passes the real phrases at run time, as BPE tokens, with
-`@NAME` (underscores only), one thread: "Hey Pitcrew", "Hey Pit Crew", "Okay Pitcrew" and "Okay Pit Crew"
-(`▁HE Y ▁PI T C RE W`, `▁HE Y ▁PI T ▁C RE W`, `▁O K ▁PI T C RE W`, `▁O K ▁PI T ▁C RE W`). `wakeWordSensitivity`
-(0..1) maps to the keyword threshold 0.40 down to 0.10 and the boost 1.0 up to 2.0; 0.5 is the sherpa-onnx
-default (0.25, 1.5). Higher sensitivity means a lower threshold, so more false alarms.
+## Shared microphone
 
-There is one `AudioRecord` per process. `SharedMic` reads it and publishes 50 ms frames to a hot flow.
-While idle in a driving session the wake word spotter collects the frames; when it fires, the session starts
-an `UtteranceCapture` on the same flow (`startFrom`), so nothing is reopened and no second recorder exists.
-Frames are not given to the spotter while Pitcrew is speaking or a turn runs, and the spotter is reset when
-it resumes, so the voice cannot wake itself. After the wake word the capture ignores the first 0.2 s so the
-"listening" tone is not heard as speech, which means a command spoken in the same breath as "Hey Pitcrew" is
-only partly captured; the user waits for the tone. A `MicLease` counts users (the session, one push-to-talk
-outside a session), and the microphone closes when the count reaches zero.
+There is one `AudioRecord` per process. `SharedMic` reads it and publishes 50 ms frames to a hot flow. While idle in a
+driving session the wake listener collects the frames; when it fires, the session starts an `UtteranceCapture` on the
+same flow (`startFrom`), so nothing is reopened and no second recorder exists. `SharedMic` keeps the last 2 s for
+`framesWithPreRoll`. After the wake phrase the capture ignores the first 0.2 s for the VAD so the "listening" tone is not
+heard as speech. A `MicLease` counts users (the session, one push-to-talk outside a session, "Test it"), and the
+microphone closes when the count reaches zero. `SharedMic` counts frames that are exactly zero and logs, when a
+recording ends, how many there were and when the first live frame came: exact zeros mean the system muted the
+recording, not that the room was quiet.
 
 ## Voice pipeline
 
@@ -72,8 +95,8 @@ outside a session), and the microphone closes when the count reaches zero.
  headset button ┤                     ┌──────────── rules match ────────────┐
                 ▼                     │                                     ▼
  mic ──► MicRecorder ──► SherpaVad ──► Transcriber ──► IntentRouter ──► tools (messages, media, calls)
- (16 kHz,   (50 ms        (Silero,     (Moonshine /    │      ▲                │
-  mono)      frames)       trims,       Whisper)       │      │                ▼
+ (16 kHz,   (50 ms        (Silero,     (Parakeet /    │      ▲                │
+  mono)      frames)       trims,       Moonshine)     │      │                ▼
                            ends on                     │      │          action result
                            silence)                    │      └─ model (FunctionGemma) fallback
                                                        ▼
@@ -259,11 +282,26 @@ profile while it is set (to verify with a real car).
 
 Real-time factor (RTF) is processing time divided by audio duration; lower is faster.
 
-| Stage | Model | RTF | Load |
-|---|---|---|---|
-| Listener | Whisper tiny | about 0.11 | 0.7 s |
-| Listener | Moonshine tiny | about 0.06 | 1.2 s |
-| Voice | Piper | about 0.11-0.16 | 1.3 s |
+| Stage | Model | RTF | Load | Resident memory |
+|---|---|---|---|---|
+| Listener | Parakeet TDT 0.6B v2 int8 (2 threads) | 0.11-0.13 | 3.6 s | about 670 MB more than before it loaded |
+| Listener | Moonshine base v2 (2 threads) | 0.12-0.13 | 2.2 s | about 200 MB more |
+| Voice | Piper | about 0.11-0.16 | 1.3 s | |
+
+Listener decode times on a Pixel 9a, median of 5 warm runs of read speech, by thread count (Tensor G4; more threads
+is slower here, so `SherpaTranscriber` uses 2):
+
+| Clip | Parakeet 2 / 3 / 4 / 6 threads | Moonshine base 2 / 3 / 4 threads |
+|---|---|---|
+| 2 s | 267 / 252 / 440 / 743 ms | 255 / 285 / 309 ms |
+| 4 s | 452 / 526 / 698 / 733 ms | 486 / 494 / 552 ms |
+| 7.4 s | 825 / 936 / 1465 / 1509 ms | 783 / 896 / 969 ms |
+
+The first decode after a load is 430-860 ms for 4 s of audio, so `SherpaTranscriber.load` ends with a one-second silent decode to absorb it (the effect of the warm-up is not re-measured yet). Parakeet is far
+under the 1.2 s budget for the end-of-speech to text time of a 4 s command, so it is the default listener
+(`CrewModels.DEFAULT_LISTENER`). On a 20-thread x86 laptop Moonshine base is about four times faster than Parakeet (116 ms against 441 ms for 4 s at 4
+threads), while on the phone the two are level, so the laptop is no proxy for the phone's ordering. Retired: Whisper tiny (RTF about 0.11, 0.7 s load) and Moonshine tiny (RTF about 0.06,
+1.2 s load) were measured earlier and are no longer offered.
 
 | Thinker | Decode | Prefill | Resident memory |
 |---|---|---|---|
@@ -272,7 +310,7 @@ Real-time factor (RTF) is processing time divided by audio duration; lower is fa
 
 What this means for the design (estimates derived from the numbers above, not measured end to end):
 
-- Transcribing a 4 s utterance with Moonshine takes about 0.25 s, with Whisper tiny about 0.45 s.
+- Transcribing a 4 s utterance takes about 0.45 s with Parakeet and about 0.5 s with Moonshine base, measured.
 - FunctionGemma routing without a cache reads its whole 500-token prompt every time, about 3.3 s of prefill
   on the Pixel 9a plus 0.1 to 0.4 s to decode a short call. The declarations, instruction and worked examples
   are the same on every request, so `LlamaReasoner` keeps them in the KV cache (see "Prompt-prefix cache"
@@ -305,7 +343,8 @@ needs notification access; `TelephonyCallback` only says the phone is ringing.
 ### Not measured yet
 
 The phone was not attached while the driving phase was built, so these are written and compile but have not
-run: the keyword spotter's detection, false alarms, RTF and CPU; the voice-loop and model-routing latencies;
+run: the wake listener's latency, CPU and false wakes on the phone (`WakeListenerBenchTest` measures them), and its recall on the
+user's own voice and accent; the voice-loop and model-routing latencies;
 the FunctionGemma routing accuracy; the foreground-service start and stop; and everything that needs a real
 account, call, car or media app. `driving/scripts/push-test-models.sh` and the README of `runtime-sherpa`
 list the commands.
@@ -445,3 +484,19 @@ primed, the model cannot decline, so for small talk it names something: `Command
 `answer_call` and `reject_call` unless a call is ringing and `stop_driving` unless the words are about driving
 mode ("stop", "I'm home" and "please stop talking" never end it). What is left is harmless when wrong: a skip,
 the time, reading messages. Do not add model-routed functions with side effects.
+
+## Models that were retired
+
+The catalogue was trimmed to Parakeet TDT 0.6B v2 and Moonshine base (listeners), FunctionGemma 270M and Gemma 3 1B
+(thinkers), Piper Amy and Lessac (voices) and Silero VAD. Whisper tiny and base, Moonshine tiny, the GigaSpeech keyword
+spotter, Qwen2.5 1.5B and Llama 3.2 1B are gone. A phone that has them installed is cleaned up when the app starts
+(`createModelRepository` runs `RetiredModels.cleanUp`, logged with tag `ModelRetire`): every directory under the models
+root whose name is not a catalogue id is deleted and its size counted, stored defaults that name an unknown model
+(including the removed `wake` slot) are cleared, and a slot that lost its default gets an installed catalogue model of the
+same slot if there is one. Nothing crashes on a stale id: the repository only ever resolves ids through the catalogue.
+
+Defaults are resolved, not remembered: a default the user chose with "Set as default" wins while that model is installed;
+otherwise the best installed model does (`CrewModels.DEFAULT_LISTENER` first, then catalogue order). The first model to
+finish downloading therefore never locks the slot. Defaults stored before this was tracked count as the user's choice.
+A phone whose listener was retired has no listener until a new one is downloaded; the Crew screen then shows "Download
+recommended crew" at the top, which is how someone who has already finished onboarding gets back.

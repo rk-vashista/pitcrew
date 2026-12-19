@@ -13,8 +13,9 @@ leaves the device. The only network use is downloading the models you choose.
 
 - **Hands-free from the first tap.** Tap Start once, or use the Quick Settings tile or the "Start driving mode"
   notification that appears when your car's Bluetooth connects. After that you do not touch the screen.
-- **"Hey Pitcrew".** A small on-device wake-word model listens while a driving session runs. You can turn it off
-  and use hold-to-talk instead.
+- **Your own wake phrase.** "Hey Pitcrew" by default, or any two to five words you like ("OK Crew", "Hey Copilot").
+  While a driving session runs, a voice detector and a small speech model listen on the phone for it; "Test it" in
+  Settings shows what was heard. You can turn it off and use hold-to-talk instead.
 - **Steering-wheel and headset button.** A media-key press starts a listen, so the button on the wheel or your
   headset works as push-to-talk.
 - **Follow-ups without repeating the wake word.** After Pitcrew reads a message or asks a question, the
@@ -35,11 +36,14 @@ Models are downloaded on demand, checked against a SHA-256, and stored in the ap
 
 | Crew member | Job | Runtime | Models you can choose |
 |---|---|---|---|
-| Listener | Speech to text | sherpa-onnx | Whisper tiny (104 MB), Whisper base (161 MB), Moonshine tiny (124 MB), all English |
-| Thinker | Fuzzy requests and chat; turns unclear commands into actions | llama.cpp | FunctionGemma 270M (253 MB), Gemma 3 1B (806 MB), Llama 3.2 1B (808 MB), Qwen2.5 1.5B (1.1 GB, multilingual) |
+| Listener | Speech to text | sherpa-onnx | Parakeet TDT 0.6B (482 MB, most accurate, recommended), Moonshine base (111 MB, fast; also hears the wake phrase). Both English |
+| Thinker | Fuzzy requests and chat; turns unclear commands into actions | llama.cpp | FunctionGemma 270M (253 MB, recommended), Gemma 3 1B (806 MB, optional, smarter) |
 | Voice | Text to speech | sherpa-onnx with Piper | Piper Amy and Piper Lessac (US English, 67 MB each). Falls back to the phone's own voice |
 | Voice detector | Finds where you stop speaking | sherpa-onnx | Silero VAD (0.6 MB) |
-| Wake word | Hears "Hey Pitcrew" | sherpa-onnx | Zipformer KWS (18 MB) |
+| Wake phrase | Hears the phrase you chose | sherpa-onnx | Moonshine base again (no extra download) |
+
+The recommended crew (Parakeet, Moonshine base, FunctionGemma, Piper Amy, Silero) is 915 MB. Onboarding downloads it
+with one button, and "Customize" opens the Crew screen.
 
 Common commands (read messages, reply, answer, decline, play, pause, next, time, stop) are matched by rules in
 microseconds, with no model. The thinker is only asked when the rules are unsure, so most requests answer fast.
@@ -51,8 +55,8 @@ Real-time factor (RTF) is processing time divided by audio length; lower is fast
 
 | Stage | Model | RTF | Load |
 |---|---|---|---|
-| Listener | Whisper tiny | about 0.11 | 0.7 s |
-| Listener | Moonshine tiny | about 0.06 | 1.2 s |
+| Listener | Parakeet TDT 0.6B (int8) | about 0.11 to 0.13 | 3.6 s |
+| Listener | Moonshine base | about 0.12 | 2.2 s |
 | Voice | Piper | about 0.11 to 0.16 | 1.3 s |
 
 | Thinker | Decode | Prefill | Resident memory |
@@ -66,7 +70,7 @@ battery is warm.
 ## Status
 
 All the pieces are built and covered by unit tests, but the whole driving flow has not yet been checked end to
-end on a phone: wake-word accuracy, calls, a real car's Bluetooth and a real music app are the open items. See
+end on a phone: wake-phrase accuracy on real voices, calls, a real car's Bluetooth and a real music app are the open items. See
 "Not measured yet" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expect rough edges.
 
 ## Install

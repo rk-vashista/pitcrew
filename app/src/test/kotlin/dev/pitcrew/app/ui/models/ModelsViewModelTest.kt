@@ -14,9 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-private const val WHISPER_BASE = "whisper-base-f16"
-private const val WHISPER_TINY = "whisper-tiny-en-q5"
-private const val FLAKY = "qwen2.5-1.5b-instruct-q4"
+private const val PARAKEET = "parakeet-tdt-0.6b-v2-int8"
+private const val MOONSHINE = "moonshine-base-en"
+private const val FLAKY = "gemma-3-1b-it-q4km"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModelsViewModelTest {
@@ -48,56 +48,55 @@ class ModelsViewModelTest {
 
         assertFalse(state.isLoading)
         assertEquals(
-            listOf(ModelSlot.LISTENER, ModelSlot.THINKER, ModelSlot.VOICE, ModelSlot.VAD, ModelSlot.WAKE),
+            listOf(ModelSlot.LISTENER, ModelSlot.THINKER, ModelSlot.VOICE),
             state.slots.map { it.slot },
         )
-        state.slots.forEach { slot ->
+        (state.slots + checkNotNull(state.support.voiceDetector)).forEach { slot ->
             assertEquals(1, slot.installed.size)
             assertTrue(slot.installed.single().isDefault)
         }
-        assertEquals("75 MB", state.slot(ModelSlot.LISTENER).usedStorage)
-        assertEquals("11.0 GB", state.freeStorage)
+        assertEquals("111 MB", state.slot(ModelSlot.LISTENER).usedStorage)
+        assertEquals("11.6 GB", state.freeStorage)
     }
 
     @Test
-    fun `flags the model that needs more ram than the sample device`() = runTest {
+    fun `no sample model needs more ram than the sample device`() = runTest {
         val state = newViewModel().uiState.value
-        assertEquals("10 GB", state.item("llama-3.1-8b-instruct-q4").requiredRam)
-        assertEquals(null, state.item(WHISPER_BASE).requiredRam)
+        assertEquals(null, state.item(PARAKEET).requiredRam)
     }
 
     @Test
     fun `download walks through queued, downloading and installed`() = runTest {
         val viewModel = newViewModel()
 
-        viewModel.download(WHISPER_BASE)
+        viewModel.download(PARAKEET)
         runCurrent()
-        assertEquals(ModelStatus.Queued, viewModel.uiState.value.item(WHISPER_BASE).status)
+        assertEquals(ModelStatus.Queued, viewModel.uiState.value.item(PARAKEET).status)
 
         advanceTimeBy(1_001)
         runCurrent()
-        val downloading = viewModel.uiState.value.item(WHISPER_BASE).status as ModelStatus.Downloading
+        val downloading = viewModel.uiState.value.item(PARAKEET).status as ModelStatus.Downloading
         assertEquals("15%", downloading.percent)
-        assertEquals("21 / 142 MB", downloading.bytes)
+        assertEquals("72 / 482 MB", downloading.bytes)
 
         finishDownloads()
         val state = viewModel.uiState.value
-        assertEquals(ModelStatus.Installed, state.item(WHISPER_BASE).status)
-        assertFalse(state.item(WHISPER_BASE).isDefault)
+        assertEquals(ModelStatus.Installed, state.item(PARAKEET).status)
+        assertFalse(state.item(PARAKEET).isDefault)
         assertEquals(2, state.slot(ModelSlot.LISTENER).installed.size)
-        assertEquals("217 MB", state.slot(ModelSlot.LISTENER).usedStorage)
+        assertEquals("593 MB", state.slot(ModelSlot.LISTENER).usedStorage)
     }
 
     @Test
     fun `cancel returns a downloading model to available`() = runTest {
         val viewModel = newViewModel()
 
-        viewModel.download(WHISPER_BASE)
+        viewModel.download(PARAKEET)
         advanceTimeBy(1_001)
-        viewModel.cancel(WHISPER_BASE)
+        viewModel.cancel(PARAKEET)
         finishDownloads()
 
-        assertEquals(ModelStatus.Available, viewModel.uiState.value.item(WHISPER_BASE).status)
+        assertEquals(ModelStatus.Available, viewModel.uiState.value.item(PARAKEET).status)
     }
 
     @Test
@@ -116,13 +115,13 @@ class ModelsViewModelTest {
     @Test
     fun `set default moves the default within the slot`() = runTest {
         val viewModel = newViewModel()
-        viewModel.download(WHISPER_BASE)
+        viewModel.download(PARAKEET)
         finishDownloads()
 
-        viewModel.setDefault(WHISPER_BASE)
+        viewModel.setDefault(PARAKEET)
 
         val slot = viewModel.uiState.value.slot(ModelSlot.LISTENER)
-        assertEquals(listOf(WHISPER_BASE, WHISPER_TINY), slot.installed.map { it.id })
+        assertEquals(listOf(PARAKEET, MOONSHINE), slot.installed.map { it.id })
         assertEquals(listOf(true, false), slot.installed.map { it.isDefault })
     }
 
@@ -130,12 +129,12 @@ class ModelsViewModelTest {
     fun `delete removes an installed model and its default flag`() = runTest {
         val viewModel = newViewModel()
 
-        viewModel.delete(WHISPER_TINY)
+        viewModel.delete(MOONSHINE)
 
         val slot = viewModel.uiState.value.slot(ModelSlot.LISTENER)
         assertTrue(slot.installed.isEmpty())
         assertEquals("0 B", slot.usedStorage)
-        assertEquals(ModelStatus.Available, viewModel.uiState.value.item(WHISPER_TINY).status)
-        assertFalse(viewModel.uiState.value.item(WHISPER_TINY).isDefault)
+        assertEquals(ModelStatus.Available, viewModel.uiState.value.item(MOONSHINE).status)
+        assertFalse(viewModel.uiState.value.item(MOONSHINE).isDefault)
     }
 }

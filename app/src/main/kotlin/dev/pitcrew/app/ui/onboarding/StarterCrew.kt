@@ -4,28 +4,9 @@ import androidx.compose.runtime.Immutable
 import dev.pitcrew.app.ui.format.formatSize
 import dev.pitcrew.app.ui.format.progressFraction
 import dev.pitcrew.core.ModelSlot
+import dev.pitcrew.models.CrewModels
 import dev.pitcrew.models.InstallState
 import dev.pitcrew.models.ModelState
-
-/** Ids of the models onboarding recommends. They must exist in the bundled manifest. */
-internal object StarterIds {
-    const val MOONSHINE = "moonshine-tiny-en"
-    const val WHISPER = "whisper-tiny-en"
-    const val FUNCTION_GEMMA = "functiongemma-270m-it-q4km"
-    const val GEMMA = "gemma-3-1b-it-q4km"
-    const val PIPER_AMY = "piper-en-us-amy-medium"
-    const val SILERO = "silero-vad"
-    const val WAKE_WORD = "kws-zipformer-gigaspeech-3.3m-int8"
-
-    /** The two listeners the user can choose between. The first is the recommended one. */
-    val Listeners = listOf(MOONSHINE, WHISPER)
-}
-
-/** What the user picked on the crew step. */
-data class StarterSelection(
-    val listenerId: String = StarterIds.MOONSHINE,
-    val smarterThinker: Boolean = false,
-)
 
 /** One model of the starter set, ready to show. */
 @Immutable
@@ -54,57 +35,29 @@ sealed interface StarterDownload {
 }
 
 /**
- * The recommended crew for the current [StarterSelection]: its models, one list per optional
- * choice, and a single [download] summary.
+ * The recommended crew: its models and a single [download] summary. Which listener leads is decided by
+ * [CrewModels.DEFAULT_LISTENER]; the rest is fixed.
  *
- * @property listenerOptions the listeners to choose between, with the selected one first.
- * @property smarterThinker the optional Gemma upgrade, or null when the manifest lacks it.
+ * @property items the recommended models, in download order, with the listener first.
+ * @property toRequest ids that still need a download request: not installed and not already running.
  */
 @Immutable
 data class StarterCrew(
     val items: List<StarterItem>,
-    val listenerOptions: List<StarterItem>,
-    val smarterThinker: StarterItem?,
-    val selection: StarterSelection,
     val download: StarterDownload,
-    /** Ids that still need a download request: not installed and not already running. */
     val toRequest: List<String>,
+    /** The download size of the whole set, for example "915 MB", whatever is installed already. */
+    val totalSize: String = "",
 ) {
     companion object {
-        val Empty = StarterCrew(
-            items = emptyList(),
-            listenerOptions = emptyList(),
-            smarterThinker = null,
-            selection = StarterSelection(),
-            download = StarterDownload.Idle(remaining = formatSize(0)),
-            toRequest = emptyList(),
-        )
+        val Empty = StarterCrew(items = emptyList(), download = StarterDownload.Idle(remaining = formatSize(0)), toRequest = emptyList())
     }
 }
 
-/** Builds the starter crew from the catalogue. Models missing from the manifest are left out. */
-fun buildStarterCrew(models: List<ModelState>, selection: StarterSelection): StarterCrew {
+/** Builds the recommended crew from the catalogue. Models missing from the manifest are left out. */
+fun buildStarterCrew(models: List<ModelState>): StarterCrew {
     val byId = models.associateBy { it.entry.id }
-    fun item(id: String): StarterItem? = byId[id]?.let {
-        StarterItem(
-            id = id,
-            slot = it.entry.slot,
-            name = it.entry.name,
-            description = it.entry.description,
-            size = formatSize(it.entry.totalSizeBytes),
-            installed = it.install is InstallState.Installed,
-        )
-    }
-
-    val chosenIds = buildList {
-        add(selection.listenerId)
-        add(StarterIds.FUNCTION_GEMMA)
-        if (selection.smarterThinker) add(StarterIds.GEMMA)
-        add(StarterIds.PIPER_AMY)
-        add(StarterIds.SILERO)
-        add(StarterIds.WAKE_WORD)
-    }.filter { it in byId }
-    val chosen = chosenIds.map { byId.getValue(it) }
+    val chosen = CrewModels.Recommended.mapNotNull { byId[it] }
 
     val remainingBytes = chosen.filter { it.install !is InstallState.Installed }.sumOf { it.entry.totalSizeBytes }
     val inFlight = chosen.any { it.install.isRunning() }
@@ -127,13 +80,19 @@ fun buildStarterCrew(models: List<ModelState>, selection: StarterSelection): Sta
     }
 
     return StarterCrew(
-        items = chosenIds.mapNotNull(::item),
-        listenerOptions = StarterIds.Listeners.mapNotNull(::item)
-            .sortedByDescending { it.id == selection.listenerId },
-        smarterThinker = item(StarterIds.GEMMA),
-        selection = selection,
+        items = chosen.map {
+            StarterItem(
+                id = it.entry.id,
+                slot = it.entry.slot,
+                name = it.entry.name,
+                description = it.entry.description,
+                size = formatSize(it.entry.totalSizeBytes),
+                installed = it.install is InstallState.Installed,
+            )
+        },
         download = download,
         toRequest = chosen.filter { it.install.canStart() }.map { it.entry.id },
+        totalSize = formatSize(totalBytes),
     )
 }
 

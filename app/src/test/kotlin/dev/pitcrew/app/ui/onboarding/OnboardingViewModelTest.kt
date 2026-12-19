@@ -90,17 +90,15 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `download crew requests exactly the selected models`() = runTest {
+    fun `download crew requests exactly the recommended models`() = runTest {
         val rig = rig()
-        rig.viewModel.setSmarterThinker(true)
-        runCurrent()
 
         rig.viewModel.downloadCrew()
         runCurrent()
 
         val queued = rig.viewModel.uiState.value.crew.download
         assertTrue(queued is StarterDownload.InProgress)
-        assertEquals(6, (queued as StarterDownload.InProgress).total)
+        assertEquals(5, (queued as StarterDownload.InProgress).total)
         assertEquals(emptyList<String>(), rig.viewModel.uiState.value.crew.toRequest)
     }
 

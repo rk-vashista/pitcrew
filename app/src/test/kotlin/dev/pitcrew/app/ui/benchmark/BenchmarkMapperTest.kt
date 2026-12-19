@@ -20,23 +20,23 @@ class BenchmarkMapperTest {
     fun `the fastest listener gets a full bar and others are relative to it`() {
         val sections = buildBenchSections(
             installed,
-            mapOf("moonshine-tiny-en" to listener("moonshine-tiny-en", 400.0), "whisper-tiny-en" to listener("whisper-tiny-en", 800.0)),
+            mapOf("moonshine-base-en" to listener("moonshine-base-en", 400.0), "parakeet-tdt-0.6b-v2-int8" to listener("parakeet-tdt-0.6b-v2-int8", 800.0)),
             zone = ZoneId.of("UTC"),
             locale = Locale.ENGLISH,
         )
         val rows = sections.first { it.slot == BenchSlot.LISTENER }.rows.associateBy { it.id }
 
-        assertEquals(1f, (rows.getValue("moonshine-tiny-en").result as ResultUi.Listener).bar, 0.001f)
-        assertEquals(0.5f, (rows.getValue("whisper-tiny-en").result as ResultUi.Listener).bar, 0.001f)
+        assertEquals(1f, (rows.getValue("moonshine-base-en").result as ResultUi.Listener).bar, 0.001f)
+        assertEquals(0.5f, (rows.getValue("parakeet-tdt-0.6b-v2-int8").result as ResultUi.Listener).bar, 0.001f)
     }
 
     @Test
     fun `models without a result show none, and queued and running states carry through`() {
-        val sections = buildBenchSections(installed, emptyMap(), queued = setOf("whisper-tiny-en"), running = "moonshine-tiny-en")
+        val sections = buildBenchSections(installed, emptyMap(), queued = setOf("parakeet-tdt-0.6b-v2-int8"), running = "moonshine-base-en")
         val rows = sections.first { it.slot == BenchSlot.LISTENER }.rows.associateBy { it.id }
 
-        assertEquals(RowState.Running, rows.getValue("moonshine-tiny-en").state)
-        assertEquals(RowState.Queued, rows.getValue("whisper-tiny-en").state)
+        assertEquals(RowState.Running, rows.getValue("moonshine-base-en").state)
+        assertEquals(RowState.Queued, rows.getValue("parakeet-tdt-0.6b-v2-int8").state)
         assertTrue(rows.values.all { it.result == null })
     }
 

@@ -46,7 +46,6 @@ import dev.pitcrew.app.ui.theme.PitcrewTheme
 import dev.pitcrew.app.ui.theme.Spacing
 import dev.pitcrew.core.settings.CarDevice
 
-private const val SMARTER_THINKER_RAM_MB = 1_600
 
 /** The body of one onboarding step. Each step scrolls on its own, since small screens and large fonts need it. */
 @Composable
@@ -147,29 +146,20 @@ private fun CrewStep(crew: StarterCrew, actions: OnboardingActions) {
     StepFrame(
         icon = R.drawable.ic_group,
         title = stringResource(R.string.crew_step_title),
-        body = stringResource(R.string.crew_step_body),
+        body = stringResource(R.string.crew_step_body, crew.totalSize),
     ) {
-        SectionLabel(stringResource(R.string.crew_step_listener_title))
-        Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-            crew.listenerOptions.forEachIndexed { index, option ->
-                ListenerOption(
-                    item = option,
-                    selected = option.id == crew.selection.listenerId,
-                    recommended = index == 0 && option.id == StarterIds.MOONSHINE,
-                    onSelect = { actions.onSelectListener(option.id) },
-                )
-            }
+        crew.items.forEachIndexed { index, item ->
+            ModelLine(item, recommended = index == 0)
         }
-        SectionLabel(stringResource(R.string.slot_thinker))
-        crew.items.firstOrNull { it.id == StarterIds.FUNCTION_GEMMA }?.let { ModelLine(it) }
-        crew.smarterThinker?.let { SmarterCard(it, crew.selection.smarterThinker, actions.onSmarterThinker) }
-        SectionLabel(stringResource(R.string.crew_step_also_included))
-        crew.items.filter { it.id in AlsoIncluded }.forEach { ModelLine(it) }
         DownloadSummary(crew.download)
+        SecondaryButton(
+            text = stringResource(R.string.crew_step_customize),
+            onClick = actions.onCustomize,
+            modifier = Modifier.fillMaxWidth(),
+            height = 48.dp,
+        )
     }
 }
-
-private val AlsoIncluded = setOf(StarterIds.PIPER_AMY, StarterIds.SILERO, StarterIds.WAKE_WORD)
 
 @Composable
 private fun SectionLabel(text: String) {
@@ -177,28 +167,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun ListenerOption(item: StarterItem, selected: Boolean, recommended: Boolean, onSelect: () -> Unit) {
-    PitcrewCard(
-        modifier = Modifier.fillMaxWidth().selectable(selected = selected, onClick = onSelect, role = Role.RadioButton),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier.heightIn(min = 64.dp).padding(horizontal = Spacing.S, vertical = Spacing.Xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(Spacing.Xs))
-            Column(modifier = Modifier.weight(1f).padding(horizontal = Spacing.Xs)) {
-                Text(item.name, style = MaterialTheme.typography.titleMedium)
-                Text(item.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (recommended) StatusPill(stringResource(R.string.crew_step_recommended), PillKind.Good, Modifier.padding(top = Spacing.Xxs))
-            }
-            Text(item.size, style = PitcrewTheme.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun ModelLine(item: StarterItem) {
+private fun ModelLine(item: StarterItem, recommended: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -211,35 +180,12 @@ private fun ModelLine(item: StarterItem) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (recommended) StatusPill(stringResource(R.string.crew_step_recommended), PillKind.Good, Modifier.padding(top = Spacing.Xxs))
         }
         if (item.installed) {
             Icon(painterResource(R.drawable.ic_check_circle), contentDescription = stringResource(R.string.crew_step_installed), tint = MaterialTheme.colorScheme.primary)
         }
         Text(item.size, style = PitcrewTheme.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun SmarterCard(item: StarterItem, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    PitcrewCard(
-        modifier = Modifier.fillMaxWidth().toggleable(value = enabled, onValueChange = onChange, role = Role.Switch),
-    ) {
-        Row(
-            modifier = Modifier.heightIn(min = 64.dp).padding(horizontal = Spacing.M, vertical = Spacing.S),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.S),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.crew_step_smarter_title), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = stringResource(R.string.crew_step_smarter_body, item.name, formatRamMb(SMARTER_THINKER_RAM_MB)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text("+${item.size}", style = PitcrewTheme.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = enabled, onCheckedChange = null)
-        }
     }
 }
 
@@ -378,14 +324,14 @@ private fun DoneStep(state: OnboardingUiState, actions: OnboardingActions) {
         Text(stringResource(R.string.done_how_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
             NumberedStep(1, stringResource(R.string.done_how_start))
-            NumberedStep(2, stringResource(R.string.done_how_talk))
+            NumberedStep(2, stringResource(R.string.done_how_talk, state.wakePhrase))
             NumberedStep(3, stringResource(R.string.done_how_stop))
         }
         PitcrewCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(Spacing.M), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
                 Text(stringResource(R.string.done_examples_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 listOf(R.string.done_example_1, R.string.done_example_2, R.string.done_example_3).forEach {
-                    Text(stringResource(it), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(it, state.wakePhrase), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

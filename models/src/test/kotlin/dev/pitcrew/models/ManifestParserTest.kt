@@ -32,33 +32,76 @@ class ManifestParserTest {
         assertThrows(ManifestException::class.java) { ManifestParser.parse(text) }
     }
 
+    private fun bundled() = ManifestParser.parse(File("src/main/assets/manifest.json").readText())
+
     @Test
     fun `bundled manifest is valid and covers every slot`() {
-        val manifest = ManifestParser.parse(File("src/main/assets/manifest.json").readText())
+        val manifest = bundled()
 
         assertEquals(ModelSlot.entries.toSet(), manifest.models.map { it.slot }.toSet())
-        assertEquals(11, manifest.models.size)
+        assertEquals(7, manifest.models.size)
         val archives = manifest.models.flatMap { it.files }.filter { it.archive == ArchiveType.TAR_BZ2 }
-        assertEquals(3, archives.size)
+        assertEquals(4, archives.size)
     }
 
     @Test
-    fun `bundled wake word model is an English int8 archive`() {
-        val wake = ManifestParser.parse(File("src/main/assets/manifest.json").readText())
-            .models.single { it.slot == ModelSlot.WAKE }
+    fun `bundled manifest offers exactly the trimmed crew`() {
+        val bySlot = bundled().models.groupBy({ it.slot }, { it.id })
 
-        assertEquals("kws-zipformer-gigaspeech-3.3m-int8", wake.id)
-        assertEquals(listOf("en"), wake.languages)
-        assertEquals("Apache-2.0", wake.license)
-        assertEquals(ArchiveType.TAR_BZ2, wake.files.single().archive)
+        assertEquals(listOf(CrewModels.PARAKEET, CrewModels.MOONSHINE_BASE), bySlot[ModelSlot.LISTENER])
+        assertEquals(listOf(CrewModels.FUNCTION_GEMMA, CrewModels.GEMMA), bySlot[ModelSlot.THINKER])
+        assertEquals(listOf(CrewModels.PIPER_AMY, "piper-en-us-lessac-medium"), bySlot[ModelSlot.VOICE])
+        assertEquals(listOf(CrewModels.SILERO_VAD), bySlot[ModelSlot.VAD])
+    }
+
+    @Test
+    fun `retired models are gone from the bundled manifest`() {
+        val ids = bundled().models.map { it.id }.toSet()
+
+        listOf(
+            "whisper-tiny-en", "whisper-base-en", "moonshine-tiny-en", "kws-zipformer-gigaspeech-3.3m-int8",
+            "qwen2.5-1.5b-instruct-q4km", "llama-3.2-1b-instruct-q4km",
+        ).forEach { assertTrue("$it should be retired", it !in ids) }
+    }
+
+    @Test
+    fun `parakeet is a CC-BY archive with the verified size and checksum`() {
+        val parakeet = bundled().models.single { it.id == CrewModels.PARAKEET }
+        val file = parakeet.files.single()
+
+        assertEquals(ModelSlot.LISTENER, parakeet.slot)
+        assertEquals(ArchiveType.TAR_BZ2, file.archive)
+        assertEquals(482_440_461L, file.sizeBytes)
+        assertEquals("6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714", file.sha256)
+        assertTrue("the licence shown in the app must carry the attribution", "CC-BY-4.0" in parakeet.license && "NVIDIA" in parakeet.license)
+    }
+
+    @Test
+    fun `moonshine base is a small MIT archive that serves as listener and wake detector`() {
+        val moonshine = bundled().models.single { it.id == CrewModels.WAKE_DETECTOR }
+
+        assertEquals(CrewModels.MOONSHINE_BASE, moonshine.id)
+        assertEquals(ModelSlot.LISTENER, moonshine.slot)
+        assertEquals("MIT", moonshine.license)
+        assertEquals(111_266_225L, moonshine.files.single().sizeBytes)
+    }
+
+    @Test
+    fun `the recommended crew exists and downloads in under a gigabyte`() {
+        val byId = bundled().models.associateBy { it.id }
+
+        val total = CrewModels.Recommended.sumOf { requireNotNull(byId[it]) { "$it is not in the manifest" }.totalSizeBytes }
+
+        assertEquals(914_702_190L, total)
+        assertTrue(total < 1_000_000_000L)
     }
 
     @Test
     fun `slots serialize as lowercase names`() {
-        val parsed = ManifestParser.parse(manifest(slot = "wake")).models.single()
+        val parsed = ManifestParser.parse(manifest(slot = "vad")).models.single()
 
-        assertEquals(ModelSlot.WAKE, parsed.slot)
-        assertEquals("\"wake\"", Json.encodeToString(ModelSlotSerializer, ModelSlot.WAKE))
+        assertEquals(ModelSlot.VAD, parsed.slot)
+        assertEquals("\"vad\"", Json.encodeToString(ModelSlotSerializer, ModelSlot.VAD))
     }
 
     @Test
@@ -76,6 +119,7 @@ class ManifestParserTest {
     fun `rejects malformed json and unknown slots`() {
         assertRejected("not json")
         assertRejected(manifest(slot = "driver"))
+        assertRejected(manifest(slot = "wake")) // retired: the wake phrase is heard by a listener
     }
 
     @Test

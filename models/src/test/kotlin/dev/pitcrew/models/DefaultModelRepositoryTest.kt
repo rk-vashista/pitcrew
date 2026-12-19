@@ -203,19 +203,66 @@ class DefaultModelRepositoryTest {
     }
 
     @Test
-    fun `defaultModel returns the installed default for the slot only`() = runBlocking {
+    fun `defaultModel returns an installed model of the slot only`() = runBlocking {
         assertEquals(null, repository.defaultModel(ModelSlot.LISTENER))
 
         install("ears")
         install("brain")
-        assertEquals(null, repository.defaultModel(ModelSlot.LISTENER))
+        assertEquals("with nothing chosen the installed model of the slot is used", ears, repository.defaultModel(ModelSlot.LISTENER))
+        assertEquals(brain, repository.defaultModel(ModelSlot.THINKER))
 
         repository.setDefault("ears")
         assertEquals(ears, repository.defaultModel(ModelSlot.LISTENER))
-        assertEquals(null, repository.defaultModel(ModelSlot.THINKER))
 
-        // A default whose files have gone is not reported.
+        // A model whose files have gone is not reported.
         store.delete("ears")
         assertEquals(null, repository.defaultModel(ModelSlot.LISTENER))
+    }
+
+    @Test
+    fun `the recommended listener beats an earlier install that was only an automatic default`() = runBlocking {
+        val parakeet = entry(CrewModels.DEFAULT_LISTENER, ModelSlot.LISTENER)
+        val quick = entry("quick", ModelSlot.LISTENER)
+        val both = DefaultModelRepository(
+            ModelManifest(1, listOf(quick, parakeet)), store, defaults, downloader,
+            object : DeviceCapabilities { override fun current() = DeviceInfo(1, 1) },
+        )
+        // The small one finishes first and the install worker records it as the (automatic) default.
+        install("quick")
+        defaults.setIfAbsent(ModelSlot.LISTENER, "quick")
+        assertEquals(quick, both.defaultModel(ModelSlot.LISTENER))
+
+        install(CrewModels.DEFAULT_LISTENER)
+        defaults.setIfAbsent(ModelSlot.LISTENER, CrewModels.DEFAULT_LISTENER)
+
+        assertEquals(parakeet, both.defaultModel(ModelSlot.LISTENER))
+        val flagged = both.models.first().filter { it.isDefault }.map { it.entry.id }
+        assertEquals(listOf(CrewModels.DEFAULT_LISTENER), flagged)
+    }
+
+    @Test
+    fun `a model the user picked stays the default when the recommended one arrives`() = runBlocking {
+        val parakeet = entry(CrewModels.DEFAULT_LISTENER, ModelSlot.LISTENER)
+        val quick = entry("quick", ModelSlot.LISTENER)
+        val both = DefaultModelRepository(
+            ModelManifest(1, listOf(quick, parakeet)), store, defaults, downloader,
+            object : DeviceCapabilities { override fun current() = DeviceInfo(1, 1) },
+        )
+        install("quick")
+        both.setDefault("quick")
+
+        install(CrewModels.DEFAULT_LISTENER)
+        defaults.setIfAbsent(ModelSlot.LISTENER, CrewModels.DEFAULT_LISTENER)
+
+        assertEquals(quick, both.defaultModel(ModelSlot.LISTENER))
+    }
+
+    @Test
+    fun `a default stored before automatic choices were tracked counts as the user's`() = runBlocking {
+        install("ears")
+        install("more-ears")
+        defaults.set(ModelSlot.LISTENER, "more-ears") // what an older version stored: no automatic marker
+
+        assertEquals(moreEars, repository.defaultModel(ModelSlot.LISTENER))
     }
 }

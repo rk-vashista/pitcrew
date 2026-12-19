@@ -19,7 +19,7 @@ class OnboardingLogicTest {
         return OnboardingUiState(
             step = step,
             permissions = PermissionsState(granted),
-            crew = buildStarterCrew(models, StarterSelection()),
+            crew = buildStarterCrew(models),
         )
     }
 
@@ -77,10 +77,10 @@ class OnboardingLogicTest {
     @Test
     fun `the crew step downloads, then continues while downloads run`() {
         assertEquals(PrimaryAction.DownloadCrew, primaryActionFor(state(OnboardingStep.Crew), emptySet()))
-        val running = state(OnboardingStep.Crew, installs = mapOf(StarterIds.MOONSHINE to InstallState.Queued))
+        val running = state(OnboardingStep.Crew, installs = mapOf(dev.pitcrew.models.CrewModels.DEFAULT_LISTENER to InstallState.Queued))
         assertEquals(PrimaryAction.Continue, primaryActionFor(running, emptySet()))
         assertFalse(canSkip(running))
-        val failed = state(OnboardingStep.Crew, installs = mapOf(StarterIds.MOONSHINE to InstallState.Failed("No network")))
+        val failed = state(OnboardingStep.Crew, installs = mapOf(dev.pitcrew.models.CrewModels.DEFAULT_LISTENER to InstallState.Failed("No network")))
         assertEquals(PrimaryAction.RetryDownload, primaryActionFor(failed, emptySet()))
         assertTrue(canSkip(failed))
     }

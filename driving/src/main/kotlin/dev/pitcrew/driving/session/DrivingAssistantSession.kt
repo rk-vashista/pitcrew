@@ -230,11 +230,17 @@ internal class DrivingAssistantSession(
     }
 
     /** The wake word, the headset button or the notification's Talk action. Ignored while a turn runs. */
-    fun onWake() {
+    fun onWake(preRollSeconds: Float? = null) {
         scope.launch {
-            if (started && turnJob == null) startTurn { listenTurn(Source.WAKE_WORD) }
+            if (started && turnJob == null) {
+                wakePreRollSeconds = preRollSeconds
+                startTurn { listenTurn(Source.WAKE_WORD) }
+            }
         }
     }
+
+    /** How much audio from before the capture to keep after the wake phrase; null for the default. Set by [onWake]. */
+    private var wakePreRollSeconds: Float? = null
 
     /** Talk pressed on a notification or headset: starts a turn, interrupting speech. */
     fun onTalk() {
@@ -385,7 +391,9 @@ internal class DrivingAssistantSession(
 
     /** A yes or no ends sooner than a command. Only the wake word may include the audio just before it. */
     private fun captureOptions(source: Source): CaptureOptions = when {
-        source == Source.WAKE_WORD -> CaptureOptions.AfterWakeWord
+        source == Source.WAKE_WORD -> CaptureOptions.AfterWakeWord.copy(
+            preRollSeconds = wakePreRollSeconds ?: CaptureOptions.AfterWakeWord.preRollSeconds,
+        )
         source == Source.FOLLOW_UP && awaiting.let { it is Awaiting.Confirm || it is Awaiting.ReadOffer || it === Awaiting.CallOffer } -> CaptureOptions.Answer
         else -> CaptureOptions.Command
     }

@@ -134,8 +134,10 @@ the car context needs a predictable thumb-zone target.
    "without it" line, a primary button and a text "Skip" ("Not now"). The restricted-settings help is part of the
    notification access step, shown to everyone, because the system gives no way to tell whether the block applies.
 2. **Drive** (home). Section 7.
-3. **Crew.** Five sections, one per slot: the listener, the thinker, the voice, the voice detector and the wake
-   word. Each header says who is **on duty** (the default), and each model row expands to show licence (linked),
+3. **Crew.** Three main sections, one per crew member: the listener, the thinker and the voice, under a
+   "Download recommended crew" banner that shows until the recommended crew is installed. A collapsed "Support crew"
+   section holds the voice detector and the wake phrase's model (Moonshine base, the same download as the listener of that
+   name). Each header says who is **on duty** (the default), and each model row expands to show licence (linked),
    languages, memory and size. Download, progress, cancel, delete, set default and the RAM warning work as before.
    An Add tab explains custom manifests (not supported yet). Error: "Download failed. Check storage, then retry."
 4. **Benchmark.** Runs only when the user taps. One installed model at a time, released after each: a listener

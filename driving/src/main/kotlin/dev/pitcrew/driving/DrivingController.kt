@@ -2,6 +2,7 @@ package dev.pitcrew.driving
 
 import android.content.Context
 import dev.pitcrew.core.assistant.DrivingController
+import dev.pitcrew.core.wake.WakePhraseTester
 import dev.pitcrew.driving.service.DrivingControllerImpl
 
 private val lock = Any()
@@ -28,6 +29,15 @@ public fun drivingController(context: Context, deps: DrivingDependencies): Drivi
  */
 public fun drivingController(context: Context): DrivingController =
     checkNotNull(instance) { "Create the controller in Application.onCreate with drivingController(context, deps)" }
+
+/**
+ * "Test it" for the wake phrase. It needs the controller created by [drivingController] with dependencies, but no
+ * running session, only the microphone permission and a visible app.
+ *
+ * @throws IllegalStateException if the app has not created the controller yet.
+ */
+public fun wakePhraseTester(context: Context): WakePhraseTester =
+    checkNotNull(instance) { "Create the controller in Application.onCreate with drivingController(context, deps)" }.wakeTester
 
 /** The controller if it exists, for components that Android may start before the app wired anything. */
 internal fun drivingControllerOrNull(): DrivingControllerImpl? = instance

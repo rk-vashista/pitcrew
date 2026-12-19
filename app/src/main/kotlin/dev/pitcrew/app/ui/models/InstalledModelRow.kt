@@ -39,6 +39,8 @@ fun InstalledModelRow(
     onSetDefault: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    canSetDefault: Boolean = true,
+    deleteWarning: String? = null,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -71,7 +73,7 @@ fun InstalledModelRow(
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (!item.isDefault) {
+                    if (!item.isDefault && canSetDefault) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.menu_set_default)) },
                             onClick = {
@@ -102,6 +104,7 @@ fun InstalledModelRow(
                 onDelete()
             },
             onDismiss = { confirmingDelete = false },
+            warning = deleteWarning,
         )
     }
 }

@@ -2,6 +2,7 @@ package dev.pitcrew.app.ui.models
 
 import androidx.compose.runtime.Immutable
 import dev.pitcrew.app.ui.format.LanguageSummary
+import dev.pitcrew.app.ui.onboarding.StarterDownload
 import dev.pitcrew.core.ModelSlot
 
 /**
@@ -9,18 +10,49 @@ import dev.pitcrew.core.ModelSlot
  *
  * @property isLoading True until the repository has emitted its first catalogue and device reading.
  * @property freeStorage Free device storage, for example "12.4 GB".
- * @property slots Crew slots that have at least one model, in crew order.
+ * @property slots The three main crew members (listener, thinker, voice) that have at least one model, in crew order.
+ * @property support The crew that works behind the scenes, shown in a collapsed section.
+ * @property recommended How far the recommended crew is from installed, for the banner on top.
  */
 @Immutable
 data class ModelsUiState(
     val isLoading: Boolean = false,
     val freeStorage: String = "",
     val slots: List<SlotUi> = emptyList(),
+    val support: SupportCrewUi = SupportCrewUi(),
+    val recommended: RecommendedCrewUi = RecommendedCrewUi(),
 ) {
     companion object {
         val Loading = ModelsUiState(isLoading = true)
     }
 }
+
+/**
+ * The support crew: the voice detector and whatever hears the wake phrase.
+ *
+ * @property voiceDetector the voice detector slot, or null when the catalogue has none.
+ * @property wakePhrase Moonshine base as the wake phrase's listener, shown as its own row. It is the same model as
+ * the listener entry, not a second download, so deleting it from either place turns the wake phrase off.
+ */
+@Immutable
+data class SupportCrewUi(
+    val voiceDetector: SlotUi? = null,
+    val wakePhrase: ModelItem? = null,
+)
+
+/**
+ * The recommended crew's progress, for the banner.
+ *
+ * @property download nothing started, in progress, done or failed, with sizes.
+ * @property totalSize what the whole crew weighs, for example "915 MB".
+ * @property toRequest ids still to ask for when the user taps "Download recommended crew".
+ */
+@Immutable
+data class RecommendedCrewUi(
+    val download: StarterDownload = StarterDownload.Done,
+    val totalSize: String = "",
+    val toRequest: List<String> = emptyList(),
+)
 
 /**
  * One crew slot and its models.

@@ -9,6 +9,9 @@ import dev.pitcrew.app.ui.models.MainDispatcherRule
 import dev.pitcrew.core.settings.CarDevice
 import dev.pitcrew.core.settings.MessageReadMode
 import dev.pitcrew.core.settings.PitcrewSettings
+import dev.pitcrew.core.wake.WakePhraseTester
+import dev.pitcrew.core.wake.WakeTestResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -31,16 +34,106 @@ class SettingsViewModelTest {
 
     private class Rig(val viewModel: SettingsViewModel, val store: InMemorySettingsStore, val checker: FakePermissionChecker)
 
-    private fun TestScope.rig(granted: Set<AppPermission> = emptySet(), paired: List<CarDevice> = emptyList(), initial: PitcrewSettings = PitcrewSettings()): Rig {
+    private class FakeWakeTester(var result: WakeTestResult = WakeTestResult.NoSpeech, val gate: CompletableDeferred<Unit>? = null) : WakePhraseTester {
+        val asked = ArrayList<Pair<String, Float>>()
+        override suspend fun test(phrase: String, sensitivity: Float): WakeTestResult {
+            asked += phrase to sensitivity
+            gate?.await()
+            return result
+        }
+    }
+
+    private fun TestScope.rig(
+        granted: Set<AppPermission> = emptySet(),
+        paired: List<CarDevice> = emptyList(),
+        initial: PitcrewSettings = PitcrewSettings(),
+        tester: WakePhraseTester = FakeWakeTester(),
+    ): Rig {
         val store = InMemorySettingsStore(initial)
         val checker = FakePermissionChecker(granted)
-        val viewModel = SettingsViewModel(store, permissionsRepository(checker, backgroundScope), FakeBondedDevices(paired), Dispatchers.Main)
+        val viewModel = SettingsViewModel(store, permissionsRepository(checker, backgroundScope), FakeBondedDevices(paired), Dispatchers.Main, tester)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         return Rig(viewModel, store, checker)
     }
 
     private val Rig.settings get() = store.settings.value
+
+    @Test
+    fun `a valid wake phrase is saved tidied`() = runTest {
+        val rig = rig()
+
+        assertTrue(rig.viewModel.setWakePhrase("  ok   Crew "))
+        runCurrent()
+
+        assertEquals("ok Crew", rig.settings.wakePhrase)
+    }
+
+    @Test
+    fun `an invalid wake phrase is ignored and the stored one stays valid`() = runTest {
+        val rig = rig(initial = PitcrewSettings(wakePhrase = "Hey Copilot"))
+
+        listOf("", "Pitcrew", "Hey Pitcrew 2", "one two three four five six", "Hey, Pitcrew").forEach {
+            assertFalse(it, rig.viewModel.setWakePhrase(it))
+        }
+        runCurrent()
+
+        assertEquals("Hey Copilot", rig.settings.wakePhrase)
+    }
+
+    @Test
+    fun `test it listens with the draft and the stored sensitivity and shows what was heard`() = runTest {
+        val tester = FakeWakeTester(WakeTestResult.Heard("Okay, crew.", matched = true, score = 0.9f))
+        val rig = rig(initial = PitcrewSettings(wakeWordSensitivity = 0.7f), tester = tester)
+
+        rig.viewModel.testWakePhrase("OK Crew")
+        runCurrent()
+
+        assertEquals(listOf("OK Crew" to 0.7f), tester.asked)
+        assertEquals("a valid draft is saved before it is tested", "OK Crew", rig.settings.wakePhrase)
+        val done = rig.viewModel.uiState.value.wakeTest as WakeTestUi.Done
+        assertEquals("OK Crew", done.phrase)
+        assertEquals(WakeTestResult.Heard("Okay, crew.", true, 0.9f), done.result)
+    }
+
+    @Test
+    fun `test it uses the saved phrase when the draft is not valid`() = runTest {
+        val tester = FakeWakeTester()
+        val rig = rig(initial = PitcrewSettings(wakePhrase = "Hey Copilot"), tester = tester)
+
+        rig.viewModel.testWakePhrase("Hey")
+        runCurrent()
+
+        assertEquals("Hey Copilot", tester.asked.single().first)
+        assertEquals("Hey Copilot", rig.settings.wakePhrase)
+    }
+
+    @Test
+    fun `while listening the state says so, and dismissing stops the test`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val rig = rig(tester = FakeWakeTester(gate = gate))
+
+        rig.viewModel.testWakePhrase("Hey Pitcrew")
+        runCurrent()
+        assertEquals(WakeTestUi.Listening, rig.viewModel.uiState.value.wakeTest)
+
+        rig.viewModel.dismissWakeTest()
+        runCurrent()
+        assertEquals(WakeTestUi.Idle, rig.viewModel.uiState.value.wakeTest)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("a cancelled test does not report back", WakeTestUi.Idle, rig.viewModel.uiState.value.wakeTest)
+    }
+
+    @Test
+    fun `a model that is not installed is reported, not thrown`() = runTest {
+        val rig = rig(tester = FakeWakeTester(WakeTestResult.ModelMissing))
+
+        rig.viewModel.testWakePhrase("Hey Pitcrew")
+        runCurrent()
+
+        assertEquals(WakeTestResult.ModelMissing, (rig.viewModel.uiState.value.wakeTest as WakeTestUi.Done).result)
+    }
 
     @Test
     fun `shows the stored settings`() = runTest {

@@ -21,7 +21,7 @@ class FakeSharedPreferences : SharedPreferences {
         override fun clear() = unsupported()
     }
 
-    override fun getAll(): MutableMap<String, *> = unsupported()
+    override fun getAll(): MutableMap<String, *> = values.toMutableMap()
     override fun getStringSet(key: String, defValues: MutableSet<String>?) = unsupported()
     override fun getInt(key: String, defValue: Int) = unsupported()
     override fun getLong(key: String, defValue: Long) = unsupported()

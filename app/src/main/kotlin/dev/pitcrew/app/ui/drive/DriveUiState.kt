@@ -1,5 +1,6 @@
 package dev.pitcrew.app.ui.drive
 
+import dev.pitcrew.core.wake.WakePhrase
 import androidx.compose.runtime.Immutable
 import dev.pitcrew.core.ModelSlot
 import dev.pitcrew.core.assistant.ActionKind
@@ -52,6 +53,8 @@ data class DriveUiState(
     val error: DriveError? = null,
     val crew: List<CrewChip> = emptyList(),
     val warning: DriveWarning? = null,
+    /** The wake phrase the idle caption tells the user to say. */
+    val wakePhrase: String = WakePhrase.DEFAULT,
 )
 
 /**

@@ -6,7 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import dev.pitcrew.core.ModelSlot
 import dev.pitcrew.core.assistant.AssistantSession
+import dev.pitcrew.core.wake.WakePhraseTester
+import dev.pitcrew.driving.engine.WakePhraseTesterImpl
+import dev.pitcrew.models.CrewModels
 import dev.pitcrew.core.assistant.DrivingController
 import dev.pitcrew.core.assistant.LoadState
 import dev.pitcrew.core.intent.CompositeIntentRouter
@@ -97,6 +101,23 @@ internal class DrivingControllerImpl(
         isOwnTestMessage = { it.app == context.packageName },
     )
 
+    /** "Test it" for the wake phrase: needs the microphone permission but no session. */
+    val wakeTester: WakePhraseTester = WakePhraseTesterImpl(
+        models = deps.models,
+        mic = mic,
+        lease = lease,
+        scope = audioScope,
+        vadModel = {
+            loader.vadModel ?: deps.models.defaultModel(ModelSlot.VAD)?.let { entry ->
+                deps.models.modelDir(entry.id)?.let { File(it, "silero_vad.onnx") }?.takeIf { it.isFile }
+            }
+        },
+        // While a session runs with Moonshine base as its listener, that one recognizer serves the test too.
+        sharedWakeTranscriber = {
+            if (lifecycle.active.value && deps.models.defaultModel(ModelSlot.LISTENER)?.id == CrewModels.WAKE_DETECTOR) transcriber else null
+        },
+    )
+
     /** Latest notification text, so the service can show it the moment it becomes foreground. */
     @Volatile
     var statusText: String = "Starting"
@@ -142,7 +163,6 @@ internal class DrivingControllerImpl(
         override suspend fun cleanUp() {
             withContext(Dispatchers.Default) {
                 thinkers.release()
-                File(context.cacheDir, "kws").deleteRecursively()
             }
         }
     }
