@@ -40,7 +40,7 @@ public interface FrameSource {
  *
  * [frames] is hot and has no replay. A collector that falls more than about 5 s behind loses the
  * oldest frames rather than blocking the microphone. [framesWithPreRoll] starts with the most recent
- * half second, which is how a capture that begins after the wake word keeps the first word.
+ * audio (up to two seconds), which is how a capture that begins after the wake word keeps the first word.
  *
  * [close] always ends the recording, even when it is called straight after [open], before the
  * recorder has started.
@@ -55,6 +55,8 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
     private val _failure = MutableStateFlow<Throwable?>(null)
     private val lock = Any()
     private var pump: Job? = null
+    private var total = 0L
+    private var silent = 0L
 
     /** 16 kHz mono frames in `[-1, 1]`, 50 ms each, while the microphone is open. */
     public val frames: SharedFlow<FloatArray> = _frames.asSharedFlow()
@@ -97,12 +99,16 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
         synchronized(lock) {
             if (pump?.isActive == true) return
             _failure.value = null
+            total = 0
+            silent = 0
             _recent.resetReplayCache()
             lateinit var self: Job
             self = scope.launch(start = CoroutineStart.LAZY) {
                 _open.value = true
                 try {
                     source.startRecording().collect {
+                        total++
+                        if (it.all { sample -> sample == 0f }) silent++
                         _frames.tryEmit(it)
                         _recent.tryEmit(it)
                     }
@@ -112,6 +118,7 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
                     PitcrewLog.w(PitcrewLog.MIC, "the microphone stopped on its own", e)
                     _failure.value = e
                 } finally {
+                    reportSilence()
                     synchronized(lock) { if (pump === self || pump == null) _open.value = false }
                 }
             }
@@ -135,8 +142,20 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
         if (wasOpen) PitcrewLog.i(PitcrewLog.MIC, "microphone closed")
     }
 
+    /**
+     * Frames that were exactly zero are not quiet, they are the system muting the recording (a route change, another
+     * app holding the microphone). Said once per recording so a clipped first word can be traced to the cause.
+     */
+    private fun reportSilence() {
+        val all = total
+        val zero = silent
+        if (all == 0L) return
+        val message = "$zero of $all microphone frames were digital silence (${zero * 100 / all}%)"
+        if (zero * 5 > all) PitcrewLog.w(PitcrewLog.MIC, message) else PitcrewLog.i(PitcrewLog.MIC, message)
+    }
+
     private companion object {
         const val BUFFERED_FRAMES = 100
-        const val PRE_ROLL_FRAMES = 10
+        const val PRE_ROLL_FRAMES = 40
     }
 }

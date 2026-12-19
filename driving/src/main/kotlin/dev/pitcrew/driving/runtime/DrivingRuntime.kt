@@ -2,6 +2,10 @@ package dev.pitcrew.driving.runtime
 
 import android.content.Context
 import dev.pitcrew.core.ModelSlot
+import dev.pitcrew.core.Transcriber
+import dev.pitcrew.core.wake.WakeMatcher
+import dev.pitcrew.driving.engine.WakeGate
+import dev.pitcrew.models.CrewModels
 import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.tools.MediaKeyGate
@@ -11,10 +15,9 @@ import dev.pitcrew.driving.engine.ToneCues
 import dev.pitcrew.driving.service.RuntimeHandle
 import dev.pitcrew.driving.session.DrivingAssistantSession
 import dev.pitcrew.models.ModelRepository
-import dev.pitcrew.runtime.sherpa.KeywordSettings
 import dev.pitcrew.runtime.sherpa.SharedMic
-import dev.pitcrew.runtime.sherpa.SherpaKeywordSpotter
-import java.io.File
+import dev.pitcrew.runtime.sherpa.SherpaTranscriber
+import dev.pitcrew.runtime.sherpa.WakeListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,8 +34,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Everything that exists only while a driving session runs: the open microphone, the wake word
- * spotter, the headset button and the notification text. The car's microphone is not here: it is taken for one capture at a time. [stop] releases all of
+ * Everything that exists only while a driving session runs: the open microphone, the wake phrase
+ * listener, the headset button and the notification text. The car's microphone is not here: it is taken for one capture at a time. [stop] releases all of
  * it, so a stopped session leaves nothing recording.
  *
  * @param onFailure the runtime cannot continue (the microphone died); the lifecycle tears everything down.
@@ -82,7 +85,7 @@ internal class DrivingRuntime(
         }
         val started = mutableListOf<Job>()
         started += scope.launch {
-            combine(session.state, settings.map { it.wakeWordEnabled }.distinctUntilChanged(), mic.failure) { state, wake, failure ->
+            combine(session.state, settings.map { if (it.wakeWordEnabled) it.wakePhrase else null }.distinctUntilChanged(), mic.failure) { state, wake, failure ->
                 StatusText.of(state, wake, failure != null)
             }.distinctUntilChanged().collect { notifier(it) }
         }
@@ -103,57 +106,71 @@ internal class DrivingRuntime(
             }
         }
         started += scope.launch {
-            settings.map { it.wakeWordEnabled to it.wakeWordSensitivity }.distinctUntilChanged().collectLatest { (enabled, sensitivity) ->
-                wakeWordActive = false
-                if (enabled) listenForWakeWord(sensitivity)
-            }
+            settings.map { Triple(it.wakeWordEnabled, it.wakePhrase, it.wakeWordSensitivity) }.distinctUntilChanged()
+                .collectLatest { (enabled, phrase, sensitivity) ->
+                    wakeWordActive = false
+                    if (enabled) listenForWakePhrase(phrase, sensitivity)
+                }
         }
         jobs = started
         running = true
         PitcrewLog.i(TAG, "runtime started, wake word ${if (settings.value.wakeWordEnabled) "on" else "off"}")
     }
 
-    /** Loads the keyword spotter and feeds it microphone frames while the session is idle. Runs until cancelled. */
-    private suspend fun listenForWakeWord(sensitivity: Float) {
-        val entry = models.defaultModel(ModelSlot.WAKE)
-        val dir = entry?.let { models.modelDir(it.id) }
-        if (dir == null) {
-            PitcrewLog.w(TAG, "no wake-word model installed")
-            onDegraded("No wake word model is installed. Use the Talk button or the headset button.")
+    /**
+     * Listens for the wake phrase while the session is idle: a voice-activity detector watches the shared microphone
+     * and each short burst is transcribed by Moonshine base and matched against the phrase. Runs until cancelled.
+     *
+     * Moonshine base is also a listener, so it is not a separate download: if it is the main listener the very same
+     * recognizer is used, otherwise a second one is loaded here and freed with the loop.
+     */
+    private suspend fun listenForWakePhrase(phrase: String, sensitivity: Float) {
+        val vad = loader.vadModel
+        if (vad == null) {
+            PitcrewLog.w(TAG, "no voice detector installed, so no wake phrase")
+            onDegraded("The wake phrase needs the voice detector. Download it in Crew, or use the Talk button.")
             return
         }
-        val spotter = try {
+        val dir = models.modelDir(CrewModels.WAKE_DETECTOR)
+        if (dir == null) {
+            PitcrewLog.w(TAG, "the wake phrase model is not installed")
+            onDegraded("The wake phrase needs Moonshine base. Download it in Crew, or use the Talk button.")
+            return
+        }
+        val sharesListener = models.defaultModel(ModelSlot.LISTENER)?.id == CrewModels.WAKE_DETECTOR
+        var own: SherpaTranscriber? = null
+        val listener = try {
             // A dispatcher only: keeping the caller's Job is what lets stop() cancel this loop.
             withContext(Dispatchers.Default) {
-                SherpaKeywordSpotter(dir, File(context.cacheDir, "kws/keywords.txt"), KeywordSettings.forSensitivity(sensitivity))
+                val wakeModel: Transcriber = if (sharesListener) {
+                    loader.transcriber
+                } else {
+                    SherpaTranscriber().also { own = it; it.load(dir) }
+                }
+                WakeListener.create(vad, wakeModel, loader.transcriber, WakeMatcher(phrase, sensitivity))
             }
         } catch (e: Exception) {
-            PitcrewLog.w(TAG, "the wake word could not be loaded", e)
-            onDegraded("The wake word is not available. Use the Talk button or the headset button.")
+            own?.release()
+            PitcrewLog.w(TAG, "the wake phrase could not be loaded", e)
+            onDegraded("The wake phrase is not available. Use the Talk button or the headset button.")
             return
         }
         try {
             wakeWordActive = true
-            PitcrewLog.i(TAG, "listening for the wake word")
-            // Frames are dropped while a turn runs: the voice must not wake itself, and the capture has its own copy.
+            PitcrewLog.i(TAG, "listening for the wake phrase (${if (sharesListener) "shared" else "own"} recognizer)")
             withContext(Dispatchers.Default) {
-                var paused = false
-                mic.frames.collect { frame ->
-                    if (session.acceptsWake) {
-                        paused = false
-                        if (spotter.accept(frame) != null) {
-                            PitcrewLog.i(TAG, "wake word heard")
-                            session.onWake()
-                        }
-                    } else if (!paused) {
-                        paused = true
-                        spotter.reset() // forget the audio before the pause, so the voice's tail cannot complete a keyword
-                    }
+                listener.run(
+                    frames = mic.frames,
+                    accepting = { session.acceptsWake && !WakeGate.testing },
+                ) { event ->
+                    PitcrewLog.user(TAG) { "wake: heard \"${event.heard}\", command \"${event.command}\"" }
+                    if (event.command.isNotEmpty()) session.submitText(event.command) else session.onWake(event.preRollSeconds)
                 }
             }
         } finally {
             wakeWordActive = false
-            spotter.close()
+            listener.close()
+            own?.release()
         }
     }
 

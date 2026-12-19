@@ -13,7 +13,7 @@ cache="${1:?usage: push-test-models.sh <cache-dir>}"
 dest=/sdcard/Android/data/dev.pitcrew.driving.test/files/models
 
 adb shell mkdir -p "$dest"
-for dir in whisper-tiny-en piper-en-us-amy-medium silero-vad kws-zipformer-gigaspeech-3.3m-int8 functiongemma-270m-it-q4km test_wavs; do
+for dir in moonshine-base-en piper-en-us-amy-medium silero-vad functiongemma-270m-it-q4km test_wavs; do
     [ -d "$cache/$dir" ] && adb push "$cache/$dir" "$dest/"
 done
 adb shell chmod -R a+rwX "$dest"
