@@ -33,7 +33,8 @@ enum class BenchSlot {
  * Benchmark screen is derived from these numbers, so the formulas can change without losing results.
  *
  * Which fields are set depends on [slot]: a listener sets [audioSeconds] and [transcribeMs], a thinker
- * the token counts and timings, a voice only [loadMs].
+ * the token counts and timings, a voice [audioSeconds] (the speech it produced) and [synthesizeMs]. A voice
+ * result saved before synthesis was measured has only [loadMs].
  */
 @Serializable
 data class BenchmarkResult(
@@ -49,10 +50,17 @@ data class BenchmarkResult(
     val generatedTokens: Int? = null,
     val prefillMs: Double? = null,
     val decodeMs: Double? = null,
+    val synthesizeMs: Double? = null,
 ) {
-    /** Real-time factor: processing time over audio length. Below 1 is faster than real time. */
+    /**
+     * Real-time factor: processing time over audio length, where the audio is what a listener heard or a voice
+     * produced. Below 1 is faster than real time. Null for a thinker, and for a voice measured before synthesis was timed.
+     */
     val realTimeFactor: Double?
-        get() = if (audioSeconds != null && transcribeMs != null && audioSeconds > 0) transcribeMs / 1000.0 / audioSeconds else null
+        get() {
+            val processingMs = transcribeMs ?: synthesizeMs
+            return if (audioSeconds != null && processingMs != null && audioSeconds > 0) processingMs / 1000.0 / audioSeconds else null
+        }
 
     /** Prompt tokens evaluated per second, or null when nothing was measured. */
     val prefillTokensPerSecond: Double?

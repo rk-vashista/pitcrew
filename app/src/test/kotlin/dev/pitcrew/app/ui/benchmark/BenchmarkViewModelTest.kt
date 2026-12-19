@@ -47,7 +47,7 @@ private class FakeEngine : BenchmarkEngine {
             return when (slot) {
                 BenchSlot.LISTENER -> Measurement(loadMs = 700, audioSeconds = 6.625, transcribeMs = 700.0)
                 BenchSlot.THINKER -> Measurement(1_000, promptTokens = 20, generatedTokens = 64, prefillMs = 500.0, decodeMs = 4_000.0)
-                BenchSlot.VOICE -> Measurement(1_300)
+                BenchSlot.VOICE -> Measurement(loadMs = 1_300, audioSeconds = 10.0, synthesizeMs = 800.0)
             }
         } finally {
             released++
@@ -122,6 +122,20 @@ class BenchmarkViewModelTest {
         val row = rig.viewModel.uiState.value.sections.first().rows.first { it.id == "moonshine-tiny-en" }
         assertTrue(row.result is ResultUi.Listener)
         assertEquals(BenchMessage.Finished, rig.viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `a voice is saved with its synthesis time and shows a real-time factor`() = runTest {
+        val rig = rig(crew)
+        rig.viewModel.run("piper-en-us-amy-medium")
+        runCurrent()
+
+        val saved = rig.store.saved.getValue("piper-en-us-amy-medium")
+        assertEquals(800.0, saved.synthesizeMs!!, 0.0)
+        assertEquals(0.08, saved.realTimeFactor!!, 0.0001)
+        val voice = rig.viewModel.uiState.value.sections.first { it.slot == BenchSlot.VOICE }.rows.single().result as ResultUi.Voice
+        assertEquals("0.08", voice.realTimeFactor)
+        assertEquals("12.5×", voice.speedup)
     }
 
     @Test

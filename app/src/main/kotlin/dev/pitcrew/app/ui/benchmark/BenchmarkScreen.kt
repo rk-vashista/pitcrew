@@ -149,7 +149,7 @@ private fun SectionHeader(slot: BenchSlot) {
             text = when (slot) {
                 BenchSlot.LISTENER -> stringResource(R.string.bench_hint_listener)
                 BenchSlot.THINKER -> stringResource(R.string.bench_hint_thinker)
-                BenchSlot.VOICE -> stringResource(R.string.bench_voice_note)
+                BenchSlot.VOICE -> stringResource(R.string.bench_hint_voice)
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -193,7 +193,11 @@ private fun BenchRowCard(row: BenchRow, slot: BenchSlot, device: String, enabled
                         Metric(stringResource(R.string.bench_metric_prefill), stringResource(R.string.bench_tokens_per_second, result.prefill))
                         Metric(stringResource(R.string.bench_metric_load), result.loadTime)
                     }
-                    is ResultUi.Voice -> Metric(stringResource(R.string.bench_metric_load), result.loadTime)
+                    is ResultUi.Voice -> {
+                        SpeedBar(result.bar, stringResource(R.string.bench_metric_speed_value, result.speedup), stringResource(R.string.bench_metric_speed), stringResource(slot.modelSlot.titleRes))
+                        Metric(stringResource(R.string.bench_metric_rtf), result.realTimeFactor)
+                        Metric(stringResource(R.string.bench_metric_load), result.loadTime)
+                    }
                 }
                 row.result?.let {
                     Text(
@@ -253,7 +257,7 @@ private val previewResults = listOf(
             BenchRow("f", "FunctionGemma 270M", "253 MB", RowState.Idle, null),
         ),
     ),
-    BenchSection(BenchSlot.VOICE, listOf(BenchRow("p", "Piper Amy (US English)", "67 MB", RowState.Idle, ResultUi.Voice("1.3 s", "19 Dec 2026, 16:44")))),
+    BenchSection(BenchSlot.VOICE, listOf(BenchRow("p", "Piper Amy (US English)", "67 MB", RowState.Idle, ResultUi.Voice("0.08", "12.5×", "1.3 s", 1f, "19 Dec 2026, 16:44")))),
 )
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 1100)

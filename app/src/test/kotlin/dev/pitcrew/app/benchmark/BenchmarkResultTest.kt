@@ -24,6 +24,26 @@ class BenchmarkResultTest {
     }
 
     @Test
+    fun `voice speed is synthesis time over speech length`() {
+        val voice = result().copy(slot = BenchSlot.VOICE, transcribeMs = null, audioSeconds = 10.0, synthesizeMs = 800.0)
+        assertEquals(0.08, voice.realTimeFactor!!, 0.0001)
+        assertNull(voice.copy(synthesizeMs = null).realTimeFactor)
+    }
+
+    @Test
+    fun `a voice result saved without synthesis timing still loads`() = runTest {
+        val dir = folder.newFolder("bench")
+        java.io.File(dir, "google-pixel-9a__piper.json").writeText(
+            """{"modelId":"piper","modelName":"Piper","slot":"VOICE","device":"Google Pixel 9a","timestampMillis":1,"loadMs":1300}""",
+        )
+
+        val loaded = FileBenchmarkStore(dir, "Google Pixel 9a").loadAll().getValue("piper")
+
+        assertNull(loaded.synthesizeMs)
+        assertNull(loaded.realTimeFactor)
+    }
+
+    @Test
     fun `decode speed leaves out the first token`() {
         val thinker = result().copy(slot = BenchSlot.THINKER, promptTokens = 20, generatedTokens = 64, prefillMs = 500.0, decodeMs = 4_000.0)
         assertEquals(15.75, thinker.decodeTokensPerSecond!!, 0.001)

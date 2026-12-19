@@ -25,6 +25,7 @@ data class Measurement(
     val generatedTokens: Int? = null,
     val prefillMs: Double? = null,
     val decodeMs: Double? = null,
+    val synthesizeMs: Double? = null,
 )
 
 /** Loads one model, times it and frees it again. */
@@ -39,6 +40,9 @@ interface BenchmarkEngine {
 /** The prompt every thinker gets, so results compare. It asks for a reply longer than the 64-token limit. */
 internal const val ThinkerPrompt = "Explain in simple words why the sky is blue."
 internal const val ThinkerMaxTokens = 64
+/** The sentence every voice speaks, so results compare. About ten seconds of speech at a normal rate. */
+internal const val VoicePrompt =
+    "Rahul says: where are you. Tell him I'm ten minutes away, stuck behind a bus on the ring road, and I will call when I park."
 private const val SampleAsset = "benchmark/sample.wav"
 
 /**
@@ -46,8 +50,8 @@ private const val SampleAsset = "benchmark/sample.wav"
  *
  * - Listener: transcribes a bundled 6.6 s clip once to warm up, then again to time it.
  * - Thinker: generates at most 64 tokens greedily and reads the runtime's own prefill and decode timings.
- * - Voice: only the load time. The runtime exposes no way to synthesise without playing, so a real-time
- *   factor would have to be measured through the speakers and would not be a clean number.
+ * - Voice: synthesises [VoicePrompt] once to warm up, then again to time it. Nothing is played, so the
+ *   real-time factor is the speed of the voice alone, not of the speakers.
  */
 class AndroidBenchmarkEngine(private val context: Context) : BenchmarkEngine {
     override suspend fun measure(slot: BenchSlot, modelDir: File): Measurement = when (slot) {
@@ -98,7 +102,12 @@ class AndroidBenchmarkEngine(private val context: Context) : BenchmarkEngine {
     private suspend fun measureVoice(modelDir: File): Measurement {
         val speaker = SherpaSpeaker(context)
         try {
-            return Measurement(loadMs = timed { speaker.load(modelDir) })
+            val loadMs = timed { speaker.load(modelDir) }
+            speaker.synthesize(VoicePrompt)
+            val start = TimeSource.Monotonic.markNow()
+            val speech = speaker.synthesize(VoicePrompt)
+            val synthesizeMs = start.elapsedNow().inWholeNanoseconds / NANOS_PER_MILLI
+            return Measurement(loadMs = loadMs, audioSeconds = speech.seconds.toDouble(), synthesizeMs = synthesizeMs)
         } finally {
             speaker.release()
         }
@@ -111,6 +120,7 @@ class AndroidBenchmarkEngine(private val context: Context) : BenchmarkEngine {
     }
 }
 
+private const val NANOS_PER_MILLI = 1_000_000.0
 private const val SAMPLE_RATE = 16_000
 private const val WAV_HEADER_BYTES = 44
 

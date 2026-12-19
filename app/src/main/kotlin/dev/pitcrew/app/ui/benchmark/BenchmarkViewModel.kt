@@ -115,6 +115,7 @@ class BenchmarkViewModel(
                     loadMs = measured.loadMs,
                     audioSeconds = measured.audioSeconds,
                     transcribeMs = measured.transcribeMs,
+                    synthesizeMs = measured.synthesizeMs,
                     promptTokens = measured.promptTokens,
                     generatedTokens = measured.generatedTokens,
                     prefillMs = measured.prefillMs,

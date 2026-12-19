@@ -259,7 +259,7 @@
     <string name="bench_metric_prefill">Prefill</string>
     <string name="bench_metric_load">Load</string>
     <string name="bench_tokens_per_second">%1$s tok/s</string>
-    <string name="bench_voice_note">Voice timing covers loading only for now.</string>
+    <string name="bench_hint_voice">Speech is generated but not played. Lower real-time factor is faster.</string>
     <string name="bench_hint_listener">Lower real-time factor is faster. Below 1 beats real time.</string>
     <string name="bench_hint_thinker">Fixed prompt, at most 64 tokens.</string>
     <string name="cd_bench_run">Run benchmark for %1$s</string>

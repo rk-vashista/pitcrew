@@ -65,7 +65,13 @@ private fun BenchmarkResult.toUi(fastestSpeedup: Double?, fastestDecode: Double?
             bar = relative(decodeTokensPerSecond, fastestDecode),
             measuredAt = measuredAt,
         )
-        BenchSlot.VOICE -> ResultUi.Voice(loadTime = formatLoadTime(loadMs), measuredAt = measuredAt)
+        BenchSlot.VOICE -> ResultUi.Voice(
+            realTimeFactor = formatRtf(realTimeFactor),
+            speedup = formatSpeedup(realTimeFactor),
+            loadTime = formatLoadTime(loadMs),
+            bar = relative(realTimeFactor?.let { 1 / it }, fastestSpeedup),
+            measuredAt = measuredAt,
+        )
     }
 }
 

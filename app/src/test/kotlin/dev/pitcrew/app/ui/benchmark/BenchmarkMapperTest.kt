@@ -51,6 +51,45 @@ class BenchmarkMapperTest {
         assertEquals(0f, ui.bar, 0f)
     }
 
+    private fun voice(id: String, synthesizeMs: Double?) =
+        BenchmarkResult(id, id, BenchSlot.VOICE, "Pixel", 0L, 1_300, audioSeconds = 10.0, synthesizeMs = synthesizeMs)
+
+    @Test
+    fun `a voice shows its real-time factor and speedup, and the fastest voice gets the full bar`() {
+        val amy = SampleStarterStates.first { it.entry.slot == dev.pitcrew.core.ModelSlot.VOICE }.copy(install = InstallState.Installed(1))
+        val lessac = amy.copy(entry = amy.entry.copy(id = "piper-lessac", name = "Piper Lessac"))
+        val models = listOf(amy, lessac)
+        val (fast, slow) = models
+        val sections = buildBenchSections(
+            models,
+            mapOf(fast.entry.id to voice(fast.entry.id, 800.0), slow.entry.id to voice(slow.entry.id, 1_600.0)),
+            zone = ZoneId.of("UTC"),
+            locale = Locale.ENGLISH,
+        )
+        val rows = sections.first { it.slot == BenchSlot.VOICE }.rows.associateBy { it.id }
+        val fastUi = rows.getValue(fast.entry.id).result as ResultUi.Voice
+        val slowUi = rows.getValue(slow.entry.id).result as ResultUi.Voice
+
+        assertEquals("0.08", fastUi.realTimeFactor)
+        assertEquals("12.5×", fastUi.speedup)
+        assertEquals("1.3 s", fastUi.loadTime)
+        assertEquals(1f, fastUi.bar, 0.001f)
+        assertEquals("0.16", slowUi.realTimeFactor)
+        assertEquals(0.5f, slowUi.bar, 0.001f)
+    }
+
+    @Test
+    fun `a voice saved before synthesis was timed shows n-a`() {
+        val models = SampleStarterStates.filter { it.entry.slot == dev.pitcrew.core.ModelSlot.VOICE }.map { it.copy(install = InstallState.Installed(1)) }
+        val old = BenchmarkResult(models.first().entry.id, "Piper", BenchSlot.VOICE, "Pixel", 0L, 1_300)
+        val ui = buildBenchSections(models, mapOf(old.modelId to old)).first { it.slot == BenchSlot.VOICE }.rows.first().result as ResultUi.Voice
+
+        assertEquals("n/a", ui.realTimeFactor)
+        assertEquals("n/a", ui.speedup)
+        assertEquals(0f, ui.bar, 0f)
+        assertEquals("1.3 s", ui.loadTime)
+    }
+
     @Test
     fun `voice detector and wake word are not benchmarked`() {
         val slots = buildBenchSections(installed, emptyMap()).map { it.slot }

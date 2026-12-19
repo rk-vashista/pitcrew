@@ -24,7 +24,14 @@ sealed interface ResultUi {
         override val measuredAt: String,
     ) : ResultUi
 
-    data class Voice(val loadTime: String, override val measuredAt: String) : ResultUi
+    /** [realTimeFactor] is synthesis time over speech length, measured without playback. */
+    data class Voice(
+        val realTimeFactor: String,
+        val speedup: String,
+        val loadTime: String,
+        val bar: Float,
+        override val measuredAt: String,
+    ) : ResultUi
 }
 
 /** Where a row is in the current run. */
