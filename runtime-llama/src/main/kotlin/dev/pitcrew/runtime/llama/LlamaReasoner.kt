@@ -15,6 +15,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -154,25 +155,30 @@ public class LlamaReasoner(
                         emit(assembler.flush())
                         if (!stopped) trySend(stop.flush())
                     }
-                    toStats(raw, stopped)
+                    toStats(raw, stopped).also { record(it) }
                 }
             }
-            val stats = try {
+            try {
                 work.await()
             } catch (e: CancellationException) {
                 // The collector went away. Raise the flag that the native loop polls once per
                 // token, and inside long prompt evaluations, so that the blocked thread returns.
                 cancel.cancel()
+                // The flag must outlive the native call that polls it.
+                withContext(NonCancellable) { work.join() }
                 throw e
             }
-            latestStats = stats
-            onStats?.invoke(stats)
-            if (debuggable) Log.i(TAG, stats.summary())
         } finally {
             running -= cancel
             cancel.close()
         }
     }.buffer(Channel.UNLIMITED)
+
+    private fun record(stats: LlamaStats) {
+        latestStats = stats
+        onStats?.invoke(stats)
+        if (debuggable) Log.i(TAG, stats.summary())
+    }
 
     private fun toStats(raw: DoubleArray, stopped: Boolean): LlamaStats {
         val reason = when (raw[4].toInt()) {
