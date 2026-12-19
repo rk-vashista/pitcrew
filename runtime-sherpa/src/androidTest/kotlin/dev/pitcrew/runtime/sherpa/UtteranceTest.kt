@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class UtteranceTest {
     private val rate = 16_000
-    private val config = UtteranceConfig(silenceTimeoutSeconds = 0.8f, noSpeechTimeoutSeconds = 3f, maxDurationSeconds = 20f, paddingSeconds = 0.25f)
+    private val config = UtteranceConfig(silenceTimeoutSeconds = 0.8f, noSpeechTimeoutSeconds = 3f, maxDurationSeconds = 20f, paddingSeconds = 0.5f)
     private var vad: SherpaVad? = null
 
     @After
@@ -46,6 +46,14 @@ class UtteranceTest {
         val seconds = utterance.durationSeconds
         val expected = speech.size / rate.toFloat()
         assertTrue("trimmed to the speech plus padding, got $seconds s for $expected s of speech", seconds in expected * 0.8f..expected + 1.5f)
+        val transcriber = SherpaTranscriber()
+        try {
+            transcriber.load(TestFiles.modelDir("whisper-tiny-en"))
+            val heard = WordMatch.words(transcriber.transcribe(utterance.pcm))
+            assertTrue("trimming must not cut the first or last words: $heard", heard.first() == "after" && heard.last() == "brothels")
+        } finally {
+            transcriber.release()
+        }
     }
 
     @Test
@@ -91,7 +99,8 @@ class UtteranceTest {
 
         assertEquals(EndReason.RELEASED, utterance.endReason)
         assertFalse(utterance.speechDetected)
-        assertEquals(20 * 800, utterance.pcm.size)
+        // Release is noticed on the next frame, so at most one frame more than was recorded at that point.
+        assertTrue(utterance.pcm.size in 20 * 800..21 * 800)
     }
 
     private var frameCount = 0

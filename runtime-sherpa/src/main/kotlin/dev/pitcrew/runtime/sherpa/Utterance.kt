@@ -45,7 +45,7 @@ public data class UtteranceConfig(
     val silenceTimeoutSeconds: Float = 0.8f,
     val noSpeechTimeoutSeconds: Float = 6f,
     val maxDurationSeconds: Float = 25f,
-    val paddingSeconds: Float = 0.25f,
+    val paddingSeconds: Float = 0.5f,
 ) {
     init {
         require(silenceTimeoutSeconds > 0f && noSpeechTimeoutSeconds > 0f && maxDurationSeconds > 0f) {
