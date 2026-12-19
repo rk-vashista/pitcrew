@@ -47,6 +47,19 @@ android {
         }
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { test ->
+                // Preview screenshots are written only when PITCREW_SHOTS names an output directory.
+                val shots = System.getenv("PITCREW_SHOTS").orEmpty()
+                test.maxHeapSize = "2g"
+                test.inputs.property("previewShotsDir", shots)
+                if (shots.isNotEmpty()) test.systemProperty("roborazzi.test.record", "true")
+            }
+        }
+    }
+
     androidResources {
         // piper-phonemize bundles espeak-ng-data as assets, but each voice ships its own copy.
         // The first entry drops it; the rest is the AGP default ignore list.
@@ -80,7 +93,17 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.serialization.json)
+    // Preview screenshots on the JVM (see PreviewScreenshotTest). Test-only: nothing here ships in the APK.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.preview.scanner)
+    testImplementation(libs.composable.preview.scanner)
 }
