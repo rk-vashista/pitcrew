@@ -57,6 +57,7 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
     private var pump: Job? = null
     private var total = 0L
     private var silent = 0L
+    private var firstLive = -1L
 
     /** 16 kHz mono frames in `[-1, 1]`, 50 ms each, while the microphone is open. */
     public val frames: SharedFlow<FloatArray> = _frames.asSharedFlow()
@@ -101,6 +102,7 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
             _failure.value = null
             total = 0
             silent = 0
+            firstLive = -1
             _recent.resetReplayCache()
             lateinit var self: Job
             self = scope.launch(start = CoroutineStart.LAZY) {
@@ -108,7 +110,7 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
                 try {
                     source.startRecording().collect {
                         total++
-                        if (it.all { sample -> sample == 0f }) silent++
+                        if (it.all { sample -> sample == 0f }) silent++ else if (firstLive < 0) firstLive = total
                         _frames.tryEmit(it)
                         _recent.tryEmit(it)
                     }
@@ -150,7 +152,8 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
         val all = total
         val zero = silent
         if (all == 0L) return
-        val message = "$zero of $all microphone frames were digital silence (${zero * 100 / all}%)"
+        val message = "$zero of $all microphone frames were digital silence (${zero * 100 / all}%), " +
+            "the first live frame came after ${if (firstLive < 0) -1 else (firstLive - 1) * source.frameMillis} ms"
         if (zero * 5 > all) PitcrewLog.w(PitcrewLog.MIC, message) else PitcrewLog.i(PitcrewLog.MIC, message)
     }
 
