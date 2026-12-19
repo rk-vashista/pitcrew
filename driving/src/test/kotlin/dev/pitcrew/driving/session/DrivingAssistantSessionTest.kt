@@ -127,8 +127,8 @@ class DrivingAssistantSessionTest {
         h.capturer.hear("reply I'm ten minutes away")
         h.messages.unreadList += message()
         h.messages.incomingFlow.emit(message())
-        // Past the announcement and the dictated reply, while the confirmation prompt is spoken.
-        h.elapse(3_000)
+        // Past the settle window, the announcement and the dictated reply, while the confirmation prompt is spoken.
+        h.elapse(5_500)
 
         val state = h.state as AssistantState.AwaitingConfirmation
         assertEquals("Reply to Rahul: 'I'm ten minutes away'. Send it?", state.prompt)
@@ -166,7 +166,7 @@ class DrivingAssistantSessionTest {
         h.capturer.hear("reply on my way")
         h.messages.unreadList += message()
         h.messages.incomingFlow.emit(message())
-        h.elapse(4_500)
+        h.elapse(7_000)
 
         h.session.confirm(true)
         h.session.confirm(true)
@@ -182,7 +182,7 @@ class DrivingAssistantSessionTest {
         h.capturer.hear("reply on my way")
         h.messages.unreadList += message()
         h.messages.incomingFlow.emit(message())
-        h.elapse(4_500)
+        h.elapse(7_000)
 
         h.session.confirm(false)
         h.elapse(5_000)
@@ -426,9 +426,10 @@ class DrivingAssistantSessionTest {
         val h = harness(this, PitcrewSettings(followUpSeconds = 0))
         h.begin()
         h.messages.incomingFlow.emit(message(sender = "Rahul", text = "first", key = "a"))
-        h.elapse(100)
+        // The first is announced after the settle window; the second arrives while it is being spoken.
+        h.elapse(3_000)
         h.messages.incomingFlow.emit(message(sender = "Priya", text = "second", key = "b"))
-        h.elapse(5_000)
+        h.elapse(8_000)
 
         assertEquals(listOf("Rahul on WhatsApp says: first", "Priya on WhatsApp says: second"), h.speaker.spoken)
     }
@@ -441,10 +442,11 @@ class DrivingAssistantSessionTest {
         h.session.submitText("read my messages")
         h.elapse(5_000)
 
-        val said = h.speaker.spoken.single()
-        assertTrue(said, said.startsWith("5 new messages."))
-        assertTrue(said, said.contains("P5 on WhatsApp says: m5") && !said.contains("P1 "))
-        assertTrue(said, said.endsWith("And 2 more."))
+        // Newest conversations first, three at a time, and then an offer to go on.
+        assertEquals(
+            "P5 on WhatsApp says: m5 P4 on WhatsApp says: m4 P3 on WhatsApp says: m3 There are more. Keep going?",
+            h.speaker.spoken.single(),
+        )
     }
 
     @Test
@@ -751,7 +753,7 @@ class DrivingAssistantSessionTest {
         h.capturer.hear("reply on my way")
         h.messages.unreadList += message()
         h.messages.incomingFlow.emit(message())
-        h.elapse(4_500)
+        h.elapse(7_000)
         assertTrue(h.state is AssistantState.AwaitingConfirmation)
 
         h.session.cancel()

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
  */
 public fun createToolbox(context: Context): Toolbox {
     val app = context.applicationContext
+    Notifications.configure(app)
     val availability = ToolAvailabilityImpl(app)
     val hasAccess = { availability.hasNotificationAccess() }
     return Toolbox(

@@ -13,6 +13,7 @@ import dev.pitcrew.core.intent.CompositeIntentRouter
 import dev.pitcrew.core.intent.RulesIntentRouter
 import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.driving.DrivingDependencies
+import dev.pitcrew.driving.announce.ThinkerSummarizer
 import dev.pitcrew.driving.engine.AndroidModelLoader
 import dev.pitcrew.driving.engine.CarAudioRoute
 import dev.pitcrew.driving.engine.DebugUtteranceStore
@@ -85,6 +86,7 @@ internal class DrivingControllerImpl(
             loader = loader,
             cues = cues,
             utterances = debugUtterances,
+            summarizer = ThinkerSummarizer(thinkers, deps.settings.settings, audioScope),
         ),
         clock = object : SessionClock {
             override fun elapsedMillis(): Long = SystemClock.elapsedRealtime()
@@ -92,6 +94,7 @@ internal class DrivingControllerImpl(
         },
         log = SessionLog { PitcrewLog.d(PitcrewLog.SESSION, it) },
         onStopDriving = { stopDriving() },
+        isOwnTestMessage = { it.app == context.packageName },
     )
 
     /** Latest notification text, so the service can show it the moment it becomes foreground. */

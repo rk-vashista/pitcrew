@@ -28,8 +28,6 @@ internal object Phrases {
     const val MIC_DENIED = "Pitcrew needs the microphone. Allow it in settings."
     const val FAILED = "That didn't work."
 
-    private const val MAX_BODY = 240
-
     /** "Rahul on WhatsApp", or "Rahul in Family on WhatsApp" for a group. */
     fun who(m: IncomingMessage): String {
         val sender = m.sender.ifBlank { m.conversationTitle ?: "Someone" }
@@ -46,11 +44,6 @@ internal object Phrases {
     fun conversation(m: IncomingMessage): String =
         m.conversationTitle?.takeIf { it.isNotBlank() } ?: m.sender.ifBlank { "them" }
 
-    fun read(m: IncomingMessage): String {
-        val body = m.text.trim()
-        return if (body.isEmpty()) "${who(m)} sent a message I can't read." else "${who(m)} says: ${shorten(body)}"
-    }
-
     fun senderOnly(m: IncomingMessage): String = "Message from ${who(m)}."
 
     fun askFirst(m: IncomingMessage): String = "Message from ${who(m)}. Read it?"
@@ -62,19 +55,9 @@ internal object Phrases {
         return if (who == null) "Incoming call. Answer?" else "Call from $who. Answer?"
     }
 
-    fun count(n: Int): String = if (n == 1) "1 new message." else "$n new messages."
-
     fun time(wallMillis: Long, zone: ZoneId): String {
         val text = DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(wallMillis).atZone(zone))
         return "It's $text."
-    }
-
-    /** Keeps what is read aloud short, cutting at a word. */
-    fun shorten(text: String, max: Int = MAX_BODY): String {
-        val flat = text.replace(Regex("""\s+"""), " ").trim()
-        if (flat.length <= max) return flat
-        val cut = flat.substring(0, max).substringBeforeLast(' ', flat.substring(0, max))
-        return "$cut..."
     }
 
     /** Digits read one by one, so a number is not spoken as "four billion". */

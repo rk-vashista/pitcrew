@@ -25,7 +25,7 @@ the language model and the voice all run locally, and the only network use is do
 | `models` | Android library | `core` | done | Manifest, resumable SHA-256-verified downloads (WorkManager), repository of installed models, per-model locks. |
 | `runtime-sherpa` | Android library | `core` | done | `SherpaTranscriber` (Whisper, Moonshine), `SherpaVad` (Silero), `UtteranceCapture` and `MicRecorder`, `SherpaSpeaker` (Piper) and `SystemSpeaker` fallback, `SherpaKeywordSpotter` (wake word) and `SharedMic` (one microphone for everything), on sherpa-onnx 2.0.4. |
 | `runtime-llama` | Android library, C++ | `core` | done | `LlamaReasoner` on llama.cpp over JNI, plus the FunctionGemma prompt builder. |
-| `tools` | Android library | `core` | done, device checks pending | `PitcrewNotificationListener`, `MessagesTool` (inline reply through `RemoteInput`), `MediaTool` (active media sessions), `CallTool` (`TelephonyCallback`, `TelecomManager`), `ToolAvailability`, and `createToolbox(context)`. Debug builds add a fake-message receiver. |
+| `tools` | Android library | `core` | done, device checks pending | `PitcrewNotificationListener`, `AnnouncePolicy` and `ConversationTracker` (which messages are announced, and which are new), `MessagesTool` (inline reply through `RemoteInput`), `MediaTool` (active media sessions), `CallTool` (`TelephonyCallback`, `TelecomManager`), `ToolAvailability`, and `createToolbox(context)`. Debug builds add a fake-message receiver. |
 | `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | done, device checks pending | `DrivingAssistantSession` (state machine, confirmation, follow-ups), `ModelIntentRouter`, `DrivingService`, the tile, the car receiver, the headset button and `drivingController(...)`. Receives the tools as a `Toolbox`. |
 | `app` | Android application | everything above | done, device checks pending | Onboarding, Drive, Crew, Benchmark, Settings, About, Privacy and Licences (see `DESIGN.md`). `AppContainer` is built in `PitcrewApplication.onCreate`, which creates the driving controller before any activity, tile or receiver runs. |
 
@@ -112,13 +112,137 @@ arrive through small interfaces, so `driving/src/test` runs it on virtual time w
 time; a new push-to-talk, the Talk action or a headset press cancels the turn in flight, including speech.
 Announcements (a message, a call) queue until the turn ends, except that a ringing call takes precedence.
 
-- Incoming message, `announceMessages` on, driving mode on: ALWAYS says "Rahul on WhatsApp says: ...",
-  ASK_FIRST says "Message from Rahul on WhatsApp. Read it?", SENDER_ONLY says only the sender. Then the
-  follow-up window opens, so "reply, I'm ten minutes away" works. The reply is read back and needs a yes.
+- Incoming message, `announceMessages` on, driving mode on: a short settle window collects a burst, then one
+  announcement follows (see "Announcements" below). ALWAYS says "Rahul on WhatsApp says: ...", ASK_FIRST says
+  "Message from Rahul on WhatsApp. Read it?", SENDER_ONLY says only the sender. Then the follow-up window opens, so
+  "reply, I'm ten minutes away" works. The reply is read back and needs a yes.
 - Incoming call: "Call from Rahul. Answer?", then "answer" or "decline". If answering is not supported on the phone it says "I can't answer calls on this phone."
 - The follow-up window listens for `followUpSeconds` with no wake word and ends silently if nobody speaks.
 - The transcript keeps the last 50 turns in memory. Nothing is written to disk.
-- Message text, transcripts and prompts are never logged. Debug logs show states and lengths.
+- Message text, transcripts and prompts are never logged. Debug logs show states and lengths. The one exception is
+  Pitcrew's own debug fake-message notifications (`dev.pitcrew.debug.FAKE_MESSAGE`), whose text is test data and
+  goes to `PitcrewLog.d`, which does nothing in a release build.
+
+### Announcements
+
+What Pitcrew says about new messages is decided in three places, each of which runs as a plain JVM test.
+
+**1. Which notifications count, and what is new (`tools`).** `NotificationParser` reads a notification into plain data
+(`NotificationFacts`). Then:
+- `AnnouncePolicy` (small, pure) accepts a notification that is `CATEGORY_MESSAGE`, uses `MessagingStyle`, or has a
+  free-text reply action and comes from a known messaging app (WhatsApp and Business, Google and Samsung Messages,
+  Telegram, Signal, Instagram, Messenger, Slack, Teams, Discord, or whatever the default SMS app is). It refuses group
+  summaries, ongoing and foreground-service notifications, silent channels (importance below default, read from the
+  listener's ranking), Pitcrew's own notifications (except the debug `pitcrew_test_messages` channel), and anything
+  that is not a message. Inside an accepted notification it drops "Checking for new messages"-style placeholders and
+  one-time codes (a 4 to 8 digit code plus a word such as "verification", "OTP", "your code", and Android's own
+  redaction phrase). A refused notification is never announced and never shows up in "read my messages".
+- `ConversationTracker` remembers which messages of each conversation were already shown, by a hash of timestamp, sender
+  and text (never the text), so an updated notification yields only its new messages, in order, and an app that posts
+  one notification per message is followed across them. Messages up to the user's own latest reply count as read, and
+  the memory survives the user's replies. It is dropped when the last notification of the conversation is dismissed.
+  The snapshot taken when the listener connects is remembered but not announced.
+- `MessageStore` emits one `IncomingMessage` per new message and lists what is still unread, one entry per message.
+
+**2. Saying it (`driving/announce`).** The session collects the messages that arrive within a settle window (2.5 s, restarted
+by each new message, 8 s at most; it is its own job, so pressing Talk does not drop a burst) and queues one
+announcement. The existing queue never interrupts a turn, a spoken answer or a pending confirmation: it waits. When it
+starts, messages whose notification was dismissed in the meantime are dropped (`MessagesTool.isShowing`).
+`AnnouncementPlanner` then turns the batch into a `Plan` (text, an optional yes-or-no `ReadOffer`, and which message
+"reply" refers to):
+
+| Batch | ALWAYS | ASK_FIRST | SENDER_ONLY |
+|---|---|---|---|
+| one message | "Rahul on WhatsApp says: where are you?" | "Message from Rahul on WhatsApp. Read it?" | "Message from Rahul on WhatsApp." |
+| several from one person | "Rahul sent 3 messages: hey. where are you? call me." | "3 messages from Rahul on WhatsApp. Read them?" | "3 messages from Rahul on WhatsApp." |
+| a group, short | "Family group: 2 new messages. Mum: dinner at eight? Priya: I'll bring dessert." | "Family group: 2 new messages, from Mum and Priya. Read them?" | "Family group: 2 new messages, from Mum and Priya." |
+| a group, long | "Family group: 4 new messages, from Mum and Priya. Read them?" | same | "Family group: 4 new messages, from Mum and Priya." |
+| several conversations | "New messages from Rahul and the Family group. Read them?" | same | "New messages from Rahul and the Family group." |
+
+`SpeechText` cleans every message first: links become "a link to youtube.com" (or "a link" for shorteners), repeated
+emoji vanish (a message of only emoji says one name: "a thumbs up"), phone numbers are read in groups of digits, "[image]",
+"Photo", "Voice message" and "Sticker" become "sent a photo", "sent a voice message", a quoted-reply prefix is cut, and
+"lol" or "brb" stay as written. A message of more than 25 words or 160 characters (`Brevity`) is long: the chat thinker
+(`ThinkerSummarizer`: strict prompt, greedy, at most 40 tokens, 2 s budget including model load) gives a topic, and
+Pitcrew says "Rahul sent a long message about <topic>. Want me to read it all?". FunctionGemma is never asked, and with
+no chat model, the thinker off, an error or a timeout the heuristic is used: "Rahul sent a long message: <first
+sentence, cut at 15 words>…and more. Want me to read it all?". Yes, "read it" or "read it all" reads the whole cleaned
+text, capped at about 500 characters; no skips it. A load that outlasts the 2 s keeps going in the background, so the first long
+message after start-up may get the heuristic and the next one a summary. Any reply, "reply on my way", still works after
+any of these: `lastMessage` is set before the question, and a reply goes through the unchanged confirm flow. After
+an announcement that covered several conversations nothing is guessed: "reply" asks "Who should I reply to, Rahul or the
+Family group?" and "reply to Rahul ..." works.
+
+**3. On request.** "Read my messages" uses the same cleaning, grouping and summarising, newest conversations first, three at a
+time, then "There are more. Keep going?". Only one question is open at a time: a long message asks "Want me to read it all?"
+first, and the paging question follows after the answer.
+### Device check for announcements
+
+Debug builds only. These post Pitcrew's own test notifications (channel "Test messages", app label "Pitcrew", so
+speech says "Rahul on Pitcrew ..."); no other app's notification is touched. They need notification access and
+`POST_NOTIFICATIONS` granted to the debug build, `announceMessages` on and `readMessageBody` ALWAYS (the default). Start
+driving first. Every command is one line: the remote command is in single quotes, so there are no apostrophes in the
+texts, and `-n` names the receiver.
+
+```sh
+adb shell am start -n dev.pitcrew.app/dev.pitcrew.driving.debug.DebugStartActivity     # start driving mode
+adb logcat -s PitcrewSession PitcrewFakeMessage                                          # what was said, for these test messages only
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --ez clear true --ei id 0'   # reset chat 0 (also id 1, 2)
+```
+
+**A burst of three messages, one notification growing by one every 0.4 s.** Expect one announcement about 2.5 s after the
+third, not three: "Rahul sent 3 messages: hey. where are you? call me."
+
+```sh
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es texts "hey|where are you?|call me" --ei id 0'
+# Only what is new: a fourth message into the same notification. Expect "Rahul on Pitcrew says: also bring water", not the first three again.
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es text "also bring water" --ei id 0 --ez append true'
+# The same burst as one notification per message (some apps do this). Same single announcement.
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es texts "hey|where are you?|call me" --ei id 0 --es mode separate'
+```
+
+**A group chat.** Short: read straight away, "Family group: 2 new messages. Mum: dinner at 8? Priya: I will bring dessert."
+Long: "Family group: 4 new messages, from Mum, Priya and Dad. Read them?", then say "yes" or "read them".
+
+```sh
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es group Family --es senders "Mum|Priya" --es texts "dinner at 8?|I will bring dessert" --ei id 1'
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es group Family --es senders "Mum|Priya|Dad|Mum" --es texts "dinner at 8 on Saturday at the lake house?|I will bring dessert and some drinks for everyone|Dad says he can drive the big car this time|great see you all there" --ei id 1'
+```
+
+**Two conversations at once** (send both within 2 s). Expect "New messages from Rahul and the Family group. Read them?"; a
+"reply on my way" now asks "Who should I reply to, Rahul or the Family group?".
+
+```sh
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es text "where are you?" --ei id 0'
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es group Family --es senders "Mum|Priya" --es texts "dinner at 8?|I will bring dessert" --ei id 1'
+```
+
+**A long message.** With Gemma 3 as the thinker: "Rahul sent a long message about <topic>. Want me to read it all?" With FunctionGemma only, or if
+the model is still loading: "Rahul sent a long message: I was thinking we could all meet this weekend at the lake house and then…and more.
+Want me to read it all?" Then "yes" (reads it), or "reply sounds good", then "yes" (the confirm flow; the fake notification shows "You: sounds good").
+
+```sh
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es text "I was thinking we could all meet this weekend at the lake house and then drive up to the mountains together if the weather holds up and everyone can get away from work" --ei id 0'
+```
+
+**A link and emoji.** Expect "Rahul on Pitcrew says: watch this a link to youtube.com" (the emoji are dropped), and for the
+emoji-only message "Rahul on Pitcrew sent a thumbs up." If the shell mangles the emoji, the first still passes.
+
+```sh
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es text "watch this https://youtu.be/dQw4w9WgXcQ 😂😂😂" --ei id 0'
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es text "👍" --ei id 0'
+```
+
+**Nothing should be said** for these (they reach the policy, which drops them): a one-time code and a placeholder.
+
+```sh
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Bank --es text "Your verification code is 482913" --ei id 2'
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender WhatsApp --es text "Checking for new messages" --ei id 2'
+```
+
+The fake hook cannot show the notification-level rules (a ride-tracking ongoing notification, a shopping promo, a muted
+chat, a real app's group summary, the default SMS app), because those depend on the real apps' flags and channels.
+Check them with real WhatsApp, Google Messages, a rideshare app and a shopping app.
 
 ### Foreground service and audio
 
@@ -234,8 +358,9 @@ unverified need a device test).
    media (`getActiveSessions(ComponentName)`) and the key-target query. Deep-link to
    `ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS`. Expect a restricted-settings block on sideloaded builds
    (Settings > Apps > Pitcrew > More > Allow restricted settings), and verify it on a device.
-6. **Treat one-time-code redaction as visible state.** Tell the user when a message is redacted. Do not try to
-   get around it.
+6. **One-time codes are skipped, not spoken.** Android hides a detected code from listeners it does not trust, and
+   the announcement rules also drop an unredacted "your verification code is ..." message. Neither is announced or
+   read on request, and nothing tries to get around the redaction.
 7. **Reply without launching UI.** Find `SEMANTIC_ACTION_REPLY`, fill the `RemoteInput` with
    `addResultsToIntent`, set `setResultsSource`, and send from the session. Use `SEMANTIC_ACTION_MARK_AS_READ`
    for read receipts. Handle pending intents cancelled by a force stop.

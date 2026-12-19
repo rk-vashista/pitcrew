@@ -179,7 +179,10 @@ internal class FakeMessages : MessagesTool {
     val unreadList = mutableListOf<IncomingMessage>()
     val replies = mutableListOf<Pair<String, String>>()
     var replyResult: ToolResult = ToolResult.Success
+    /** Keys the user has dismissed or read in the app since they arrived. */
+    val dismissed = mutableSetOf<String>()
     override suspend fun unread(): List<IncomingMessage> = unreadList.toList()
+    override suspend fun isShowing(messageKey: String): Boolean = messageKey !in dismissed
     override suspend fun reply(messageKey: String, text: String): ToolResult {
         replies += messageKey to text
         return replyResult
@@ -221,7 +224,8 @@ internal fun message(
     label: String = "WhatsApp",
     canReply: Boolean = true,
     title: String? = null,
-) = IncomingMessage(key, app, label, sender, title, text, 0L, canReply)
+    conversation: String? = null,
+) = IncomingMessage(key, app, label, sender, title, text, 0L, canReply, conversation)
 
 internal fun notFound() = ToolResult.Failure(FailureReason.NOT_FOUND, "gone")
 

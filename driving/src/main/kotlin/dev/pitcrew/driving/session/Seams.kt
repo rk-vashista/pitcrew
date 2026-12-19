@@ -4,6 +4,7 @@ import dev.pitcrew.core.Speaker
 import dev.pitcrew.core.Transcriber
 import dev.pitcrew.core.assistant.CrewStatus
 import dev.pitcrew.core.intent.IntentRouter
+import dev.pitcrew.driving.announce.Summarizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -131,6 +132,8 @@ internal class SessionEngines(
     val loader: ModelLoader,
     val cues: Cues = Cues.None,
     val utterances: UtteranceSink = UtteranceSink.None,
+    /** Says what a long message is about. The default has no model, so long messages use the first words instead. */
+    val summarizer: Summarizer = Summarizer.None,
 )
 
 /** Where the session reports non-private diagnostics. Never given message text. */
