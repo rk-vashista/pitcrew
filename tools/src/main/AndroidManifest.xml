@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Runtime permissions. The app asks for them in onboarding; ToolAvailability reports which are missing. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <application>
+        <!--
+          Notification access is granted by the user in system settings, not at runtime. Messages, the
+          phone's call notification and media-session control (getActiveSessions) all depend on it.
+        -->
+        <service
+            android:name=".notifications.PitcrewNotificationListener"
+            android:exported="false"
+            android:label="Pitcrew"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

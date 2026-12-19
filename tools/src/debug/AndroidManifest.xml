@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+          Debug builds only. Posts Pitcrew's own MessagingStyle notification so the whole message and reply
+          path can be tested without real contacts. Send the broadcast action dev.pitcrew.debug.FAKE_MESSAGE
+          with string extras "sender" and "text" (see FakeMessageReceiver for the adb command).
+        -->
+        <receiver
+            android:name="dev.pitcrew.tools.debug.FakeMessageReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.pitcrew.debug.FAKE_MESSAGE" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="dev.pitcrew.tools.debug.FakeReplyReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

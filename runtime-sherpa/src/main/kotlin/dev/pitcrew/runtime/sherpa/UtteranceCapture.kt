@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.takeWhile
 
 /**
@@ -28,19 +29,36 @@ public class UtteranceCapture(
     /** Starts recording in [scope] and returns at once. */
     public fun start(scope: CoroutineScope): UtteranceSession {
         val release = CompletableDeferred<Unit>()
-        val result = scope.async(Dispatchers.Default) {
-            val vad = vadModel?.let { SherpaVad(it, VadSettings(minSilenceSeconds = config.silenceTimeoutSeconds, maxSpeechSeconds = config.maxDurationSeconds)) }
-            try {
-                UtteranceCollector(vad, config, release).collect(recorder.startRecording())
-            } finally {
-                vad?.close()
-            }
-        }
+        val result = scope.async(Dispatchers.Default) { collect(recorder.startRecording(), release) }
         return UtteranceSession(recorder.level, result, release) { recorder.stop() }
+    }
+
+    /**
+     * Like [start], but listens to [mic], which is already open and shared with the wake word spotter,
+     * instead of opening the microphone. Frames arriving in the first [skipSeconds] are ignored, so a
+     * start tone that the microphone picks up is not mistaken for speech. [finish] and [cancel] end the
+     * capture without touching the microphone.
+     */
+    public fun startFrom(scope: CoroutineScope, mic: SharedMic, skipSeconds: Float = 0f): UtteranceSession {
+        val release = CompletableDeferred<Unit>()
+        val skipFrames = (skipSeconds * 1000f / recorder.frameMillis).toInt().coerceAtLeast(0)
+        val result = scope.async(Dispatchers.Default) {
+            collect(mic.frames.drop(skipFrames), release)
+        }
+        return UtteranceSession(mic.level, result, release) { }
+    }
+
+    private suspend fun collect(frames: Flow<FloatArray>, release: CompletableDeferred<Unit>): Utterance {
+        val vad = vadModel?.let { SherpaVad(it, VadSettings(minSilenceSeconds = config.silenceTimeoutSeconds, maxSpeechSeconds = config.maxDurationSeconds)) }
+        try {
+            return UtteranceCollector(vad, config, release).collect(frames)
+        } finally {
+            vad?.close()
+        }
     }
 }
 
-/** A capture in progress, returned by [UtteranceCapture.start]. */
+/** A capture in progress, returned by [UtteranceCapture.start] or [UtteranceCapture.startFrom]. */
 public class UtteranceSession internal constructor(
     /** Loudness of the latest frame, for a waveform display. See [MicRecorder.level]. */
     public val level: StateFlow<Float>,

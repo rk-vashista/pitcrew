@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The session is a foreground service of type microphone. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Runtime: the session notification and the "Start driving mode" prompt. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Runtime on Android 12+: lets the car-connection receiver see Bluetooth connect events. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Short vibration when listening starts, only while the screen is on. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application>
+        <!--
+          Microphone only. mediaPlayback is not declared: Pitcrew plays no media, and a MediaSession that
+          just receives the headset button does not need that service type.
+        -->
+        <service
+            android:name=".service.DrivingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".tile.DrivingTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_pitcrew_notification"
+            android:label="@string/driving_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Opened by the tile for a moment so the session starts while an activity is visible. -->
+        <activity
+            android:name=".tile.DrivingTrampolineActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".car.CarConnectionReceiver"
+            android:exported="true"
+            android:permission="android.permission.BLUETOOTH_CONNECT">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

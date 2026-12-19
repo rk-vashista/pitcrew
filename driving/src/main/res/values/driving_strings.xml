@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="driving_notification_title">Pitcrew</string>
+    <string name="driving_action_talk">Talk</string>
+    <string name="driving_action_stop">Stop</string>
+    <string name="driving_action_start">Start</string>
+    <string name="driving_channel_session">Driving session</string>
+    <string name="driving_channel_prompt">Car connected</string>
+    <string name="driving_prompt_title">Start driving mode?</string>
+    <string name="driving_prompt_text">Your car is connected. Tap to start Pitcrew.</string>
+    <string name="driving_tile_label">Pitcrew</string>
+    <string name="driving_tile_subtitle_on">Driving</string>
+    <string name="driving_tile_subtitle_off">Off</string>
+    <string name="driving_needs_mic">Pitcrew needs the microphone. Open the app to allow it.</string>
+</resources>

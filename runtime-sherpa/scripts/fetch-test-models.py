@@ -16,7 +16,7 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-MODEL_IDS = ["whisper-tiny-en", "moonshine-tiny-en", "piper-en-us-amy-medium", "silero-vad"]
+MODEL_IDS = ["whisper-tiny-en", "moonshine-tiny-en", "piper-en-us-amy-medium", "silero-vad", "kws-zipformer-gigaspeech-3.3m-int8"]
 WAV_BASE = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/main/test_wavs/"
 WAVS = ["0.wav", "1.wav", "trans.txt"]
 MANIFEST = Path(__file__).resolve().parents[2] / "models/src/main/assets/manifest.json"

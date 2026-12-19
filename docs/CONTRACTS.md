@@ -22,7 +22,7 @@ Android), so the two sides of the next phase can build against it in parallel an
 | Package | Contents |
 |---|---|
 | `dev.pitcrew.core.assistant` | `AssistantSession`, `DrivingController`, `AssistantState`, `Turn`, `TurnRole`, `PendingAction`, `ActionSummary`, `ActionKind`, `CrewStatus`, `CrewMember`, `LoadState` |
-| `dev.pitcrew.core.intent` | `Intent`, `IntentRouter`, `RouteResult`, `RouteSource`, `RouterContext` |
+| `dev.pitcrew.core.intent` | `Intent`, `IntentRouter`, `RouteResult`, `RouteSource`, `RouterContext`, `RulesIntentRouter`, `CompositeIntentRouter`, `Confirmation` |
 | `dev.pitcrew.core.settings` | `PitcrewSettings`, `MessageReadMode`, `CarDevice`, `SettingsStore` |
 | `dev.pitcrew.core.tools` | `Tool`, `Toolbox`, `ToolResult`, `FailureReason`, `Requirement`, `ToolAvailability`, `MessagesTool`, `IncomingMessage`, `MediaTool`, `NowPlaying`, `CallTool`, `IncomingCall` |
 
@@ -82,6 +82,28 @@ default, so tests can write `RouterContext(mediaPlaying = true)`.
 
 `Intent` clashes in name with `android.content.Intent`. Use an import alias in Android code.
 
+### The router implementations
+
+- `RulesIntentRouter` (core, pure JVM, microseconds) matches many phrasings of every intent after
+  lower-casing, removing punctuation and cutting fillers ("um", "please", "can you", the wake phrase). A
+  clear match is `STRONG` (0.95) or `MEDIUM` (0.8). Anything unclear returns `FreeForm` with confidence 0,
+  or a `WEAK` (0.5) guess for words that only mean something in a state: "answer" with no call ringing,
+  "read it" with nothing unread. The text of a reply, a message or a music query is taken from the
+  original wording, so "Reply, I'm ten minutes away." gives `Reply("I'm ten minutes away")` exactly.
+- `CompositeIntentRouter(rules, model, threshold = 0.7)` returns the rules result when it is confident and
+  not `FreeForm`, otherwise asks the model. A model that also gives up keeps the rules' guess if it was a real command.
+- `ModelIntentRouter` (driving) uses the thinker: FunctionGemma through `FunctionGemmaPrompt` with one
+  declaration per intent, or one line of a tiny text grammar for a chat model. Greedy decoding, a 3 s
+  budget, and `FreeForm` on timeout, error, no model or `useThinker` off. The manifest labels FunctionGemma
+  and Gemma 3 both "gemma", so the choice goes by model id. When FunctionGemma is installed it routes
+  and a chat model, if installed, answers `FreeForm`; with only FunctionGemma, `FreeForm` answers
+  "I can't help with that one yet." Both load lazily and stay loaded.
+- `Intent.Stop` means "end driving mode", from "stop driving mode", "I'm home" and similar. A bare "stop" is
+  never `Stop`: with music playing it pauses, otherwise it falls through. Pressing Talk interrupts speech.
+- `Confirmation.parse(text, verb = "send")` reads a yes or no. `YES` needs a clear affirmative and nothing
+  but polite words ("yes please send it"), `NO` is any clear negative including "don't send it", and
+  anything else, or a mix like "no, send it", is `UNKNOWN`, which the session treats as "ask again, never act".
+
 `Intent.SendMessage(contact, text)` (a new message, not a reply) has no tool in the first version,
 because Android offers no generic way to start a message to an arbitrary app. The session should
 answer that it can only reply for now, or reply if the contact has a replyable unread message.
@@ -108,13 +130,26 @@ small, and none of them throws for expected problems:
   `Failure(PERMISSION_MISSING, …)` for actions. The session should tell the user, once, and point to
   Settings, instead of failing silently.
 
+### Confirmation, in the session
+
+`submitText`, speech and the wake word all reach one function, so typed and spoken commands behave the
+same. A reply is sent only after a `PendingAction.SendReply` the user confirmed, and `MessagesTool.reply` is
+called from exactly one place in the session. The draft is discarded, never sent, when the user says no,
+says something unclear twice, gives a clear new command, presses Cancel, or does not answer for 20 s.
+A follow-up utterance that is only the last words of Pitcrew's own question ("send it", "read it",
+"answer") is ignored, because a car speaker's tail can reach the microphone just after the question and
+the bare verb would otherwise count as a yes. So a driver confirms with "yes"; "no", "cancel" and "decline" work as usual.
+While a reply waits for yes or no the state stays `AwaitingConfirmation` (so the prompt and its two buttons
+stay on screen) even while the microphone listens for the answer. A reply with no text ("reply") asks
+"What should I say?" and takes the next utterance as the text; "cancel" or "never mind" abandons it.
+
 ## Wiring
 
 The `app` module is the only place that knows the concrete classes:
 
 1. `tools` provides a `Toolbox` implementation built from an Android `Context`.
-2. `driving` provides an `AssistantSession` implementation built from a `Context`, the `models`
-   repository, and that `Toolbox`. The exact constructor is the driving engineer's choice.
+2. `driving` provides the `DrivingController` (and through it the `AssistantSession`), built with
+   `drivingController(context, DrivingDependencies(models, settings, tools))`. See "Driving controller".
 3. `app` builds both once (a small container object held by the `Application`) and gives the UI an
    `AssistantSession` and a `ToolAvailability`.
 
@@ -129,13 +164,40 @@ disposable and are not part of `core`.
 `AssistantSession` (usable for text and debug even when not driving), `active` is true while the foreground
 service, mic and wake word are running, and `startDriving()` / `stopDriving()` switch the mode.
 `startDriving()` must be called while the app is visible or from a user-initiated entry point
-(notification action, tile), because Android forbids starting the microphone from the background.
+(notification action, tile), because Android forbids starting the microphone from the background. If it is
+refused, or `RECORD_AUDIO` is missing, `session.state` becomes `Error(message, recoverable)` and `active` stays false.
 
-`driving` provides `public fun drivingController(context: Context): DrivingController`. It is a process
-singleton: the notification action, the tile and the UI all get the same instance. It builds its own
-`ModelRepository`, `SettingsStore` and `Toolbox` from the app's instances through a small
-`DrivingDependencies` that `driving` defines. `app` gets the controller through `AppContainer`, which
-passes its own repository, store and toolbox in, and hands the UI `controller.session`.
+```kotlin
+// driving
+public class DrivingDependencies(val models: ModelRepository, val settings: SettingsStore, val tools: Toolbox)
+public fun drivingController(context: Context, deps: DrivingDependencies): DrivingController
+public fun drivingController(context: Context): DrivingController   // after the first call; else IllegalStateException
+// tools
+public fun createToolbox(context: Context): Toolbox
+```
+
+**Wire it in `Application.onCreate`**, before anything else, and build each dependency once:
+
+```kotlin
+val models = createModelRepository(this)
+val settings = createSettingsStore(this)
+val tools = createToolbox(this)
+val driving = drivingController(this, DrivingDependencies(models, settings, tools))
+// AppContainer keeps them all; the UI gets driving.session and tools.availability
+```
+
+Android can start the notification actions, the Quick Settings tile and the car-connection receiver in a
+fresh process with no activity, and `Application.onCreate` is the one place that always runs first. A
+component that finds no controller does nothing: the service stops itself, the tile shows "unavailable". The
+controller is a process singleton, so the first call wins and later calls ignore `deps`. `driving` does not
+depend on `tools`: it takes the `Toolbox` it is given.
+
+What the session shows in `crewStatus`: the listener and voice are `LOADING` while a session starts and
+`LOADED` once in memory. Before a session starts, and after it stops (models unloaded), an installed model
+is still `LOADED` with `detail = "Not loaded"`, so `CrewStatus.isReady` reads "ready to go" and the UI
+does not show "Install your crew" for a crew that is installed. The thinker loads on first use and is
+`LOADED` with `detail = "Loads on first use"`, or `MISSING` with `detail = "Turned off"` when `useThinker`
+is off. A missing voice falls back to the phone's own text-to-speech (`name = "Phone voice"`).
 
 `ModelRepository` gives `driving` what it needs to load models: `modelDir(id)` returns the install
 directory only when the model is fully installed (null otherwise, `IllegalArgumentException` for an
@@ -147,6 +209,57 @@ Class names the UI needs for settings intents and onboarding checks:
 |---|---|
 | Notification listener | `dev.pitcrew.tools.notifications.PitcrewNotificationListener` |
 | Quick Settings tile | `dev.pitcrew.driving.tile.DrivingTileService` |
+| Foreground service | `dev.pitcrew.driving.service.DrivingService` (actions `START`, `TALK`, `STOP`) |
+| Tile trampoline activity | `dev.pitcrew.driving.tile.DrivingTrampolineActivity` |
+| Car Bluetooth receiver | `dev.pitcrew.driving.car.CarConnectionReceiver` |
+
+### Manifest and permissions
+
+Declared by the libraries and merged into the app; the app declares only what it adds itself.
+
+| Permission | Declared by | Request at run time? |
+|---|---|---|
+| `RECORD_AUDIO` | `runtime-sherpa`, `driving` | Yes, before the first session. `startDriving()` reports an error state without it. |
+| `POST_NOTIFICATIONS` | `driving` | Yes (Android 13+), or the session notification and the car prompt are hidden. The service still runs. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE` | `driving` | No |
+| `BLUETOOTH_CONNECT` | `driving` | Yes (Android 12+), when the user picks car devices. Without it the receiver gets nothing. |
+| `VIBRATE` | `driving` | No |
+| `READ_PHONE_STATE` | `tools` | Yes, to announce calls (`Requirement.READ_PHONE_STATE`) |
+| `ANSWER_PHONE_CALLS` | `tools` | Yes, to answer or decline by voice (`Requirement.ANSWER_PHONE_CALLS`) |
+| `READ_CONTACTS` | `tools` | Optional: the caller's name instead of the number (`Requirement.READ_CONTACTS`) |
+| Notification access | `tools` (the listener) | Not a permission: the user turns it on in system settings. Deep-link with `ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS`. Needed for messages, media control and the caller's name (`Requirement.NOTIFICATION_ACCESS`) |
+
+Components: `DrivingService` (`foregroundServiceType="microphone"` only; `mediaPlayback` is not declared because Pitcrew plays
+no media and the headset-button `MediaSession` does not need it), `DrivingTileService`,
+`DrivingTrampolineActivity` (transparent, no history), `CarConnectionReceiver` (`ACL_CONNECTED` and
+`ACL_DISCONNECTED`), and `PitcrewNotificationListener`.
+
+### Entry points and what they do
+
+| Entry | Does |
+|---|---|
+| App Start button | `startDriving()` while the app is visible |
+| "Start driving mode" notification (saved car connects, `promptOnCarConnect`) | Its action starts `DrivingService` directly (a notification tap may start the microphone) |
+| Quick Settings tile | Stop is direct. Start opens `DrivingTrampolineActivity`, which starts the session while visible and finishes |
+| Session notification | Persistent, with Talk and Stop, the state ("Listening for 'Hey Pitcrew'") and a tap that opens the app |
+| Wake word, headset button, Talk action, app hold-to-talk, follow-up window | Start a listen. Follow-ups reopen the microphone for `followUpSeconds` after a question or a message, with no wake word |
+| "Stop driving mode", Stop action, tile, car disconnect (`stopOnCarDisconnect`) | `stopDriving()`: microphone closed, wake word freed, models unloaded, car audio route cleared |
+
+### Debug-only tools (debug builds, no effect on release)
+
+```sh
+# Fake messages: Pitcrew posts its own MessagingStyle notification, with a working inline reply that
+# only shows "You: ..." and sends nothing anywhere. The channel is "Test messages".
+adb shell am broadcast -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es text "where are you?"
+#   optional: --es group Family   --ei id 2
+adb shell am start -n <package>/dev.pitcrew.driving.debug.DebugStartActivity [--es mode stop]
+adb shell am broadcast -a dev.pitcrew.debug.SAY --es text "read my messages"
+adb shell am broadcast -a dev.pitcrew.debug.WAKE         # as if "Hey Pitcrew" was heard
+adb shell am broadcast -a dev.pitcrew.debug.WAV --es path /sdcard/Android/data/<package>/files/cmd.wav   # next utterance
+adb shell am broadcast -a dev.pitcrew.debug.STATUS       # logcat tag PitcrewDebug
+```
+
+The notification listener still needs the user to grant notification access before it sees the fake message.
 
 ## Settings
 

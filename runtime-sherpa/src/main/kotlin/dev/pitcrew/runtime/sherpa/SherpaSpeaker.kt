@@ -46,13 +46,28 @@ public class SherpaSpeaker(
     private val current = AtomicReference<PcmPlayer?>(null)
     private val focus = SpeechAudioFocus(appContext) { stop() }
 
-    /** Output volume of the audio track; tests set 0 to run the playback path silently. */
+    /** Output volume of the audio track, `0..1`. Device tests set 0 to run the playback path silently. */
     @Volatile
-    internal var playbackVolume: Float = 1f
+    public var playbackVolume: Float = 1f
 
     /** Mono float PCM as produced by the voice. */
-    internal class Pcm(val samples: FloatArray, val sampleRate: Int) {
-        val seconds: Float get() = samples.size / sampleRate.toFloat()
+    public class Pcm(public val samples: FloatArray, public val sampleRate: Int) {
+        public val seconds: Float get() = samples.size / sampleRate.toFloat()
+
+        /** The samples at 16 kHz, resampled by linear interpolation, ready to feed a transcriber or the wake word. */
+        public fun at16k(): FloatArray {
+            if (sampleRate == 16_000) return samples
+            val out = FloatArray((samples.size.toLong() * 16_000 / sampleRate).toInt())
+            val ratio = sampleRate / 16_000.0
+            for (i in out.indices) {
+                val x = i * ratio
+                val i0 = x.toInt().coerceAtMost(samples.size - 1)
+                val i1 = (i0 + 1).coerceAtMost(samples.size - 1)
+                val f = (x - i0).toFloat()
+                out[i] = samples[i0] * (1 - f) + samples[i1] * f
+            }
+            return out
+        }
     }
 
     private class LoadedVoice(val tts: NativeResource<OfflineTts>, val language: String, val usesPhonemizer: Boolean)
@@ -126,8 +141,8 @@ public class SherpaSpeaker(
         }
     }
 
-    /** Generates the whole of [text] without playing it. Used to measure the voice. */
-    internal suspend fun synthesize(text: String): Pcm = withContext(Dispatchers.Default) {
+    /** Generates the whole of [text] without playing it. Used to measure the voice and to make test audio. */
+    public suspend fun synthesize(text: String): Pcm = withContext(Dispatchers.Default) {
         val loaded = checkNotNull(voice.get()) { "Call load() before synthesize()" }
         loaded.tts.use { tts ->
             val request = request(loaded, text.trim())
