@@ -95,7 +95,7 @@ class DriveMapperTest {
     }
 
     private val catalogue = SampleStarterStates.map {
-        if (it.entry.id in setOf("moonshine-tiny-en", "piper-en-us-amy-medium")) {
+        if (it.entry.id in setOf("moonshine-base-en", "piper-en-us-amy-medium")) {
             it.copy(install = InstallState.Installed(1), isDefault = true)
         } else {
             it
@@ -106,7 +106,7 @@ class DriveMapperTest {
     fun `chips show installed defaults as ready when not driving`() {
         val chips = crewChips(active = false, session = CrewStatus.Empty, catalogue = catalogue)
 
-        assertEquals(CrewChip(ModelSlot.LISTENER, "Moonshine tiny (English)", ChipStatus.Ready), chips[0])
+        assertEquals(CrewChip(ModelSlot.LISTENER, "Moonshine base (English)", ChipStatus.Ready), chips[0])
         assertEquals(CrewChip(ModelSlot.THINKER, null, ChipStatus.Missing), chips[1])
         assertEquals(ChipStatus.Ready, chips[2].status)
     }

@@ -18,12 +18,12 @@ enum class BenchSlot {
         }
 
     companion object {
-        /** The benchmark for [slot], or null for slots with nothing to measure (voice detector, wake word). */
+        /** The benchmark for [slot], or null for slots with nothing to measure (the voice detector). */
         fun of(slot: ModelSlot): BenchSlot? = when (slot) {
             ModelSlot.LISTENER -> LISTENER
             ModelSlot.THINKER -> THINKER
             ModelSlot.VOICE -> VOICE
-            ModelSlot.VAD, ModelSlot.WAKE -> null
+            ModelSlot.VAD -> null
         }
     }
 }

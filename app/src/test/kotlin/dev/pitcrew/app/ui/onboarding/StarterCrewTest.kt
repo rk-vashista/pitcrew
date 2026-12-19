@@ -1,10 +1,10 @@
 package dev.pitcrew.app.ui.onboarding
 
 import dev.pitcrew.app.data.SampleStarterStates
+import dev.pitcrew.models.CrewModels
 import dev.pitcrew.models.InstallState
 import dev.pitcrew.models.ModelState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,89 +16,78 @@ class StarterCrewTest {
         id to InstallState.Installed(SampleStarterStates.first { it.entry.id == id }.entry.totalSizeBytes)
 
     @Test
-    fun `the recommended set is the fast listener, the small thinker, a voice, the detector and the wake word`() {
-        val crew = buildStarterCrew(models(), StarterSelection())
+    fun `the recommended set is the default listener, the wake listener, the small thinker, a voice and the detector`() {
+        val crew = buildStarterCrew(models())
 
         assertEquals(
-            listOf(StarterIds.MOONSHINE, StarterIds.FUNCTION_GEMMA, StarterIds.PIPER_AMY, StarterIds.SILERO, StarterIds.WAKE_WORD),
+            listOf(CrewModels.DEFAULT_LISTENER, CrewModels.MOONSHINE_BASE, CrewModels.FUNCTION_GEMMA, CrewModels.PIPER_AMY, CrewModels.SILERO_VAD),
             crew.items.map { it.id },
         )
         assertEquals(crew.items.map { it.id }, crew.toRequest)
     }
 
     @Test
+    fun `the optional smarter thinker is not part of the recommended crew`() {
+        assertTrue(CrewModels.GEMMA !in buildStarterCrew(models()).items.map { it.id })
+    }
+
+    @Test
     fun `total size is the sum of what is still to download`() {
-        val crew = buildStarterCrew(models(), StarterSelection())
-        // 124 + 253 + 67 + 0.644 + 17.6 MB from the sample sizes.
-        assertEquals(StarterDownload.Idle("462 MB"), crew.download)
+        val crew = buildStarterCrew(models())
+
+        // 482.4 + 111.3 + 253.1 + 67.2 + 0.6 MB
+        assertEquals(StarterDownload.Idle("915 MB"), crew.download)
+        assertEquals("915 MB", crew.totalSize)
     }
 
     @Test
-    fun `the smarter thinker adds the larger model and its size`() {
-        val crew = buildStarterCrew(models(), StarterSelection(smarterThinker = true))
+    fun `installed models are not requested again and shrink what is left but not the total`() {
+        val crew = buildStarterCrew(models(mapOf(installed(CrewModels.DEFAULT_LISTENER))))
 
-        assertTrue(StarterIds.GEMMA in crew.items.map { it.id })
-        assertEquals(StarterDownload.Idle("1.3 GB"), crew.download)
-        assertEquals(StarterIds.GEMMA, crew.smarterThinker?.id)
-    }
-
-    @Test
-    fun `choosing whisper swaps the listener`() {
-        val crew = buildStarterCrew(models(), StarterSelection(listenerId = StarterIds.WHISPER))
-
-        assertTrue(StarterIds.WHISPER in crew.items.map { it.id })
-        assertTrue(StarterIds.MOONSHINE !in crew.items.map { it.id })
-        assertEquals(StarterIds.WHISPER, crew.listenerOptions.first().id)
-    }
-
-    @Test
-    fun `installed models are not requested again and shrink the total`() {
-        val crew = buildStarterCrew(models(mapOf(installed(StarterIds.FUNCTION_GEMMA))), StarterSelection())
-
-        assertTrue(StarterIds.FUNCTION_GEMMA !in crew.toRequest)
-        assertEquals(StarterDownload.Idle("209 MB"), crew.download)
+        assertTrue(CrewModels.DEFAULT_LISTENER !in crew.toRequest)
+        assertEquals(StarterDownload.Idle("432 MB"), crew.download)
+        assertEquals("915 MB", crew.totalSize)
     }
 
     @Test
     fun `progress covers the whole set and counts finished models`() {
-        val total = 124_000_000L
+        val total = 482_440_461L
         val crew = buildStarterCrew(
             models(
                 mapOf(
-                    installed(StarterIds.SILERO),
-                    StarterIds.MOONSHINE to InstallState.Downloading(total / 2, total),
-                    StarterIds.FUNCTION_GEMMA to InstallState.Queued,
+                    installed(CrewModels.SILERO_VAD),
+                    CrewModels.DEFAULT_LISTENER to InstallState.Downloading(total / 2, total),
+                    CrewModels.MOONSHINE_BASE to InstallState.Queued,
                 ),
             ),
-            StarterSelection(),
         )
 
         val progress = crew.download as StarterDownload.InProgress
         assertEquals(1, progress.done)
         assertEquals(5, progress.total)
         assertTrue(progress.fraction > 0f && progress.fraction < 0.5f)
-        assertEquals(listOf(StarterIds.PIPER_AMY, StarterIds.WAKE_WORD), crew.toRequest)
+        assertEquals(listOf(CrewModels.FUNCTION_GEMMA, CrewModels.PIPER_AMY), crew.toRequest)
     }
 
     @Test
     fun `everything installed is done`() {
         val all = SampleStarterStates.map { installed(it.entry.id) }.toMap()
-        assertEquals(StarterDownload.Done, buildStarterCrew(models(all), StarterSelection()).download)
+        assertEquals(StarterDownload.Done, buildStarterCrew(models(all)).download)
     }
 
     @Test
     fun `a failure shows when nothing else is running, and can be retried`() {
-        val crew = buildStarterCrew(models(mapOf(StarterIds.PIPER_AMY to InstallState.Failed("No network"))), StarterSelection())
+        val crew = buildStarterCrew(models(mapOf(CrewModels.PIPER_AMY to InstallState.Failed("No network"))))
 
-        assertEquals(StarterDownload.Failed("No network", "462 MB"), crew.download)
-        assertTrue(StarterIds.PIPER_AMY in crew.toRequest)
+        assertEquals(StarterDownload.Failed("No network", "915 MB"), crew.download)
+        assertTrue(CrewModels.PIPER_AMY in crew.toRequest)
     }
 
     @Test
     fun `models missing from the manifest are left out`() {
-        val crew = buildStarterCrew(models().filterNot { it.entry.id == StarterIds.GEMMA }, StarterSelection(smarterThinker = true))
+        val crew = buildStarterCrew(models().filterNot { it.entry.id == CrewModels.FUNCTION_GEMMA })
 
-        assertNull(crew.smarterThinker)
-        assertTrue(StarterIds.GEMMA !in crew.items.map { it.id })
+        assertTrue(CrewModels.FUNCTION_GEMMA !in crew.items.map { it.id })
+        assertEquals(4, crew.items.size)
     }
 }

@@ -23,6 +23,11 @@ class ModelsViewModel(private val repository: ModelRepository) : ViewModel() {
         viewModelScope.launch { repository.download(id) }
     }
 
+    /** Asks for every model of [ids] one after another; the repository ignores those already running. */
+    fun downloadAll(ids: List<String>) {
+        viewModelScope.launch { ids.forEach { repository.download(it) } }
+    }
+
     /** Retrying a failed install is the same request as downloading it. */
     fun retry(id: String) = download(id)
 

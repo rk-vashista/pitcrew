@@ -22,14 +22,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 private const val KEY_STEP = "step"
-private const val KEY_LISTENER = "listener"
-private const val KEY_SMARTER = "smarter"
 
 /** Everything the onboarding screens show. */
 @Immutable
@@ -58,10 +57,6 @@ class OnboardingViewModel(
     private val refreshes = MutableStateFlow(0)
 
     private val step = saved.getStateFlow(KEY_STEP, OnboardingStep.Welcome.ordinal)
-    private val selection = combine(
-        saved.getStateFlow(KEY_LISTENER, StarterIds.MOONSHINE),
-        saved.getStateFlow(KEY_SMARTER, false),
-    ) { listener, smarter -> StarterSelection(listener, smarter) }
 
     // Paired devices are readable only with the Bluetooth permission, and change while the user is away pairing.
     private val pairedDevices = combine(permissions.state, refreshes) { granted, _ ->
@@ -71,7 +66,7 @@ class OnboardingViewModel(
     val uiState: StateFlow<OnboardingUiState> = combine(
         step,
         permissions.state,
-        combine(models.models, selection, ::buildStarterCrew),
+        models.models.map(::buildStarterCrew),
         pairedDevices,
         settings.settings,
     ) { stepOrdinal, granted, crew, paired, current ->
@@ -97,14 +92,6 @@ class OnboardingViewModel(
     private fun goTo(target: OnboardingStep) {
         saved[KEY_STEP] = target.ordinal
         refresh()
-    }
-
-    fun selectListener(id: String) {
-        saved[KEY_LISTENER] = id
-    }
-
-    fun setSmarterThinker(enabled: Boolean) {
-        saved[KEY_SMARTER] = enabled
     }
 
     /** Requests every model of the starter set that is not installed or already running. */

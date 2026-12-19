@@ -30,15 +30,17 @@ fun OnboardingRoute(container: AppContainer, modifier: Modifier = Modifier) {
     BackHandler(enabled = !state.step.first, onBack = viewModel::back)
 
     val blocked = permissionActions.blocked
-    val actions = remember(viewModel, permissionActions, context, blocked) {
+    val actions = remember(viewModel, permissionActions, context, blocked, container) {
         OnboardingActions(
             onBack = viewModel::back,
             onNext = viewModel::next,
             onRequest = permissionActions::request,
             onOpenAppInfo = { SystemIntents.openAppInfo(context) },
-            onSelectListener = viewModel::selectListener,
-            onSmarterThinker = viewModel::setSmarterThinker,
             onDownloadCrew = viewModel::downloadCrew,
+            onCustomize = {
+                container.startOnCrew = true
+                viewModel.finish()
+            },
             onToggleCar = viewModel::toggleCar,
             onAddTile = { onResult -> SystemIntents.requestTile(context, R.string.tile_label, R.drawable.ic_directions_car, onResult) },
             onFinish = viewModel::finish,

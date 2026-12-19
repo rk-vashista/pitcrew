@@ -11,6 +11,8 @@ import dev.pitcrew.core.tools.ToolAvailability
 import dev.pitcrew.core.tools.Toolbox
 import dev.pitcrew.driving.DrivingDependencies
 import dev.pitcrew.driving.drivingController
+import dev.pitcrew.driving.wakePhraseTester
+import dev.pitcrew.core.wake.WakePhraseTester
 import dev.pitcrew.driving.settings.createSettingsStore
 import dev.pitcrew.models.ModelRepository
 import dev.pitcrew.models.createModelRepository
@@ -44,4 +46,11 @@ class AppContainer(context: Context) {
 
     val permissions = PermissionsRepository(AndroidPermissionChecker(appContext), toolAvailability, scope)
     val bondedDevices: BondedDevices = AndroidBondedDevices(appContext)
+
+    /** "Test it" for the wake phrase in Settings. */
+    val wakeTester: WakePhraseTester = wakePhraseTester(appContext)
+
+    /** Set when onboarding ends with "Customize", so the app opens on the Crew screen once. */
+    @Volatile
+    var startOnCrew: Boolean = false
 }

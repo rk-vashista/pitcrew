@@ -48,6 +48,9 @@ fun SettingsRoute(
             onOpenPrivacy = onOpenPrivacy,
             onOpenLicences = onOpenLicences,
             onResetOnboarding = viewModel::resetOnboarding,
+            onWakePhrase = { viewModel.setWakePhrase(it) },
+            onTestWake = viewModel::testWakePhrase,
+            onDismissWakeTest = viewModel::dismissWakeTest,
         )
     }
     SettingsScreen(state, versionName, actions, modifier)

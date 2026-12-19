@@ -14,7 +14,12 @@ import dev.pitcrew.core.settings.CarDevice
 import dev.pitcrew.core.settings.MessageReadMode
 import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.settings.SettingsStore
+import dev.pitcrew.core.wake.WakePhrase
+import dev.pitcrew.core.wake.WakePhraseTester
+import dev.pitcrew.core.wake.WakeTestResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,7 +38,20 @@ data class SettingsUiState(
     val permissions: PermissionsState = PermissionsState.NoneGranted,
     /** Paired devices not yet chosen as the car, for the "add a car" list. Empty without the Bluetooth permission. */
     val pairedCandidates: List<CarDevice> = emptyList(),
+    /** What "Test it" for the wake phrase is doing, or found out last. */
+    val wakeTest: WakeTestUi = WakeTestUi.Idle,
 )
+
+/** The state of the wake phrase test. */
+sealed interface WakeTestUi {
+    data object Idle : WakeTestUi
+
+    /** The microphone is open for up to four seconds. */
+    data object Listening : WakeTestUi
+
+    /** The test finished. [phrase] is what was tested. */
+    data class Done(val phrase: String, val result: WakeTestResult) : WakeTestUi
+}
 
 /**
  * Edits every [PitcrewSettings] field through the [SettingsStore] and shows the permission checklist. Each
@@ -45,18 +63,22 @@ class SettingsViewModel(
     private val permissions: PermissionsRepository,
     bonded: BondedDevices,
     ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val wakeTester: WakePhraseTester = UnavailableWakeTester,
 ) : ViewModel() {
     private val refreshes = MutableStateFlow(0)
+    private val wakeTest = MutableStateFlow<WakeTestUi>(WakeTestUi.Idle)
+    private var testJob: Job? = null
 
     private val paired = combine(permissions.state, refreshes) { granted, _ ->
         if (granted.isGranted(AppPermission.Bluetooth)) bonded.list() else emptyList()
     }.flowOn(ioDispatcher)
 
-    val uiState: StateFlow<SettingsUiState> = combine(store.settings, permissions.state, paired) { settings, granted, devices ->
+    val uiState: StateFlow<SettingsUiState> = combine(store.settings, permissions.state, paired, wakeTest) { settings, granted, devices, test ->
         SettingsUiState(
             settings = settings,
             permissions = granted,
             pairedCandidates = devices.filter { device -> settings.carDevices.none { it.address == device.address } },
+            wakeTest = test,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SettingsUiState())
 
@@ -71,6 +93,46 @@ class SettingsViewModel(
     }
 
     fun setWakeWordEnabled(enabled: Boolean) = edit { it.copy(wakeWordEnabled = enabled) }
+
+    /**
+     * Saves [text] as the wake phrase if it is valid (2 to 5 words of letters) and does nothing otherwise, so the
+     * text field can hold a half-typed draft without the stored settings ever being invalid. Returns whether it was saved.
+     */
+    fun setWakePhrase(text: String): Boolean {
+        val phrase = WakePhrase.normalize(text)
+        if (!WakePhrase.isValid(phrase)) return false
+        edit { it.copy(wakePhrase = phrase) }
+        return true
+    }
+
+    /**
+     * Listens once for up to four seconds and reports what was heard and whether it matches [draft], or the saved
+     * phrase when the draft is not valid. A valid draft is saved first, so what is tested is what will be used.
+     * The caller makes sure the microphone is allowed.
+     */
+    fun testWakePhrase(draft: String) {
+        setWakePhrase(draft)
+        val phrase = WakePhrase.normalize(draft).takeIf(WakePhrase::isValid) ?: uiState.value.settings.wakePhrase
+        testJob?.cancel()
+        testJob = viewModelScope.launch {
+            wakeTest.value = WakeTestUi.Listening
+            val result = try {
+                wakeTester.test(phrase, store.settings.value.wakeWordSensitivity)
+            } catch (e: CancellationException) {
+                wakeTest.value = WakeTestUi.Idle
+                throw e
+            } catch (e: Exception) {
+                WakeTestResult.Failed("The test could not run.")
+            }
+            wakeTest.value = WakeTestUi.Done(phrase, result)
+        }
+    }
+
+    /** Hides the result of the wake phrase test and stops a test that is still listening. */
+    fun dismissWakeTest() {
+        testJob?.cancel()
+        wakeTest.value = WakeTestUi.Idle
+    }
 
     fun setWakeWordSensitivity(value: Float) =
         edit { it.copy(wakeWordSensitivity = value.coerceIn(PitcrewSettings.SensitivityRange)) }
@@ -104,7 +166,14 @@ class SettingsViewModel(
 
     companion object {
         fun factory(container: AppContainer) = viewModelFactory {
-            initializer { SettingsViewModel(container.settingsStore, container.permissions, container.bondedDevices) }
+            initializer {
+                SettingsViewModel(container.settingsStore, container.permissions, container.bondedDevices, wakeTester = container.wakeTester)
+            }
         }
     }
+}
+
+/** Used when no tester is wired, for example in previews: the test reports that it cannot run. */
+private object UnavailableWakeTester : WakePhraseTester {
+    override suspend fun test(phrase: String, sensitivity: Float): WakeTestResult = WakeTestResult.Failed("The test is not available here.")
 }

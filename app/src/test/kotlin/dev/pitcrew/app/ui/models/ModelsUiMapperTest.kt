@@ -1,6 +1,8 @@
 package dev.pitcrew.app.ui.models
 
+import dev.pitcrew.app.ui.onboarding.StarterDownload
 import dev.pitcrew.core.ModelSlot
+import dev.pitcrew.models.CrewModels
 import dev.pitcrew.models.DeviceInfo
 import dev.pitcrew.models.InstallState
 import dev.pitcrew.models.ModelEntry
@@ -45,7 +47,6 @@ class ModelsUiMapperTest {
     fun `slots follow crew order and empty slots are omitted`() {
         val state = buildModelsUiState(
             listOf(
-                model("wake", ModelSlot.WAKE),
                 model("vad", ModelSlot.VAD),
                 model("tts", ModelSlot.VOICE),
                 model("llm", ModelSlot.THINKER),
@@ -54,12 +55,45 @@ class ModelsUiMapperTest {
             device,
         )
         assertEquals(
-            listOf(ModelSlot.LISTENER, ModelSlot.THINKER, ModelSlot.VOICE, ModelSlot.VAD, ModelSlot.WAKE),
+            listOf(ModelSlot.LISTENER, ModelSlot.THINKER, ModelSlot.VOICE),
             state.slots.map { it.slot },
         )
+        assertEquals(ModelSlot.VAD, state.support.voiceDetector?.slot)
 
         val withoutVoice = buildModelsUiState(listOf(model("asr"), model("llm", ModelSlot.THINKER)), device)
         assertEquals(listOf(ModelSlot.LISTENER, ModelSlot.THINKER), withoutVoice.slots.map { it.slot })
+    }
+
+    @Test
+    fun `the wake phrase row is the moonshine base listener, not a second model`() {
+        val state = buildModelsUiState(
+            listOf(
+                model(CrewModels.MOONSHINE_BASE, install = InstallState.Installed(111_000_000), isDefault = true),
+                model(CrewModels.PARAKEET),
+            ),
+            device,
+        )
+
+        assertEquals(CrewModels.MOONSHINE_BASE, state.support.wakePhrase?.id)
+        assertEquals(ModelStatus.Installed, state.support.wakePhrase?.status)
+        assertEquals("it stays a listener too", listOf(CrewModels.MOONSHINE_BASE), state.slot(ModelSlot.LISTENER).installed.map { it.id })
+    }
+
+    @Test
+    fun `there is no wake phrase row when the catalogue lacks moonshine base`() {
+        assertNull(buildModelsUiState(listOf(model("asr")), device).support.wakePhrase)
+    }
+
+    @Test
+    fun `the recommended banner counts what is left of the recommended crew`() {
+        val state = buildModelsUiState(
+            listOf(model(CrewModels.PARAKEET, sizeBytes = 482_000_000), model(CrewModels.MOONSHINE_BASE, sizeBytes = 111_000_000, install = InstallState.Installed(111_000_000))),
+            device,
+        )
+
+        assertEquals(StarterDownload.Idle("482 MB"), state.recommended.download)
+        assertEquals(listOf(CrewModels.PARAKEET), state.recommended.toRequest)
+        assertEquals("593 MB", state.recommended.totalSize)
     }
 
     @Test

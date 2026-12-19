@@ -25,6 +25,10 @@ fun ModelsRoute(viewModel: ModelsViewModel, modifier: Modifier = Modifier) {
             onCancel = viewModel::cancel,
             onDelete = viewModel::delete,
             onSetDefault = viewModel::setDefault,
+            onDownloadRecommended = { ids ->
+                viewModel.downloadAll(ids)
+                promptForNotifications()
+            },
         )
     }
     ModelsScreen(state, actions, modifier)

@@ -47,9 +47,9 @@ class OnboardingActions(
     val onNext: () -> Unit,
     val onRequest: (AppPermission) -> Unit,
     val onOpenAppInfo: () -> Unit,
-    val onSelectListener: (String) -> Unit,
-    val onSmarterThinker: (Boolean) -> Unit,
     val onDownloadCrew: () -> Unit,
+    /** Leaves first-run setup for the Crew screen, to pick models by hand. */
+    val onCustomize: () -> Unit,
     val onToggleCar: (CarDevice) -> Unit,
     /** Asks the system to add the tile and reports whether it was added. */
     val onAddTile: (onResult: (Boolean) -> Unit) -> Unit,
@@ -58,7 +58,7 @@ class OnboardingActions(
     val blocked: Set<AppPermission> = emptySet(),
 ) {
     companion object {
-        val None = OnboardingActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val None = OnboardingActions({}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -169,7 +169,7 @@ private fun primaryLabel(state: OnboardingUiState, action: PrimaryAction): Strin
 private fun previewState(
     step: OnboardingStep,
     permissions: Set<AppPermission> = emptySet(),
-    crew: StarterCrew = buildStarterCrew(SampleStarterStates, StarterSelection()),
+    crew: StarterCrew = buildStarterCrew(SampleStarterStates),
 ) = OnboardingUiState(
     step = step,
     permissions = PermissionsState(permissions),

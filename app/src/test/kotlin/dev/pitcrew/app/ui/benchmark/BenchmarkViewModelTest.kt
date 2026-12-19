@@ -84,7 +84,7 @@ class BenchmarkViewModelTest {
         return Rig(viewModel, engine, store, temperature)
     }
 
-    private val crew = setOf("moonshine-tiny-en", "whisper-tiny-en", "functiongemma-270m-it-q4km", "piper-en-us-amy-medium")
+    private val crew = setOf("moonshine-base-en", "parakeet-tdt-0.6b-v2-int8", "functiongemma-270m-it-q4km", "piper-en-us-amy-medium")
 
     @Test
     fun `only installed listeners, thinkers and voices are listed`() = runTest {
@@ -93,7 +93,7 @@ class BenchmarkViewModelTest {
 
         assertEquals(
             listOf(
-                BenchSlot.LISTENER to listOf("moonshine-tiny-en", "whisper-tiny-en"),
+                BenchSlot.LISTENER to listOf("moonshine-base-en", "parakeet-tdt-0.6b-v2-int8"),
                 BenchSlot.THINKER to listOf("functiongemma-270m-it-q4km"),
                 BenchSlot.VOICE to listOf("piper-en-us-amy-medium"),
             ),
@@ -112,14 +112,14 @@ class BenchmarkViewModelTest {
     @Test
     fun `running one model measures and saves it`() = runTest {
         val rig = rig(crew)
-        rig.viewModel.run("moonshine-tiny-en")
+        rig.viewModel.run("moonshine-base-en")
         runCurrent()
 
-        assertEquals(listOf("moonshine-tiny-en"), rig.engine.measured)
-        val saved = rig.store.saved.getValue("moonshine-tiny-en")
+        assertEquals(listOf("moonshine-base-en"), rig.engine.measured)
+        val saved = rig.store.saved.getValue("moonshine-base-en")
         assertEquals(42L, saved.timestampMillis)
         assertEquals("Google Pixel 9a", saved.device)
-        val row = rig.viewModel.uiState.value.sections.first().rows.first { it.id == "moonshine-tiny-en" }
+        val row = rig.viewModel.uiState.value.sections.first().rows.first { it.id == "moonshine-base-en" }
         assertTrue(row.result is ResultUi.Listener)
         assertEquals(BenchMessage.Finished, rig.viewModel.uiState.value.message)
     }
@@ -145,7 +145,7 @@ class BenchmarkViewModelTest {
         runCurrent()
 
         assertEquals(
-            listOf("moonshine-tiny-en", "whisper-tiny-en", "functiongemma-270m-it-q4km", "piper-en-us-amy-medium"),
+            listOf("moonshine-base-en", "parakeet-tdt-0.6b-v2-int8", "functiongemma-270m-it-q4km", "piper-en-us-amy-medium"),
             rig.engine.measured,
         )
         assertEquals(4, rig.engine.released)
@@ -155,7 +155,7 @@ class BenchmarkViewModelTest {
     fun `a warm phone is refused with a message and nothing is loaded`() = runTest {
         val rig = rig(crew)
         rig.temperature.celsius = 41.2f
-        rig.viewModel.run("moonshine-tiny-en")
+        rig.viewModel.run("moonshine-base-en")
         runCurrent()
 
         assertEquals(BenchMessage.TooHot("41.2"), rig.viewModel.uiState.value.message)
@@ -184,7 +184,7 @@ class BenchmarkViewModelTest {
         rig.viewModel.runAll()
         runCurrent()
         assertTrue(rig.viewModel.uiState.value.running)
-        assertEquals(RunProgress("Moonshine tiny (English)", 1, 4), rig.viewModel.uiState.value.progress)
+        assertEquals(RunProgress("Moonshine base (English)", 1, 4), rig.viewModel.uiState.value.progress)
 
         rig.viewModel.cancel()
         runCurrent()
@@ -200,32 +200,32 @@ class BenchmarkViewModelTest {
     fun `a second run is ignored while one is going`() = runTest {
         val rig = rig(crew)
         rig.engine.gate = CompletableDeferred()
-        rig.viewModel.run("moonshine-tiny-en")
+        rig.viewModel.run("moonshine-base-en")
         runCurrent()
-        rig.viewModel.run("whisper-tiny-en")
+        rig.viewModel.run("parakeet-tdt-0.6b-v2-int8")
         runCurrent()
 
-        assertEquals(listOf("moonshine-tiny-en"), rig.engine.measured)
+        assertEquals(listOf("moonshine-base-en"), rig.engine.measured)
     }
 
     @Test
     fun `a failing model reports its name and releases`() = runTest {
         val rig = rig(crew)
         rig.engine.failWith = IllegalStateException("/data/secret/path failed")
-        rig.viewModel.run("moonshine-tiny-en")
+        rig.viewModel.run("moonshine-base-en")
         runCurrent()
 
-        assertEquals(BenchMessage.Failed("Moonshine tiny (English)"), rig.viewModel.uiState.value.message)
+        assertEquals(BenchMessage.Failed("Moonshine base (English)"), rig.viewModel.uiState.value.message)
         assertEquals(1, rig.engine.released)
-        assertNull(rig.store.saved["moonshine-tiny-en"])
+        assertNull(rig.store.saved["moonshine-base-en"])
     }
 
     @Test
     fun `earlier results load from the store`() = runTest {
         val store = MemoryStore().apply {
-            saved["moonshine-tiny-en"] = BenchmarkResult("moonshine-tiny-en", "Moonshine", BenchSlot.LISTENER, "Google Pixel 9a", 1L, 700, 6.625, 700.0)
+            saved["moonshine-base-en"] = BenchmarkResult("moonshine-base-en", "Moonshine", BenchSlot.LISTENER, "Google Pixel 9a", 1L, 700, 6.625, 700.0)
         }
-        val states = SampleStarterStates.map { if (it.entry.id == "moonshine-tiny-en") it.copy(install = InstallState.Installed(1)) else it }
+        val states = SampleStarterStates.map { if (it.entry.id == "moonshine-base-en") it.copy(install = InstallState.Installed(1)) else it }
         val viewModel = BenchmarkViewModel(FakeModelRepository(states, SampleDevice, scope = backgroundScope), FakeEngine(), store, FixedTemperature(30f), "Google Pixel 9a")
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
