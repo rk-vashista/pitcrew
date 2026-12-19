@@ -153,6 +153,112 @@ class RulesIntentRouterTest {
     }
 
     @Test
+    fun quietPhrasingsPauseTheMusic() {
+        // Said with or without music playing: they name the music.
+        for (context in listOf(plain, playing)) {
+            table(
+                Intent.MediaPause, context,
+                "mute the music", "mute the song", "mute the radio", "kill the music", "kill the tunes", "kill the sound", "cut the music",
+                "hush the music", "shush the radio", "quiet the music", "silence the music", "turn the music off", "shut the music off",
+                "shut off the music", "switch off the radio", "turn off the tunes", "can you kill the music", "please mute the music",
+                "Hey Pitcrew, kill the music.", "I need some quiet", "give me some quiet", "can we have some peace and quiet", "that's too loud",
+            )
+        }
+    }
+
+    @Test
+    fun bareQuietWordsPauseOnlyWhilePlaying() {
+        for (phrase in listOf("hush", "quiet", "shush", "Hush!", "be quiet", "silence", "turn it off", "turn that off", "switch it off", "shut it off", "cut it off", "kill it")) {
+            assertRoutes(phrase, Intent.MediaPause, playing)
+        }
+        // Nothing is playing, so there is nothing to hush: the model gets to decide.
+        for (phrase in listOf("hush", "quiet", "shush", "turn it off", "turn that off", "kill it")) assertFallsThrough(phrase, plain)
+    }
+
+    @Test
+    fun turnItOffStillDeclinesARingingCall() {
+        val both = RouterContext(incomingCall = IncomingCall("+4915112345", "Rahul"), mediaPlaying = true)
+        assertRoutes("turn it off", Intent.RejectCall, ringing)
+        assertRoutes("cut it off", Intent.RejectCall, ringing)
+        assertRoutes("turn it off", Intent.RejectCall, both)
+    }
+
+    @Test
+    fun anotherSongSkips() {
+        for (context in listOf(plain, playing)) {
+            table(
+                Intent.MediaNext, context,
+                "skip", "skip this", "skip that", "skip song", "skip this song", "something else", "something different", "play something else",
+                "put something else on", "throw on something else", "give me something else", "next one", "the next one", "next one please",
+                "change the song", "change the track", "another one", "another song", "a different song", "play a different song", "play another one",
+                "switch it up", "change it up", "I'm sick of this song", "I am tired of this track", "I don't like this song", "not this song",
+                "not this one again", "this song sucks", "this track is boring", "can you skip this", "could you play something different",
+            )
+        }
+        assertRoutes("I'm sick of this", Intent.MediaNext, playing)
+        assertRoutes("sick of this", Intent.MediaNext, playing)
+    }
+
+    @Test
+    fun bareSomethingElseIsAGuessThatStillRoutes() {
+        // MEDIUM, above the threshold: the answer to "what do you want to hear?" is handled by the session first.
+        val result = router.match("something else", plain)
+        assertEquals(Intent.MediaNext, result.intent)
+        assertEquals(RulesIntentRouter.MEDIUM, result.confidence, 0f)
+        assertEquals(RulesIntentRouter.STRONG, router.match("play a different song", plain).confidence, 0f)
+    }
+
+    @Test
+    fun goingBackAndPlayingAgainIsPrevious() = table(
+        Intent.MediaPrevious, plain,
+        "previous", "go back", "play that again", "play that song again", "play it again", "play the last one again", "play the last song again",
+        "replay", "replay that", "replay the song", "replay the last song", "restart the song", "restart this track", "start this song over",
+        "go back a song", "go back one song", "take it back one", "play it back", "previous please", "can you go back",
+    )
+
+    @Test
+    fun anybodyMessagedMeReadsMessages() = table(
+        Intent.ReadMessages(), plain,
+        "any messages", "any messages?", "anybody text me", "anyone text me", "did anyone message", "did anyone message me", "did anybody text me",
+        "has anybody pinged me", "has anybody pinged me lately", "has anyone messaged me recently", "has somebody texted me", "somebody pinged me",
+        "anybody message me", "did anyone text me today", "pinged me", "any pings", "any new pings", "what did I miss", "what have I missed",
+        "what did I miss while I was driving", "anything I missed", "I got pinged", "who pinged me", "anybody message me yet",
+    )
+
+    @Test
+    fun namedSendersStillRouteToThatSender() {
+        // "anybody"-style words must not be taken for a name.
+        assertRoutes("did Rahul text me", Intent.ReadMessages("Rahul"))
+        assertRoutes("did Anita message", Intent.ReadMessages("Anita"))
+        assertRoutes("has Priya pinged me", Intent.ReadMessages("Priya"))
+    }
+
+    @Test
+    fun casualMusicWordsInOtherSentencesAreNotCommands() {
+        for (phrase in listOf(
+            "kill the engine", "kill the lights", "mute my microphone", "cut the grass", "hush puppies are shoes", "keep it quiet at the library",
+            "I need some coffee", "something else came up", "I want something else for dinner", "play it by ear",
+            "I'm sick of this traffic", "I'm tired of this weather", "this road is boring", "this song reminds me of you", "not this exit",
+            "go back to the highway", "go back home", "replay the match highlights", "restart the navigation", "restart my phone",
+            "anybody home", "anybody know a good restaurant", "did anyone call", "anyone want a coffee", "somebody left the lights on",
+            "turn off the heater", "turn off the lights", "shut the window", "pinged the server", "ping google",
+        )) {
+            val result = router.match(phrase, plain)
+            assertTrue("'$phrase' became ${result.intent} at ${result.confidence}", result.confidence < threshold || result.intent is Intent.FreeForm)
+            val whilePlaying = router.match(phrase, playing)
+            assertTrue("'$phrase' while playing became ${whilePlaying.intent} at ${whilePlaying.confidence}", whilePlaying.confidence < threshold || whilePlaying.intent is Intent.FreeForm)
+        }
+    }
+
+    @Test
+    fun bareTurnItOffWithoutMusicOrCallIsNotAnAction() {
+        val result = router.match("turn it off", plain)
+        assertTrue(result.confidence < threshold)
+        assertFallsThrough("sick of this", plain)
+        assertFallsThrough("I'm sick of this", plain)
+    }
+
+    @Test
     fun playSomething() {
         assertRoutes("play some jazz", Intent.MediaPlayQuery("some jazz"))
         assertRoutes("Play some jazz.", Intent.MediaPlayQuery("some jazz"))

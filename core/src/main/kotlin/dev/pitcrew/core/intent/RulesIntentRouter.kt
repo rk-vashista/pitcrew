@@ -60,6 +60,17 @@ public class RulesIntentRouter : IntentRouter {
         private val nextRx = r("""^(?:next|next (?:song|track|one|tune|episode|chapter|video|podcast)|skip|skip (?:it|this|that|ahead|forward)|skip (?:this |that |the )?(?:song|track|one|tune|episode)|play (?:the )?next(?: one| song| track| tune| episode)?|(?:go to|go on to|move to|jump to) (?:the )?next(?: one| song| track| tune)?|change (?:the )?(?:song|track|tune)|switch (?:the )?(?:song|track|tune)|forward|go forward|(?:another|different) (?:song|track|one|tune)|next please|skip to (?:the )?next(?: one| song| track)?)$""")
         private val previousRx = r("""^(?:previous|previous (?:song|track|one|tune|episode)|last (?:song|track|tune)|go back|go back (?:a|one) (?:song|track)|go back to the (?:last|previous)(?: song| track| one)?|back|back a (?:song|track)|play (?:the )?(?:previous|last)(?: one| song| track| tune)?|(?:go to|go on to|move to|jump to) (?:the )?(?:previous|last)(?: one| song| track| tune)?|(?:the )?song before(?: this)?|rewind|(?:take me )?back to (?:the )?(?:last|previous)(?: song| track| one)?|previous please)$""")
 
+        // Casual phrasings, each fully anchored. "Turn it off" and the bare quiet words only mean the music when
+        // something is playing; the ones with a media noun mean it anyway.
+        private val soundNouns = "(?:the |my |this |that )?(?:music|song|songs|track|tracks|tunes?|radio|audio|sound|noise|playback|podcast|podcasts|media|video|playlist)"
+        private val pauseCasualRx = r("""^(?:(?:hush|shush|quiet|silence|kill|cut|mute|stop|pause) $soundNouns|(?:kill|cut|shut|switch|turn) off $soundNouns|(?:turn|switch|shut|cut|kill) $soundNouns off|(?:i need|give me|let's have|can we have|can we get)(?: some| a bit of| a little)? (?:quiet|silence|peace and quiet)|(?:be|keep it|stay) (?:quiet|silent)|that's too loud)$""")
+        private val turnOffRx = r("""^(?:(?:turn|switch|shut|cut|kill) (?:it|that|this) off|(?:turn|switch|shut|cut|kill) off (?:it|that|this)|kill (?:it|that))$""")
+        private val anotherSongNoun = "(?:song|track|tune|one)"
+        private val somethingElseRx = r("""^(?:the next(?: one| song| track| tune)|something else|something different|something new|anything else|another one|(?:a )?different (?:one|song|track|tune)|(?:play|put on|throw on|give me|let's have|let's hear)(?: me)? (?:(?:something|anything) (?:else|different|new)|another(?: (?:one|song|track|tune))?|a (?:different|new) (?:song|track|tune|one))|(?:put|throw|stick) (?:something else|anything else|another one|another song|another track|a different $anotherSongNoun) on|switch it up|change it up|mix it up|(?:i'm|i am|i was) (?:sick|tired|bored) (?:of|with) (?:this|that) $anotherSongNoun|(?:i )?(?:don't|do not) (?:like|want) (?:this|that) $anotherSongNoun|not (?:this|that) $anotherSongNoun(?: again)?|(?:this|that) $anotherSongNoun (?:sucks|is (?:bad|awful|terrible|boring)))$""")
+        private val sickOfThisRx = r("""^(?:(?:i'm|i am|i was) )?(?:sick|tired|bored) of (?:this|that|it)$""")
+        private val replayRx = r("""^(?:play (?:that|this|it|the (?:last|previous)(?: song| track| one)?) (?:song |track |one )?(?:again|back)|replay(?: (?:that|this|it|the (?:song|track|last(?: song| track| one)?)))?|restart (?:the |this |that )?(?:song|track)|start (?:the |this |that )(?:song|track) (?:over|again)|(?:go|take it) back (?:one|a)(?: song| track)?|play it back)$""")
+        private val pingedRx = r("""^(?:(?:did|has|have|does|do) )?(?:anyone|anybody|someone|somebody)(?: (?:has|have|had))? (?:text|texted|texts|texting|message|messaged|messages|ping|pinged|pings|whatsapped|written|wrote|write|sent|send|get back to|got back to|reached out to|contact|contacted)(?: me| to me| anything| me anything| a message| me a message| me a text| a text)?(?: lately| recently| today| tonight| just now| yet| meanwhile| while i was driving)?$|^(?:any|got any|have i got any|do i have any|did i get any|any new) (?:pings?|dms?|whatsapps?)$|^(?:i )?(?:got|was|have been) (?:pinged|messaged|texted)(?: by (?:anyone|anybody))?$|^(?:pinged|texted|messaged) me$|^(?:who|anyone|anybody) (?:pinged|texted|messaged)(?: me)?$|^(?:anything|something) (?:i|that i) missed$|^(?:what|anything) (?:did i|have i|i've|i have) (?:miss|missed)(?: so far| lately| while (?:i was|we were) driving)?$""")
+
         private val answerRx = r("""^(?:answer|answer (?:it|that|this|the call|the phone|that call|this call|the incoming call|call|my phone|the phone call)|pick up|pick (?:it|that|this) up|pick up (?:the )?(?:phone|call)|pick up (?:that|this|the incoming) call|take (?:the|this|that) call|take it|accept|accept (?:the|this|that|it)(?: call)?|accept call|get (?:the )?(?:phone|call|it)|i'll take (?:it|that|the call)|connect me|put (?:it|them|him|her) through|yes answer(?: it)?|answer please|answer now)$""")
         private val answerStrongRx = r("""^(?:answer (?:the|that|this|my|the incoming) (?:call|phone|phone call)|pick up (?:the )?(?:phone|call)|pick up (?:that|this|the incoming) call|take (?:the|this|that) call|accept (?:the|this|that)(?: incoming)? call|accept call|answer call)$""")
         private val rejectRx = r("""^(?:decline|decline (?:it|that|this|the call|that call|this call|the incoming call|the phone|call)|reject|reject (?:it|that|this|the call|that call|this call|the incoming call|call)|ignore|ignore (?:it|that|this|the call|that call|this call|the call please)|dismiss|dismiss (?:it|that|the call|this call)|hang up|hang up (?:on (?:him|her|them|it)|the (?:phone|call))|end (?:the |this |that )?call|(?:don't|do not) (?:answer|pick up)(?: it| that| the call| the phone)?|not now|send (?:it )?to voicemail|(?:turn|cut) (?:it|the call) off|refuse(?: the call| it)?|cut the call|silence the call|no don't answer)$""")
@@ -71,7 +82,7 @@ public class RulesIntentRouter : IntentRouter {
             r("""^(?:read|play|check|open|show|get|tell me|give me|say|announce)(?: me)?(?: (?:the|my|any|all))?(?: (?:new|unread|latest|last|recent))? (?:text |chat |whatsapp |sms )?messages? (?:from|by|of) (?<name>[a-z][a-z' ]{0,24})$"""),
             r("""^(?:read|play|check|open|show|get|tell me|give me|say|announce)(?: me)? (?<name>[a-z][a-z']{0,24})(?:'s|s') (?:new |latest |last |unread |recent )?(?:text |chat |whatsapp |sms )?messages?$"""),
             r("""^(?:(?:any|is there any|do i have any|have i got any)(?: new)? (?:messages?|texts?|whatsapps?)|anything|any news|any update) from (?<name>[a-z][a-z' ]{0,24})$"""),
-            r("""^(?:did|has|have) (?<name>[a-z][a-z' ]{0,24}?) (?:text|texted|message|messaged|write|wrote|send|sent|say|said|reply|replied|write back|written)(?: me| anything| back| to me)?$"""),
+            r("""^(?:did|has|have) (?<name>[a-z][a-z' ]{0,24}?) (?:text|texted|message|messaged|ping|pinged|write|wrote|send|sent|say|said|reply|replied|write back|written)(?: me| anything| back| to me)?$"""),
             r("""^(?:what(?:'s| is) (?<name>[a-z][a-z' ]{0,24}?) (?:saying|texting|messaging|writing)|what(?:'s| is) (?:the )?(?:latest|last) from (?<name2>[a-z][a-z' ]{0,24}))$"""),
             r("""^(?:messages?|texts?) from (?<name>[a-z][a-z' ]{0,24})$"""),
             r("""^(?:read|check|play) (?<name>[a-z][a-z']{0,24}) (?:messages?|text|texts)$"""),
@@ -111,11 +122,16 @@ public class RulesIntentRouter : IntentRouter {
             { o, n, _ -> playQuery(o, n) },
         )
 
+        /** Bare phrases for "another song" that could also be an answer to a question: medium confidence. */
+        private val vagueElse = setOf("something else", "something different", "something new", "anything else", "another one", "different one", "change it up", "switch it up", "mix it up")
+
         /** Words that would be a plausible repeat request alone but are too vague to act on. */
         private val vague = setOf("what", "huh", "eh", "sorry", "again")
 
         private fun call(n: String, c: RouterContext): Pair<Intent, Float>? {
             val ringing = c.incomingCall != null
+            // "Turn it off" is about the music when it plays and no call rings.
+            if (!ringing && c.mediaPlaying && turnOffRx.matches(n)) return null
             if (answerStrongRx.matches(n)) return hit(Intent.AnswerCall, STRONG)
             if (rejectStrongRx.matches(n)) return hit(Intent.RejectCall, STRONG)
             if (answerRx.matches(n)) return hit(Intent.AnswerCall, if (ringing) STRONG else WEAK)
@@ -172,9 +188,10 @@ public class RulesIntentRouter : IntentRouter {
             for (rx in readFromRx) {
                 val m = rx.matchEntire(n) ?: continue
                 val raw = (m.groups["name"] ?: m.groups["name2"])?.value?.trim().orEmpty()
-                if (raw.isEmpty() || raw in pronouns || raw in setOf("he", "she", "they", "it", "that", "this", "the message", "my", "any", "anyone", "everyone", "someone", "somebody", "who", "i", "you", "we", "all")) continue
+                if (raw.isEmpty() || raw in pronouns || raw in setOf("he", "she", "they", "it", "that", "this", "the message", "my", "any", "anyone", "anybody", "nobody", "no one", "everyone", "everybody", "someone", "somebody", "who", "i", "you", "we", "all")) continue
                 return hit(Intent.ReadMessages(UtteranceText.name(raw)), STRONG)
             }
+            if (pingedRx.matches(n)) return hit(Intent.ReadMessages(), STRONG)
             if (readRx.matches(n)) {
                 // "read it" and "read that" only mean messages when there is something to read.
                 val deictic = n in setOf("read it", "read that", "read this", "read it out", "read it to me", "read that message", "read the message", "read it aloud", "read it out loud", "read them", "read them out", "read them to me", "read aloud", "read out loud", "read", "what", "messages", "message", "my message")
@@ -188,7 +205,12 @@ public class RulesIntentRouter : IntentRouter {
         private fun media(n: String, c: RouterContext): Pair<Intent, Float>? {
             if (nextRx.matches(n)) return hit(Intent.MediaNext, STRONG)
             if (previousRx.matches(n)) return hit(Intent.MediaPrevious, if (n in setOf("back", "rewind")) MEDIUM else STRONG)
-            if (pauseRx.matches(n)) return hit(Intent.MediaPause, STRONG)
+            if (pauseRx.matches(n) || pauseCasualRx.matches(n)) return hit(Intent.MediaPause, STRONG)
+            if (somethingElseRx.matches(n)) return hit(Intent.MediaNext, if (n in vagueElse) MEDIUM else STRONG)
+            if (replayRx.matches(n)) return hit(Intent.MediaPrevious, STRONG)
+            // These only mean the music when it is playing: "turn it off", "I'm sick of this".
+            if (c.mediaPlaying && turnOffRx.matches(n)) return hit(Intent.MediaPause, MEDIUM)
+            if (c.mediaPlaying && sickOfThisRx.matches(n)) return hit(Intent.MediaNext, MEDIUM)
             if (bareStopRx.matches(n)) return if (c.mediaPlaying) hit(Intent.MediaPause, MEDIUM) else null
             if (playRx.matches(n)) return hit(Intent.MediaPlay, if (n == "continue" || n == "go on" || n == "play again") MEDIUM else STRONG)
             return null
