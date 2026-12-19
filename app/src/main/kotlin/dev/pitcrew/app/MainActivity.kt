@@ -16,9 +16,10 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        val container = (application as PitcrewApplication).container
         setContent {
             PitcrewTheme {
-                PitcrewApp()
+                PitcrewApp(container)
             }
         }
     }
