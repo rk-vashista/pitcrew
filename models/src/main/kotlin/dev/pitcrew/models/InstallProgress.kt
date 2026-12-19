@@ -3,6 +3,7 @@ package dev.pitcrew.models
 import androidx.work.Data
 import androidx.work.WorkInfo
 import androidx.work.workDataOf
+import java.util.UUID
 
 private const val KEY_PHASE = "phase"
 private const val KEY_DOWNLOADED = "downloaded"
@@ -39,4 +40,15 @@ internal fun WorkInfo.toInstallState(): InstallState? = when (state) {
     }
     WorkInfo.State.FAILED -> InstallState.Failed(outputData.getString(KEY_ERROR) ?: GENERIC_FAILURE)
     WorkInfo.State.SUCCEEDED, WorkInfo.State.CANCELLED -> null
+}
+
+/**
+ * The install state shown for a model whose work records are [records], ignoring those the user
+ * has [dismissed] (a failure or cancellation that was acknowledged). An unfinished record wins;
+ * with none, the first remaining record says what the last attempt came to.
+ */
+internal fun installStateOf(records: List<WorkInfo>, dismissed: Set<UUID>): InstallState {
+    val visible = records.filter { it.id !in dismissed }
+    val record = visible.firstOrNull { !it.state.isFinished } ?: visible.firstOrNull()
+    return record?.toInstallState() ?: InstallState.NotInstalled
 }

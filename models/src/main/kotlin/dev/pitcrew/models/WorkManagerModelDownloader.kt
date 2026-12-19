@@ -8,11 +8,15 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 
 /**
@@ -25,6 +29,8 @@ internal class WorkManagerModelDownloader(
     private val workManager: WorkManager,
     private val store: ModelStore,
 ) : ModelDownloader {
+    private val dismissed = MutableStateFlow<Set<UUID>>(emptySet())
+
     override fun enqueue(entry: ModelEntry) {
         entry.validate()
         val request = OneTimeWorkRequestBuilder<ModelInstallWorker>()
@@ -36,27 +42,32 @@ internal class WorkManagerModelDownloader(
     }
 
     override fun cancel(id: String) {
-        val cancelled = workManager.cancelUniqueWork(workName(id))
-        // Only once WorkManager has stopped the work is it safe to remove what it left behind.
-        // Pruning drops the finished records, so a failed install does not show as failed forever.
-        cancelled.result.addListener(
+        val name = workName(id)
+        workManager.cancelUniqueWork(name).result.addListener(
             {
                 store.discardIncomplete(id)
-                workManager.pruneWork()
+                dismissFinishedRecords(name)
             },
             Dispatchers.IO.asExecutor(),
         )
     }
 
     override fun progress(id: String): Flow<InstallState> =
-        workManager.getWorkInfosForUniqueWorkFlow(workName(id))
-            .map { records -> stateOf(id, records) }
+        combine(workManager.getWorkInfosForUniqueWorkFlow(workName(id)), dismissed) { records, hidden ->
+            store.installedSizeBytes(id)?.let { InstallState.Installed(it) } ?: installStateOf(records, hidden)
+        }
+            .distinctUntilChanged()
             .flowOn(Dispatchers.IO)
 
-    private fun stateOf(id: String, records: List<WorkInfo>): InstallState {
-        store.installedSizeBytes(id)?.let { return InstallState.Installed(it) }
-        val record = records.firstOrNull { !it.state.isFinished } ?: records.firstOrNull()
-        return record?.toInstallState() ?: InstallState.NotInstalled
+    /**
+     * Stops showing a failed or cancelled install, such as a failure that lingers from before a
+     * retry that was then cancelled. Work records cannot be removed one model at a time (only all
+     * at once), so they are remembered instead; a new attempt is a new record and shows again.
+     * Lost when the process dies, which at worst brings an old failure back.
+     */
+    private fun dismissFinishedRecords(name: String) {
+        val finished = workManager.getWorkInfosForUniqueWork(name).get().filter { it.state.isFinished }
+        dismissed.update { it + finished.map(WorkInfo::id) }
     }
 
     private fun workName(id: String) = "install-model-$id"
