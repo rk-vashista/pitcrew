@@ -142,10 +142,15 @@ class DriveMapperTest {
     }
 
     @Test
-    fun `a chip drops a trailing parenthetical and keeps the rest`() {
+    fun `a chip drops a trailing parenthetical and parameter count and keeps the rest`() {
         assertEquals("Moonshine tiny", chipDisplayName("Moonshine tiny (English)"))
         assertEquals("Piper Amy", chipDisplayName("Piper Amy (US English)"))
-        assertEquals("FunctionGemma 270M", chipDisplayName("FunctionGemma 270M"))
+        assertEquals("FunctionGemma", chipDisplayName("FunctionGemma 270M"))
+        assertEquals("Gemma 3", chipDisplayName("Gemma 3 1B"))
+        assertEquals("Qwen2.5", chipDisplayName("Qwen2.5 1.5B"))
+        assertEquals("Llama 3.2", chipDisplayName("Llama 3.2 1B (multilingual)"))
+        assertEquals("Whisper tiny", chipDisplayName("Whisper tiny (English)"))
+        assertEquals("1B", chipDisplayName("1B"))
         assertEquals("Install", chipDisplayName("Install"))
         assertEquals("(English)", chipDisplayName("(English)"))
     }

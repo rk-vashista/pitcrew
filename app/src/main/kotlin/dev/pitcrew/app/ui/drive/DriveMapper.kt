@@ -118,8 +118,14 @@ fun driveWarning(permissions: PermissionsState, crew: List<CrewChip>): DriveWarn
 }
 
 /**
- * The model name as a chip shows it: without a trailing parenthetical such as "(English)", which the Crew screen
- * keeps, so the name has the best chance of fitting on one line. Never returns an empty string.
+ * The model name as a chip shows it: without a trailing parenthetical such as "(English)" or a parameter count
+ * such as "270M" or "1B", which the Crew screen keeps, so the name fits on one line in a third of the screen.
+ * A name that is nothing but those parts is returned unchanged, so it is never empty.
  */
-fun chipDisplayName(name: String): String =
-    name.replace(Regex("""\s*\([^)]*\)\s*$"""), "").trim().ifEmpty { name }
+fun chipDisplayName(name: String): String {
+    val short = name
+        .replace(Regex("""\s*\([^)]*\)\s*$"""), "")
+        .replace(Regex("""\s+\d+(?:\.\d+)?[MB]$"""), "")
+        .trim()
+    return short.ifEmpty { name }
+}

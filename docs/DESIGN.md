@@ -178,7 +178,7 @@ cannot be a touch target. The warning banner's fix button is 64dp too. Tapping a
 screen nothing scrolls; above font scale 1.3 the screen scrolls instead of clipping. Confirmation replaces the
 transcript with the exact message and two 72dp buttons; the card's header ("Send to Rahul?") carries the question,
 so the caption under the orb is a state, "Waiting for your OK", and does not repeat it. The chips keep model names to one
-line with an ellipsis (a trailing "(English)" is dropped), top-aligned, all the same height. The Music quick action says
+line with an ellipsis (a trailing "(English)" or parameter count such as "270M" is dropped), top-aligned, all the same height. The Music quick action says
 "pause music" when something is playing and "play music" otherwise. Quick-action labels are 24sp and short ("Texts",
 "Music", "Next"). The push-to-talk control also works by double tap for TalkBack, which toggles it.
 
