@@ -1,0 +1,83 @@
+package dev.pitcrew.core.settings
+
+/**
+ * Everything the user can change in Settings. The UI edits it through a [SettingsStore] and the driving
+ * session reads it from the same store, so both sides stay in step.
+ *
+ * Construction fails with [IllegalArgumentException] when a value is out of range, so an invalid
+ * instance cannot exist. A transform passed to [SettingsStore.update] that produces one therefore
+ * fails, and the stored settings stay as they were. The valid ranges are exposed as
+ * [SensitivityRange], [SpeechRateRange] and [FollowUpRange] for sliders and steppers.
+ *
+ * @property wakeWordEnabled listen for "Hey Pitcrew" during a session.
+ * @property wakeWordSensitivity from 0 to 1. Higher triggers more easily, with more false wakes. Driving
+ * maps it to the keyword spotter threshold.
+ * @property announceMessages read incoming messages aloud during a session.
+ * @property readMessageBody how much of an announced message is read.
+ * @property followUpSeconds how long Pitcrew keeps listening after it speaks, so a reply needs no wake
+ * word. Zero turns the follow-up window off.
+ * @property speechRate speaking speed of the voice, from 0.7 to 1.5, where 1 is normal.
+ * @property preferSystemVoice speak with the Android text-to-speech engine instead of Piper.
+ * @property useThinker allow the language model to handle fuzzy requests that no rule matched.
+ * @property carDevices Bluetooth devices that count as "the car".
+ * @property promptOnCarConnect post the "Start driving mode" notification when a car device connects.
+ * @property stopOnCarDisconnect end the session when the last car device disconnects.
+ * @property onboardingComplete the user has finished the first-run setup.
+ */
+public data class PitcrewSettings(
+    val wakeWordEnabled: Boolean = true,
+    val wakeWordSensitivity: Float = 0.5f,
+    val announceMessages: Boolean = true,
+    val readMessageBody: MessageReadMode = MessageReadMode.ALWAYS,
+    val followUpSeconds: Int = 6,
+    val speechRate: Float = 1.0f,
+    val preferSystemVoice: Boolean = false,
+    val useThinker: Boolean = true,
+    val carDevices: Set<CarDevice> = emptySet(),
+    val promptOnCarConnect: Boolean = true,
+    val stopOnCarDisconnect: Boolean = true,
+    val onboardingComplete: Boolean = false,
+) {
+    init {
+        require(wakeWordSensitivity in SensitivityRange) {
+            "wakeWordSensitivity must be in $SensitivityRange but was $wakeWordSensitivity"
+        }
+        require(followUpSeconds in FollowUpRange) {
+            "followUpSeconds must be in $FollowUpRange but was $followUpSeconds"
+        }
+        require(speechRate in SpeechRateRange) {
+            "speechRate must be in $SpeechRateRange but was $speechRate"
+        }
+    }
+
+    public companion object {
+        /** Valid [wakeWordSensitivity] values. */
+        public val SensitivityRange: ClosedFloatingPointRange<Float> = 0f..1f
+
+        /** Valid [speechRate] values. */
+        public val SpeechRateRange: ClosedFloatingPointRange<Float> = 0.7f..1.5f
+
+        /** Valid [followUpSeconds] values. */
+        public val FollowUpRange: IntRange = 0..30
+    }
+}
+
+/** How much of an incoming message Pitcrew reads aloud. */
+public enum class MessageReadMode {
+    /** Read the sender and the whole message. */
+    ALWAYS,
+
+    /** Say who it is from and ask "read it?" before reading the body. */
+    ASK_FIRST,
+
+    /** Say who it is from and never read the body. */
+    SENDER_ONLY,
+}
+
+/**
+ * A Bluetooth device that counts as "the car".
+ *
+ * @property address the Bluetooth MAC address, which identifies the device.
+ * @property name the name to show in Settings. It can change on the device, so only [address] identifies it.
+ */
+public data class CarDevice(val address: String, val name: String)

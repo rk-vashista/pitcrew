@@ -23,6 +23,7 @@ Android), so the two sides of the next phase can build against it in parallel an
 |---|---|
 | `dev.pitcrew.core.assistant` | `AssistantSession`, `AssistantState`, `Turn`, `TurnRole`, `PendingAction`, `ActionSummary`, `ActionKind`, `CrewStatus`, `CrewMember`, `LoadState` |
 | `dev.pitcrew.core.intent` | `Intent`, `IntentRouter`, `RouteResult`, `RouteSource`, `RouterContext` |
+| `dev.pitcrew.core.settings` | `PitcrewSettings`, `MessageReadMode`, `CarDevice`, `SettingsStore` |
 | `dev.pitcrew.core.tools` | `Tool`, `Toolbox`, `ToolResult`, `FailureReason`, `Requirement`, `ToolAvailability`, `MessagesTool`, `IncomingMessage`, `MediaTool`, `NowPlaying`, `CallTool`, `IncomingCall` |
 
 Everything is documented with KDoc in the source. Read the files; this page only explains how they fit.
@@ -121,6 +122,44 @@ Until `driving` exists, the UI engineer writes a `FakeAssistantSession` in `app`
 state changes (a timer-driven turn, a confirmation, an error) and drives every screen from it. Until
 `tools` exists, the driving engineer writes fake tools in `driving/src/test`. Both fakes are
 disposable and are not part of `core`.
+
+## Settings
+
+`PitcrewSettings` is one immutable value holding everything the user can change. `SettingsStore` keeps
+it: `settings: StateFlow<PitcrewSettings>` is the latest value (defaults on a fresh install), and
+`update { it.copy(...) }` replaces it. Updates are applied one at a time to the latest value, so two
+callers cannot overwrite each other. `driving` provides the implementation,
+`createSettingsStore(context)`, which keeps every field in a private `SharedPreferences` file. `app`
+builds it once, next to the session, and gives the same instance to the UI and to `driving`.
+
+Ranges are checked when a `PitcrewSettings` is constructed, so an invalid value never exists: building
+one with a bad number throws `IllegalArgumentException` inside `update`, which then changes nothing. The
+ranges are exposed as `PitcrewSettings.SensitivityRange` (0 to 1), `SpeechRateRange` (0.7 to 1.5) and
+`FollowUpRange` (0 to 30 seconds, where 0 turns the follow-up window off), so sliders need no copy of
+them. Stored values that are out of range or unreadable are clamped or reset to the default on load.
+
+`driving` reads every field and reacts to changes while a session runs, so no restart is needed. The UI
+edits every field and renders the same flow. Only `driving` implements the store, and only `app` builds
+it.
+
+| Field | Default | Meaning | `driving` uses it to |
+|---|---|---|---|
+| `wakeWordEnabled` | `true` | Listen for "Hey Pitcrew" | Run or stop the keyword spotter |
+| `wakeWordSensitivity` | `0.5` | 0 to 1, higher wakes more easily | Map to the keyword threshold |
+| `announceMessages` | `true` | Read incoming messages aloud | Subscribe to `MessagesTool.incoming` |
+| `readMessageBody` | `ALWAYS` | `ALWAYS`, `ASK_FIRST` (say the sender, ask "read it?"), `SENDER_ONLY` | Decide what an announcement says |
+| `followUpSeconds` | `6` | Listen window after Pitcrew speaks, 0 to 30 | Keep the mic open without a wake word |
+| `speechRate` | `1.0` | Voice speed, 0.7 to 1.5 | Set the speaking rate |
+| `preferSystemVoice` | `false` | Android TTS instead of Piper | Choose the `Speaker` |
+| `useThinker` | `true` | Allow the language model for fuzzy requests | Skip the `Reasoner` when false |
+| `carDevices` | empty | Bluetooth devices that count as "the car" | Match connect and disconnect events |
+| `promptOnCarConnect` | `true` | Post "Start driving mode" on connect | Decide whether to post the notification |
+| `stopOnCarDisconnect` | `true` | End the session when the car disconnects | Decide whether to stop the session |
+| `onboardingComplete` | `false` | First-run setup is finished | Nothing required. `app` uses it to choose the start screen |
+
+`CarDevice.address` is the identity of a device and `name` is only for display. Adding a field means
+adding it to `PitcrewSettings` with a default and to the settings codec in `driving`, which keeps old
+installs working.
 
 ## Rules both sides keep
 
