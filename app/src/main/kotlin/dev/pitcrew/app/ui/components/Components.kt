@@ -102,7 +102,8 @@ fun PitcrewCard(
     color: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     content: @Composable () -> Unit,
 ) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = color, content = content)
+    // Content colour is explicit: surfaceVariant and surfaceContainerHigh share a value, so the automatic pick is the dimmer one.
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = color, contentColor = MaterialTheme.colorScheme.onSurface, content = content)
 }
 
 /** A round icon on a tinted disc, used as the picture of a step or a card. */

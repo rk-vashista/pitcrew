@@ -16,8 +16,8 @@
     <string name="storage_used">%1$s used</string>
     <string name="storage_free">%1$s free</string>
 
-    <string name="badge_default">✓ Default</string>
-    <string name="menu_set_default">Set as default</string>
+    <string name="badge_default">On duty</string>
+    <string name="menu_set_default">Put on duty</string>
     <string name="menu_delete">Delete</string>
     <string name="cd_more_options">More options for %1$s</string>
     <string name="cd_download">Download %1$s</string>
@@ -149,4 +149,85 @@
     <!-- Crew slots -->
     <string name="model_slot_thinker">Thinker</string>
     <string name="model_slot_line">%1$s · %2$s</string>
+
+    <!-- Drive -->
+    <string name="drive_start">Start driving</string>
+    <string name="drive_stop">End drive</string>
+    <string name="drive_driving">Driving</string>
+    <string name="drive_private">Everything stays on this phone</string>
+    <string name="drive_not_driving_hint">Tap Start, then put your phone away. Pitcrew talks to you from there.</string>
+
+    <string name="caption_not_driving">Ready when you are</string>
+    <string name="caption_loading">Waking the crew</string>
+    <string name="caption_wake_word">Say “Hey Pitcrew”</string>
+    <string name="caption_push_to_talk">Hold to talk</string>
+    <string name="caption_listening">Listening…</string>
+    <string name="caption_transcribing">Got it…</string>
+    <string name="caption_thinking">Thinking…</string>
+    <string name="caption_speaking">Speaking</string>
+    <string name="caption_confirming">Send it?</string>
+    <string name="caption_error">Something went wrong</string>
+    <string name="cd_orb">Voice state: %1$s</string>
+
+    <string name="role_you">You</string>
+    <string name="role_pitcrew">Pitcrew</string>
+    <string name="role_event">Phone</string>
+
+    <string name="confirm_title">Send to %1$s?</string>
+    <string name="confirm_send">Send</string>
+    <string name="confirm_cancel">Cancel</string>
+
+    <string name="ptt_hold">Hold to talk</string>
+    <string name="ptt_release">Release to send</string>
+    <string name="ptt_cd_start">Start talking</string>
+    <string name="ptt_cd_stop">Stop talking and send</string>
+
+    <string name="qa_messages">Texts</string>
+    <string name="qa_music">Music</string>
+    <string name="qa_next">Next</string>
+    <string name="qa_messages_cd">Read my messages</string>
+    <string name="qa_music_cd">Play or pause music</string>
+    <string name="qa_next_cd">Next song</string>
+
+    <string name="error_try_again">Try again</string>
+    <string name="error_open_crew">Open Crew</string>
+
+    <string name="chip_listener">Listener</string>
+    <string name="chip_thinker">Thinker</string>
+    <string name="chip_voice">Voice</string>
+    <string name="chip_missing">Install</string>
+    <string name="chip_cd">%1$s: %2$s, %3$s</string>
+    <string name="chip_state_missing">not installed</string>
+    <string name="chip_state_ready">installed</string>
+    <string name="chip_state_loading">loading</string>
+    <string name="chip_state_loaded">ready</string>
+    <string name="chip_state_failed">could not load</string>
+
+    <string name="warning_mic">Microphone is off, so Pitcrew cannot hear you.</string>
+    <string name="warning_crew">Install your crew to start.</string>
+    <string name="warning_access">Messages and music need notification access.</string>
+    <string name="warning_fix_mic">Allow</string>
+    <string name="warning_fix_crew">Open Crew</string>
+    <string name="warning_fix_access">Fix</string>
+
+    <!-- Crew -->
+    <string name="crew_subtitle">Swap any crew member. All of them run on this phone.</string>
+    <string name="slot_listener">The listener</string>
+    <string name="slot_listener_role">Speech to text</string>
+    <string name="slot_thinker">The thinker</string>
+    <string name="slot_thinker_role">Understands and replies</string>
+    <string name="slot_voice">The voice</string>
+    <string name="slot_voice_role">Text to speech</string>
+    <string name="slot_vad">Voice detector</string>
+    <string name="slot_vad_role">Detects when you speak</string>
+    <string name="slot_wake">Wake word</string>
+    <string name="slot_wake_role">Listens for “Hey Pitcrew”</string>
+    <string name="slot_on_duty">On duty: %1$s</string>
+    <string name="slot_nobody">Nobody on duty. Download one below.</string>
+    <string name="cd_show_details">Show details for %1$s</string>
+    <string name="detail_license">Licence</string>
+    <string name="detail_languages">Languages</string>
+    <string name="detail_memory">Memory</string>
+    <string name="detail_size">Download</string>
+    <string name="detail_format">Format</string>
 </resources>

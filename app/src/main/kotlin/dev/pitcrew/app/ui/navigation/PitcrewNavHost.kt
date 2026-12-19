@@ -28,6 +28,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.pitcrew.app.R
 import dev.pitcrew.app.di.AppContainer
+import dev.pitcrew.app.ui.drive.DriveRoute
+import dev.pitcrew.app.ui.drive.DriveViewModel
 import dev.pitcrew.app.ui.models.ModelsRoute
 import dev.pitcrew.app.ui.models.ModelsViewModel
 import dev.pitcrew.app.ui.theme.PitcrewTheme
@@ -83,7 +85,10 @@ fun PitcrewNavHost(container: AppContainer, modifier: Modifier = Modifier) {
             enterTransition = { fadeIn(motion.micro()) },
             exitTransition = { fadeOut(motion.micro()) },
         ) {
-            composable(Destination.Drive.route) { Placeholder("Drive") }
+            composable(Destination.Drive.route) {
+                val viewModel: DriveViewModel = viewModel(factory = DriveViewModel.factory(container))
+                DriveRoute(viewModel, onOpenCrew = { navController.navigateTopLevel(Destination.Crew) })
+            }
             composable(Destination.Crew.route) {
                 val viewModel: ModelsViewModel = viewModel(factory = ModelsViewModel.factory(container.modelRepository))
                 ModelsRoute(viewModel)
