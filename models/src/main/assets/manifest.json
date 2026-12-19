@@ -257,7 +257,7 @@
       ],
       "minRamMb": 500,
       "license": "Unverified — review before release",
-      "licenseUrl": "https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html",
+      "licenseUrl": "https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/",
       "files": [
         {
           "path": "vits-piper-en_US-lessac-medium.tar.bz2",
@@ -275,9 +275,7 @@
       "description": "Tiny and fast. Works in any language",
       "family": "silero",
       "quantization": "fp32",
-      "languages": [
-        "en"
-      ],
+      "languages": [],
       "minRamMb": 200,
       "license": "MIT",
       "licenseUrl": "https://github.com/snakers4/silero-vad/blob/master/LICENSE",
