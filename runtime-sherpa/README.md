@@ -22,11 +22,9 @@ trusts every other artifact and checks only the two JitPack AARs. A wrong hash f
 sherpa-onnx hash is the digest GitHub shows for the upstream `sherpa-onnx-2.0.4.aar` release asset;
 the JitPack file is byte-identical.
 
-The library keeps only `libsherpa-onnx-jni.so` and `libonnxruntime.so` for arm64-v8a. The app must
-also set `ndk { abiFilters += "arm64-v8a" }` (it does).
-
-Because the AAR bundles no model data, the only extra weight is the two native libraries (about 29 MB
-uncompressed).
+The AAR also carries `libsherpa-onnx-c-api.so` and `libsherpa-onnx-cxx-api.so` (8 MB), which the Kotlin
+API never loads. Packaging options set in a library do not reach the app, so the app must drop them
+and set the ABI filter (see "What the app must configure").
 
 ## Piper needs an external phonemizer
 
@@ -40,15 +38,34 @@ returns zero samples. Two ways to give it phonemes were measured on a Pixel 9a:
 `SherpaSpeaker` uses piper-phonemize and points it at the voice's own `espeak-ng-data`, so the manifest
 needs no extra file. A voice with a `lexicon*.txt` and no `espeak-ng-data` still works.
 
-The piper-phonemize AAR also carries its own copy of `espeak-ng-data` as assets (about 12 MB).
-Those are never read, so the app should drop them:
+**Licence: piper-phonemize is GPL-3.0** (it embeds espeak-ng, also GPL-3.0). Pitcrew is Apache-2.0,
+so shipping this library in a release needs a decision. To drop it, delete `PiperPhonemizer.kt`, the
+`piper.phonemize` dependency and the JitPack group, and install `lexicon-en-us.txt` (6 MB, from the
+sherpa-onnx `tts-models` release) in each Piper voice; `SherpaSpeaker` already uses a lexicon when a
+voice has no `espeak-ng-data`. The cost is that words missing from the lexicon, such as names, are skipped.
+
+## What the app must configure
 
 ```kotlin
 // app/build.gradle.kts, inside android { }
+defaultConfig { ndk { abiFilters += "arm64-v8a" } }
+
+// piper-phonemize bundles espeak-ng-data as assets that are never read: the voice's own copy is used.
 androidResources {
     ignoreAssetsPattern = "!espeak-ng-data:!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
 }
+
+// Unused wrappers inside the sherpa-onnx AAR.
+packaging {
+    jniLibs {
+        excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+    }
+}
 ```
+
+Measured on release builds: the module adds 47.2 MB without these settings and 30.1 MB with them
+(`libonnxruntime.so` 22.2 MB, `libsherpa-onnx-jni.so` 7.0 MB, `libpiper-phonemize-jni.so` 0.5 MB, stored
+uncompressed so they can be mapped directly).
 
 ## Instrumented tests
 
@@ -64,4 +81,4 @@ adb logcat -d -s PitcrewBench:I      # load times and real-time factors
 ```
 
 Run it through `am instrument` rather than `connectedAndroidTest`: Gradle uninstalls the test APK
-afterwards, which deletes the pushed models. Nothing in the tests is audible.
+afterwards, which should delete the pushed models (not tested). Nothing in the tests is audible.

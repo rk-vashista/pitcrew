@@ -13,4 +13,4 @@ for dir in whisper-tiny-en moonshine-tiny-en piper-en-us-amy-medium silero-vad t
 done
 # Files pushed by the shell are owned by it; make them readable by the test app.
 adb shell chmod -R a+rwX "$dest"
-adb shell "find $dest -name '.done-*' -delete"
+adb shell "find $dest -name '.done-*' -exec rm {} +"
