@@ -39,6 +39,7 @@ public class SherpaTranscriber(
                 val files = AsrModelFiles.detect(modelDir)
                 val started = System.nanoTime()
                 val fresh = NativeResource(OfflineRecognizer(config = recognizerConfig(files)), OfflineRecognizer::release)
+                warmUp(fresh)
                 PitcrewLog.i(TAG, "Loaded ${files::class.simpleName} model in ${(System.nanoTime() - started) / 1_000_000} ms")
                 recognizer.getAndSet(fresh)?.close()
             }
@@ -63,6 +64,15 @@ public class SherpaTranscriber(
 
     override fun release() {
         recognizer.getAndSet(null)?.close()
+    }
+
+    /** One second of silence through the model, so the first real utterance does not pay for allocation (430-860 ms measured). */
+    private fun warmUp(resource: NativeResource<OfflineRecognizer>) {
+        try {
+            resource.use { decode(it, FloatArray(SAMPLE_RATE)) }
+        } catch (e: Exception) {
+            PitcrewLog.w(TAG, "the warm-up decode failed", e)
+        }
     }
 
     private fun decode(recognizer: OfflineRecognizer, chunk: FloatArray): String {

@@ -173,7 +173,7 @@ is slower here, so `SherpaTranscriber` uses 2):
 | 4 s | 452 / 526 / 698 / 733 ms | 486 / 494 / 552 ms |
 | 7.4 s | 825 / 936 / 1465 / 1509 ms | 783 / 896 / 969 ms |
 
-The first decode after a load is 430-860 ms for 4 s of audio, so the listener is warmed on load. Parakeet is far
+The first decode after a load is 430-860 ms for 4 s of audio, so `SherpaTranscriber.load` ends with a one-second silent decode to absorb it (the effect of the warm-up is not re-measured yet). Parakeet is far
 under the 1.2 s budget for the end-of-speech to text time of a 4 s command, so it is the default listener
 (`CrewModels.DEFAULT_LISTENER`). On a 20-thread x86 laptop Moonshine base is about four times faster than Parakeet (116 ms against 441 ms for 4 s at 4
 threads), while on the phone the two are level, so the laptop is no proxy for the phone's ordering. Retired: Whisper tiny (RTF about 0.11, 0.7 s load) and Moonshine tiny (RTF about 0.06,
