@@ -33,18 +33,12 @@ CI runs `./gradlew assembleDebug test` on every pull request; both must pass.
 | `models/` | The model manifest, WorkManager downloader (resumable, SHA-256 verified) and repository. |
 | `runtime-sherpa/` | Speech to text, voice activity detection and text to speech on sherpa-onnx. |
 | `runtime-llama/` | The language model on llama.cpp (JNI). |
-| `driving/` | Driving-mode session: the voice pipeline, router and confirmation flows. Being built. |
-| `tools/` | Android adapters for messages, media and calls. Being built. |
+| `driving/` | Driving-mode session: the voice pipeline, model router, confirmation flows, foreground service, tile and car receiver. |
+| `tools/` | Android adapters for messages (notification listener), media and calls. |
 | `app/` | Compose UI and navigation. |
 
 The contracts between these modules are in [docs/CONTRACTS.md](docs/CONTRACTS.md), and the design
 and architecture are in [docs/DESIGN.md](docs/DESIGN.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-Planned, not created yet:
-
-| Module | Purpose |
-|---|---|
-| `benchmark/` | Tokens per second, speech-to-text real-time factor, per-device results. |
 
 ## Code style
 
