@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.flowOn
  *
  * @param frameMillis length of each emitted frame.
  */
-public class MicRecorder(private val frameMillis: Int = DEFAULT_FRAME_MILLIS) {
+public class MicRecorder(internal val frameMillis: Int = DEFAULT_FRAME_MILLIS) {
     private val stopRequested = AtomicBoolean(false)
     private val _level = MutableStateFlow(0f)
 
