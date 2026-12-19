@@ -46,6 +46,15 @@ public class SherpaSpeaker(
     private val current = AtomicReference<PcmPlayer?>(null)
     private val focus = SpeechAudioFocus(appContext) { stop() }
 
+    /** Output volume of the audio track; tests set 0 to run the playback path silently. */
+    @Volatile
+    internal var playbackVolume: Float = 1f
+
+    /** Mono float PCM as produced by the voice. */
+    internal class Pcm(val samples: FloatArray, val sampleRate: Int) {
+        val seconds: Float get() = samples.size / sampleRate.toFloat()
+    }
+
     private class LoadedVoice(val tts: NativeResource<OfflineTts>, val language: String, val usesPhonemizer: Boolean)
 
     override suspend fun load(modelDir: File) {
@@ -89,7 +98,7 @@ public class SherpaSpeaker(
     private suspend fun play(loaded: LoadedVoice, text: String) = coroutineScope {
         val job = currentCoroutineContext()[Job]!!
         val sampleRate = loaded.tts.use { it.sampleRate() }
-        val player = PcmPlayer(sampleRate, SpeechAudioFocus.ATTRIBUTES)
+        val player = PcmPlayer(sampleRate, SpeechAudioFocus.ATTRIBUTES, playbackVolume)
         current.set(player)
         val chunks = Channel<FloatArray>(Channel.UNLIMITED)
         val playback = launch(Dispatchers.IO) {
@@ -99,9 +108,8 @@ public class SherpaSpeaker(
         try {
             withContext(Dispatchers.Default) {
                 loaded.tts.use { tts ->
-                    val sentences = if (loaded.usesPhonemizer) PiperPhonemizer.phonemize(text, loaded.language) else null
-                    val config = GenerationConfig(speed = speed, phonemeCodepoints = sentences)
-                    tts.generateWithConfigAndCallback(if (sentences == null) text else "", config) { samples ->
+                    val request = request(loaded, text)
+                    tts.generateWithConfigAndCallback(request.text, request.config) { samples ->
                         if (job.isActive && !player.isStopped && chunks.trySend(samples).isSuccess) CONTINUE else STOP
                     }
                 }
@@ -116,6 +124,24 @@ public class SherpaSpeaker(
                 player.release()
             }
         }
+    }
+
+    /** Generates the whole of [text] without playing it. Used to measure the voice. */
+    internal suspend fun synthesize(text: String): Pcm = withContext(Dispatchers.Default) {
+        val loaded = checkNotNull(voice.get()) { "Call load() before synthesize()" }
+        loaded.tts.use { tts ->
+            val request = request(loaded, text.trim())
+            val audio = tts.generateWithConfig(request.text, request.config)
+            Pcm(audio.samples, audio.sampleRate)
+        }
+    }
+
+    private class Request(val text: String, val config: GenerationConfig)
+
+    /** Phonemizes [text] outside sherpa-onnx when the voice has espeak data, else passes it through. */
+    private fun request(loaded: LoadedVoice, text: String): Request {
+        val sentences = if (loaded.usesPhonemizer) PiperPhonemizer.phonemize(text, loaded.language) else null
+        return Request(if (sentences == null) text else "", GenerationConfig(speed = speed, phonemeCodepoints = sentences))
     }
 
     private fun ttsConfig(files: PiperVoiceFiles) = OfflineTtsConfig(

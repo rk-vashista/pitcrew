@@ -9,7 +9,7 @@ import kotlinx.coroutines.delay
  * Plays mono float PCM through an [AudioTrack] in streaming mode, as the data arrives.
  * Writes never block, so [stop] and coroutine cancellation take effect within a few milliseconds.
  */
-internal class PcmPlayer(private val sampleRate: Int, attributes: AudioAttributes) {
+internal class PcmPlayer(private val sampleRate: Int, attributes: AudioAttributes, volume: Float = 1f) {
     private val track: AudioTrack
     private var framesWritten = 0L
 
@@ -34,6 +34,7 @@ internal class PcmPlayer(private val sampleRate: Int, attributes: AudioAttribute
             .setTransferMode(AudioTrack.MODE_STREAM)
             .setBufferSizeInBytes(minBuffer * 2)
             .build()
+        track.setVolume(volume)
         track.play()
     }
 
