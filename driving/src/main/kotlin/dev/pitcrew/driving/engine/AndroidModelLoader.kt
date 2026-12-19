@@ -1,7 +1,7 @@
 package dev.pitcrew.driving.engine
 
 import android.content.Context
-import android.util.Log
+import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.core.ModelSlot
 import dev.pitcrew.core.assistant.CrewMember
 import dev.pitcrew.core.assistant.CrewStatus
@@ -83,7 +83,7 @@ internal class AndroidModelLoader(
             transcriber.load(dir)
             CrewMember(entry.name, LoadState.LOADED)
         } catch (e: Exception) {
-            Log.w(TAG, "listener failed to load: ${e::class.simpleName}")
+            PitcrewLog.w(TAG, "listener failed to load", e)
             CrewMember(entry.name, LoadState.FAILED, e.message?.take(120))
         }
     }
@@ -100,7 +100,7 @@ internal class AndroidModelLoader(
                 voiceLoaded = true
                 return CrewMember(piper.first.name, LoadState.LOADED)
             } catch (e: Exception) {
-                Log.w(TAG, "voice failed to load, using the phone's voice: ${e::class.simpleName}")
+                PitcrewLog.w(TAG, "voice failed to load, using the phone's voice", e)
             }
         }
         return try {
@@ -110,7 +110,7 @@ internal class AndroidModelLoader(
             voiceLoaded = true
             CrewMember("Phone voice", LoadState.LOADED, if (s.preferSystemVoice) null else "No voice installed")
         } catch (e: Exception) {
-            Log.w(TAG, "no voice is available: ${e::class.simpleName}")
+            PitcrewLog.w(TAG, "no voice is available", e)
             CrewMember(null, LoadState.FAILED, "No text-to-speech engine")
         }
     }

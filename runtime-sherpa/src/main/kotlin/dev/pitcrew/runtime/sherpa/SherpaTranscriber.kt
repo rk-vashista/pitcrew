@@ -1,6 +1,6 @@
 package dev.pitcrew.runtime.sherpa
 
-import android.util.Log
+import dev.pitcrew.core.log.PitcrewLog
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
@@ -38,7 +38,7 @@ public class SherpaTranscriber(
                 val files = AsrModelFiles.detect(modelDir)
                 val started = System.nanoTime()
                 val fresh = NativeResource(OfflineRecognizer(config = recognizerConfig(files)), OfflineRecognizer::release)
-                Log.d(TAG, "Loaded ${files::class.simpleName} model in ${(System.nanoTime() - started) / 1_000_000} ms")
+                PitcrewLog.i(TAG, "Loaded ${files::class.simpleName} model in ${(System.nanoTime() - started) / 1_000_000} ms")
                 recognizer.getAndSet(fresh)?.close()
             }
         }
@@ -108,6 +108,6 @@ public class SherpaTranscriber(
         public const val DEFAULT_THREADS: Int = 4
         private const val SAMPLE_RATE = 16_000
         private const val WHISPER_TAIL_PADDINGS = 1000
-        private const val TAG = "SherpaTranscriber"
+        private const val TAG = PitcrewLog.SPEECH
     }
 }

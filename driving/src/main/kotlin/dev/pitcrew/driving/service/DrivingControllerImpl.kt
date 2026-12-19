@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import dev.pitcrew.core.assistant.AssistantSession
 import dev.pitcrew.core.assistant.DrivingController
+import dev.pitcrew.core.assistant.LoadState
 import dev.pitcrew.core.intent.CompositeIntentRouter
 import dev.pitcrew.core.intent.RulesIntentRouter
 import dev.pitcrew.core.log.PitcrewLog
@@ -136,7 +137,18 @@ internal class DrivingControllerImpl(
     }
 
     private val control: SessionControl = object : SessionControl {
-        override suspend fun start() = sessionImpl.start()
+        override suspend fun start() {
+            sessionImpl.start()
+            // The session never throws for a model that is missing or broken; without a listener nothing can be heard, so say so.
+            val crew = sessionImpl.crewStatus.value
+            if (crew.listener.state != LoadState.LOADED) {
+                PitcrewLog.w(TAG, "the listening model is ${crew.listener.state}")
+                sessionImpl.reportError("Pitcrew can't listen: the speech model is not ready. Open Crew to fix it.", recoverable = false)
+            } else if (crew.voice.state == LoadState.FAILED) {
+                PitcrewLog.w(TAG, "no voice could be loaded")
+                sessionImpl.reportError("Pitcrew can't speak: no voice is available. Open Crew to fix it.", recoverable = false)
+            }
+        }
         override suspend fun shutDown() = sessionImpl.shutDown()
         override fun setDrivingMode(on: Boolean) = sessionImpl.setDrivingMode(on)
         override fun reportError(message: String, recoverable: Boolean) = sessionImpl.reportError(message, recoverable)

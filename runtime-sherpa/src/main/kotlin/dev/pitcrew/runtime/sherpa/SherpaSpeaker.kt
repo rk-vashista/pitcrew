@@ -1,7 +1,7 @@
 package dev.pitcrew.runtime.sherpa
 
 import android.content.Context
-import android.util.Log
+import dev.pitcrew.core.log.PitcrewLog
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
@@ -80,7 +80,7 @@ public class SherpaSpeaker(
                 val tts = OfflineTts(config = ttsConfig(files))
                 val language = tts.lang().ifEmpty { "en-us" }
                 files.espeakData?.let(PiperPhonemizer::initialize)
-                Log.d(TAG, "Loaded voice in ${(System.nanoTime() - started) / 1_000_000} ms")
+                PitcrewLog.i(TAG, "Loaded voice in ${(System.nanoTime() - started) / 1_000_000} ms")
                 val loaded = LoadedVoice(NativeResource(tts, OfflineTts::release), language, files.espeakData != null)
                 voice.getAndSet(loaded)?.tts?.close()
             }
@@ -178,6 +178,6 @@ public class SherpaSpeaker(
         public const val DEFAULT_THREADS: Int = 2
         private const val CONTINUE = 1
         private const val STOP = 0
-        private const val TAG = "SherpaSpeaker"
+        private const val TAG = PitcrewLog.SPEECH
     }
 }

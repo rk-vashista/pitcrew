@@ -3,7 +3,7 @@ package dev.pitcrew.driving.engine
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.util.Log
+import dev.pitcrew.core.log.PitcrewLog
 
 /**
  * Sends the session's audio to the car's Bluetooth headset when one of the saved car devices is
@@ -24,10 +24,11 @@ internal class CarAudioRoute(context: Context) {
         val ok = try {
             audio.setCommunicationDevice(device)
         } catch (e: SecurityException) {
+            PitcrewLog.w(TAG, "no permission to route audio to the car", e)
             false
         }
         applied = ok
-        Log.d(TAG, "car route ${if (ok) "set" else "refused"} (type ${device.type})")
+        if (ok) PitcrewLog.i(TAG, "car route set (type ${device.type})") else PitcrewLog.w(TAG, "car route refused (type ${device.type})")
         return ok
     }
 
