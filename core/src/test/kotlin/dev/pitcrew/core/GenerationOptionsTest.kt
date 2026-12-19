@@ -32,6 +32,13 @@ class GenerationOptionsTest {
     }
 
     @Test
+    fun cachePrefixIsOptionalAndMustNotBeEmpty() {
+        assertEquals(null, GenerationOptions().cachePrefix)
+        assertEquals("<bos>", GenerationOptions(cachePrefix = "<bos>").cachePrefix)
+        assertThrows(IllegalArgumentException::class.java) { GenerationOptions(cachePrefix = "") }
+    }
+
+    @Test
     fun chatMessageKeepsRoleAndContent() {
         val message = ChatMessage(Role.USER, "hello")
         assertEquals(Role.USER, message.role)

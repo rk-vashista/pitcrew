@@ -51,6 +51,10 @@ enum class FinishReason : int {
 
 struct GenerationStats {
     int prompt_tokens = 0;
+    /** Leading prompt tokens that were already in the KV cache and were not evaluated again. */
+    int reused_tokens = 0;
+    /** Tokens left in the KV cache when generation ended: the cached prefix for the next call. */
+    int resident_tokens = 0;
     int generated_tokens = 0;
     double prefill_ms = 0.0;
     double decode_ms = 0.0;
@@ -81,11 +85,22 @@ public:
     /** Renders [messages] with the model's own chat template, ending with the assistant prompt. */
     std::string apply_chat_template(const std::vector<ChatMessage> &messages) const;
 
+    /** Splits [text] into tokens, reading special tokens such as `<start_of_turn>` written in it. */
+    std::vector<llama_token> tokenize(const std::string &text, bool add_special) const;
+
     /**
-     * Clears the KV cache, evaluates [prompt] and streams the sampled pieces to [sink].
-     * [cancel] is polled once per token and also inside long evaluations. Serialised per session.
+     * Evaluates [prompt] and streams the sampled pieces to [sink]. [cancel] is polled once per token
+     * and also inside long evaluations. Serialised per session.
+     *
+     * The KV cache may already hold the first [keep] tokens of [prompt] from an earlier call; those
+     * are not evaluated again. The caller works [keep] out by comparing token ids, and the session
+     * checks it against what is really resident, falling back to a full evaluation when they
+     * disagree. When the call ends, for any reason, everything after the first [retain] prompt
+     * tokens is removed from the cache, so [retain] = 0 leaves it empty. `stats.resident_tokens` is
+     * what stayed, and `stats.reused_tokens` the [keep] that was honoured.
+     * With sampling.max_tokens == 0 it only evaluates the prompt.
      */
-    GenerationStats generate(const std::string &prompt, bool add_special, bool render_special,
+    GenerationStats generate(const std::vector<llama_token> &prompt, int keep, int retain, bool render_special,
                              const SamplingParams &sampling, const std::atomic<bool> &cancel,
                              const PieceSink &sink);
 

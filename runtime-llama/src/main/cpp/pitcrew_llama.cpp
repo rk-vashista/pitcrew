@@ -129,10 +129,28 @@ Java_dev_pitcrew_runtime_llama_NativeLlama_applyChatTemplate(JNIEnv *env, jobjec
     });
 }
 
-/** Returns [promptTokens, generatedTokens, prefillMs, decodeMs, finishReason]. */
+JNIEXPORT jintArray JNICALL
+Java_dev_pitcrew_runtime_llama_NativeLlama_tokenize(JNIEnv *env, jobject, jlong handle, jbyteArray text,
+                                                   jboolean addSpecial) {
+    return guarded<jintArray>(env, nullptr, [&]() -> jintArray {
+        const std::vector<llama_token> tokens = session_of(handle)->tokenize(to_string(env, text), addSpecial == JNI_TRUE);
+        jintArray result = env->NewIntArray(static_cast<jsize>(tokens.size()));
+        if (result != nullptr && !tokens.empty()) {
+            static_assert(sizeof(llama_token) == sizeof(jint), "token ids must fit a Java int");
+            env->SetIntArrayRegion(result, 0, static_cast<jsize>(tokens.size()),
+                                   reinterpret_cast<const jint *>(tokens.data()));
+        }
+        return result;
+    });
+}
+
+/**
+ * Returns [promptTokens, generatedTokens, prefillMs, decodeMs, finishReason, reusedTokens,
+ * residentTokens]. See Session::generate for [keep] and [retain].
+ */
 JNIEXPORT jdoubleArray JNICALL
-Java_dev_pitcrew_runtime_llama_NativeLlama_generate(JNIEnv *env, jobject, jlong handle, jbyteArray prompt,
-                                                   jboolean addSpecial, jboolean renderSpecial,
+Java_dev_pitcrew_runtime_llama_NativeLlama_generate(JNIEnv *env, jobject, jlong handle, jintArray prompt,
+                                                   jint keep, jint retain, jboolean renderSpecial,
                                                    jint maxTokens, jfloat temperature, jfloat topP,
                                                    jfloat minP, jint seed, jboolean greedy, jlong cancel,
                                                    jobject sink) {
@@ -172,19 +190,25 @@ Java_dev_pitcrew_runtime_llama_NativeLlama_generate(JNIEnv *env, jobject, jlong 
             return keepGoing == JNI_TRUE;
         };
 
+        const jsize count = env->GetArrayLength(prompt);
+        std::vector<llama_token> tokens(static_cast<size_t>(count));
+        if (count > 0) {
+            env->GetIntArrayRegion(prompt, 0, count, reinterpret_cast<jint *>(tokens.data()));
+        }
+
         const auto *flag = reinterpret_cast<const std::atomic<bool> *>(cancel);
         const pitcrew::GenerationStats stats = session_of(handle)->generate(
-                to_string(env, prompt), addSpecial == JNI_TRUE, renderSpecial == JNI_TRUE, sampling, *flag,
-                forward);
+                tokens, keep, retain, renderSpecial == JNI_TRUE, sampling, *flag, forward);
         if (sink_failed) {
             return nullptr;  // the sink's exception is pending
         }
-        const jdouble values[5] = {
+        const jdouble values[7] = {
                 static_cast<jdouble>(stats.prompt_tokens), static_cast<jdouble>(stats.generated_tokens),
-                stats.prefill_ms, stats.decode_ms, static_cast<jdouble>(static_cast<int>(stats.finish))};
-        jdoubleArray result = env->NewDoubleArray(5);
+                stats.prefill_ms, stats.decode_ms, static_cast<jdouble>(static_cast<int>(stats.finish)),
+                static_cast<jdouble>(stats.reused_tokens), static_cast<jdouble>(stats.resident_tokens)};
+        jdoubleArray result = env->NewDoubleArray(7);
         if (result != nullptr) {
-            env->SetDoubleArrayRegion(result, 0, 5, values);
+            env->SetDoubleArrayRegion(result, 0, 7, values);
         }
         return result;
     });

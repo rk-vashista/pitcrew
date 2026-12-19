@@ -20,14 +20,20 @@ internal object NativeLlama {
     /** Applies the model's chat template and appends the assistant prompt. Throws [LlamaException]. */
     external fun applyChatTemplate(handle: Long, roles: Array<String>, contents: Array<ByteArray>): ByteArray
 
+    /** Splits [text] into token ids. Special tokens written in the text are recognised. */
+    external fun tokenize(handle: Long, text: ByteArray, addSpecial: Boolean): IntArray
+
     /**
-     * Streams a reply into [sink]. Returns `[promptTokens, generatedTokens, prefillMs, decodeMs,
-     * finishReason ordinal]`. [cancel] is a handle from [newCancelFlag].
+     * Streams a reply to the tokenised [prompt] into [sink]. The first [keep] tokens are taken to be in
+     * the KV cache already, and after the call only the first [retain] stay there; see `Session::generate`.
+     * With `maxTokens` 0 it only reads the prompt. Returns `[promptTokens, generatedTokens, prefillMs,
+     * decodeMs, finishReason ordinal, reusedTokens, residentTokens]`. [cancel] is a handle from [newCancelFlag].
      */
     external fun generate(
         handle: Long,
-        prompt: ByteArray,
-        addSpecial: Boolean,
+        prompt: IntArray,
+        keep: Int,
+        retain: Int,
         renderSpecial: Boolean,
         maxTokens: Int,
         temperature: Float,

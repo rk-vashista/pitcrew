@@ -189,6 +189,9 @@ std::unique_ptr<Session> Session::load(const std::string &path, const SessionCon
     ctx_params.n_threads = config.n_threads;
     ctx_params.n_threads_batch = config.n_threads;
     ctx_params.no_perf = true;
+    // Keep every position of a sliding-window layer (the default). Removing the tail of a prompt to
+    // reuse its cached prefix is only valid if the prefix was never evicted from those layers.
+    ctx_params.swa_full = true;
 
     impl->context.reset(llama_init_from_model(impl->model.get(), ctx_params));
     if (!impl->context) {
@@ -233,13 +236,28 @@ std::string Session::apply_chat_template(const std::vector<ChatMessage> &message
     return std::string(buffer.data(), static_cast<size_t>(size));
 }
 
-GenerationStats Session::generate(const std::string &prompt, bool add_special, bool render_special,
-                                  const SamplingParams &sampling, const std::atomic<bool> &cancel,
-                                  const PieceSink &sink) {
+std::vector<llama_token> Session::tokenize(const std::string &text, bool add_special) const {
+    const llama_vocab *vocab = impl_->vocab;
+    const int32_t size = static_cast<int32_t>(text.size());
+    const int32_t needed = -llama_tokenize(vocab, text.data(), size, nullptr, 0, add_special, true);
+    if (needed <= 0) {
+        return {};
+    }
+    std::vector<llama_token> tokens(static_cast<size_t>(needed));
+    if (llama_tokenize(vocab, text.data(), size, tokens.data(), needed, add_special, true) < 0) {
+        throw LlamaError("could not tokenize the prompt");
+    }
+    return tokens;
+}
+
+GenerationStats Session::generate(const std::vector<llama_token> &prompt, int keep, int retain,
+                                  bool render_special, const SamplingParams &sampling,
+                                  const std::atomic<bool> &cancel, const PieceSink &sink) {
     std::lock_guard<std::mutex> lock(impl_->generate_mutex);
     llama_context *ctx = impl_->context.get();
     llama_batch_ext *batch = impl_->batch.get();
     const llama_vocab *vocab = impl_->vocab;
+    llama_memory_t memory = llama_get_memory(ctx);
 
     // Clears the cancel flag pointer however we leave.
     struct ActiveCancel {
@@ -253,113 +271,149 @@ GenerationStats Session::generate(const std::string &prompt, bool add_special, b
         }
     } active(impl_->active_cancel, &cancel);
 
-    GenerationStats stats;
-    if (cancel.load(std::memory_order_relaxed)) {
-        stats.finish = FinishReason::Cancelled;
-        return stats;
-    }
-
-    // Requests are independent, so start from an empty KV cache.
-    llama_memory_clear(llama_get_memory(ctx), true);
-
-    const int32_t text_size = static_cast<int32_t>(prompt.size());
-    int32_t needed = -llama_tokenize(vocab, prompt.data(), text_size, nullptr, 0, add_special, true);
-    if (needed <= 0) {
+    const int n_prompt = static_cast<int>(prompt.size());
+    if (n_prompt == 0) {
         throw LlamaError("the prompt is empty or could not be tokenized");
     }
-    std::vector<llama_token> tokens(static_cast<size_t>(needed));
-    if (llama_tokenize(vocab, prompt.data(), text_size, tokens.data(), needed, add_special, true) < 0) {
-        throw LlamaError("could not tokenize the prompt");
-    }
-
     const int n_ctx = static_cast<int>(llama_n_ctx(ctx));
-    const int n_prompt = static_cast<int>(tokens.size());
     if (n_prompt >= n_ctx) {
         throw LlamaError("the prompt needs " + std::to_string(n_prompt) +
                          " tokens but the context holds only " + std::to_string(n_ctx));
     }
+
+    GenerationStats stats;
     stats.prompt_tokens = n_prompt;
-    // Never run past the context: shorten the reply instead of failing mid-way.
-    const int budget = std::min(sampling.max_tokens, n_ctx - n_prompt);
+    if (cancel.load(std::memory_order_relaxed)) {
+        stats.finish = FinishReason::Cancelled;
+        stats.resident_tokens = std::max(0, static_cast<int>(llama_memory_seq_pos_max(memory, 0)) + 1);
+        return stats;
+    }
 
-    SamplerPtr sampler = make_sampler(sampling);
+    // Leaves the first `target` tokens (at most the first `retain` of the prompt) in the cache and
+    // removes the rest, or empties the cache if that cannot be done.
+    auto settle = [&](int completed) {
+        int target = std::min(retain, completed);
+        if (target > 0 && (!llama_memory_seq_rm(memory, 0, target, -1) ||
+                           llama_memory_seq_pos_max(memory, 0) != target - 1)) {
+            target = 0;
+        }
+        if (target <= 0) {
+            llama_memory_clear(memory, false);
+            target = 0;
+        }
+        stats.resident_tokens = target;
+    };
 
-    // Decodes tokens[first, first + count) at consecutive positions starting at `position`.
-    auto decode = [&](const llama_token *first, int count, int position) -> int {
-        llama_batch_ext_clear(batch);
-        for (int i = 0; i < count; ++i) {
-            const int32_t index = llama_batch_ext_add_token(batch, 0, first[i]);
-            if (index < 0) {
-                throw LlamaError("token batch rejected a token (code " + std::to_string(index) + ")");
+    // Prompt tokens known to be completely evaluated and valid in the cache.
+    int completed = 0;
+    try {
+        // Reuse what the caller says is resident, but only as far as the cache agrees. At least one
+        // token must be evaluated, because its logits start the reply.
+        keep = std::clamp(keep, 0, n_prompt - 1);
+        if (keep > 0) {
+            const bool resident = llama_memory_seq_pos_min(memory, 0) == 0 &&
+                                  llama_memory_seq_pos_max(memory, 0) + 1 >= keep;
+            if (!resident || !llama_memory_seq_rm(memory, 0, keep, -1)) {
+                keep = 0;
             }
-            const llama_pos pos = position + i;
-            llama_batch_ext_set_pos(batch, index, &pos);
         }
-        llama_batch_ext_set_output_logits(batch, count - 1, true);
-        return llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
-    };
-    auto fail_decode = [](int code) {
-        throw LlamaError("llama_process failed with code " + std::to_string(code));
-    };
+        if (keep == 0) {
+            llama_memory_clear(memory, false);
+        }
+        completed = keep;
+        stats.reused_tokens = keep;
+        // Never run past the context: shorten the reply instead of failing mid-way.
+        const int budget = std::min(sampling.max_tokens, n_ctx - n_prompt);
 
-    // ---- prefill, in chunks of at most n_batch tokens
-    const auto prefill_start = std::chrono::steady_clock::now();
-    const int chunk = static_cast<int>(llama_n_batch(ctx));
-    for (int done = 0; done < n_prompt; done += chunk) {
-        const int count = std::min(chunk, n_prompt - done);
-        const int code = decode(tokens.data() + done, count, done);
-        if (code == 2 || cancel.load(std::memory_order_relaxed)) {  // 2: aborted by the callback
-            stats.prefill_ms = millis_since(prefill_start);
-            stats.finish = FinishReason::Cancelled;
-            return stats;
-        }
-        if (code != 0) {
-            fail_decode(code);
-        }
-    }
-    stats.prefill_ms = millis_since(prefill_start);
+        SamplerPtr sampler = make_sampler(sampling);
 
-    // ---- decode, one token at a time
-    const auto decode_start = std::chrono::steady_clock::now();
-    std::vector<char> piece(256);
-    int position = n_prompt;
-    stats.finish = FinishReason::Length;
-    while (stats.generated_tokens < budget) {
-        if (cancel.load(std::memory_order_relaxed)) {
-            stats.finish = FinishReason::Cancelled;
-            break;
+        // Decodes tokens[first, first + count) at consecutive positions starting at `position`.
+        auto decode = [&](const llama_token *first, int count, int position) -> int {
+            llama_batch_ext_clear(batch);
+            for (int i = 0; i < count; ++i) {
+                const int32_t index = llama_batch_ext_add_token(batch, 0, first[i]);
+                if (index < 0) {
+                    throw LlamaError("token batch rejected a token (code " + std::to_string(index) + ")");
+                }
+                const llama_pos pos = position + i;
+                llama_batch_ext_set_pos(batch, index, &pos);
+            }
+            llama_batch_ext_set_output_logits(batch, count - 1, true);
+            return llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
+        };
+        auto fail_decode = [](int code) {
+            throw LlamaError("llama_process failed with code " + std::to_string(code));
+        };
+
+        // ---- prefill what is not cached yet, in chunks of at most n_batch tokens. A chunk is one
+        // ubatch, so an abort drops only the chunk in flight and the finished ones stay resident.
+        const auto prefill_start = std::chrono::steady_clock::now();
+        const int chunk = static_cast<int>(llama_n_batch(ctx));
+        while (completed < n_prompt) {
+            const int count = std::min(chunk, n_prompt - completed);
+            const int code = decode(prompt.data() + completed, count, completed);
+            if (code == 0) {
+                completed += count;
+            }
+            if (code == 2 || (code == 0 && completed < n_prompt && cancel.load(std::memory_order_relaxed))) {
+                stats.prefill_ms = millis_since(prefill_start);
+                stats.finish = FinishReason::Cancelled;
+                settle(completed);
+                return stats;
+            }
+            if (code != 0) {
+                fail_decode(code);
+            }
         }
-        llama_token token = llama_sampler_sample(sampler.get(), ctx, -1);
-        if (llama_vocab_is_eog(vocab, token)) {
-            stats.finish = FinishReason::EndOfGeneration;
-            break;
-        }
-        int32_t size = llama_token_to_piece(vocab, token, piece.data(), static_cast<int32_t>(piece.size()),
+        stats.prefill_ms = millis_since(prefill_start);
+
+        // ---- decode, one token at a time
+        const auto decode_start = std::chrono::steady_clock::now();
+        std::vector<char> piece(256);
+        int position = n_prompt;
+        stats.finish = FinishReason::Length;
+        while (stats.generated_tokens < budget) {
+            if (cancel.load(std::memory_order_relaxed)) {
+                stats.finish = FinishReason::Cancelled;
+                break;
+            }
+            llama_token token = llama_sampler_sample(sampler.get(), ctx, -1);
+            if (llama_vocab_is_eog(vocab, token)) {
+                stats.finish = FinishReason::EndOfGeneration;
+                break;
+            }
+            int32_t size = llama_token_to_piece(vocab, token, piece.data(), static_cast<int32_t>(piece.size()),
+                                                0, render_special);
+            if (size < 0) {
+                piece.resize(static_cast<size_t>(-size));
+                size = llama_token_to_piece(vocab, token, piece.data(), static_cast<int32_t>(piece.size()),
                                             0, render_special);
-        if (size < 0) {
-            piece.resize(static_cast<size_t>(-size));
-            size = llama_token_to_piece(vocab, token, piece.data(), static_cast<int32_t>(piece.size()),
-                                        0, render_special);
+            }
+            ++stats.generated_tokens;
+            if (size > 0 && !sink(piece.data(), static_cast<size_t>(size))) {
+                stats.finish = FinishReason::Stopped;
+                break;
+            }
+            if (stats.generated_tokens >= budget) {
+                stats.finish = sampling.max_tokens > budget ? FinishReason::ContextFull : FinishReason::Length;
+                break;
+            }
+            const int code = decode(&token, 1, position++);
+            if (code == 2 || cancel.load(std::memory_order_relaxed)) {
+                stats.finish = FinishReason::Cancelled;
+                break;
+            }
+            if (code != 0) {
+                fail_decode(code);
+            }
         }
-        ++stats.generated_tokens;
-        if (size > 0 && !sink(piece.data(), static_cast<size_t>(size))) {
-            stats.finish = FinishReason::Stopped;
-            break;
-        }
-        if (stats.generated_tokens >= budget) {
-            stats.finish = sampling.max_tokens > budget ? FinishReason::ContextFull : FinishReason::Length;
-            break;
-        }
-        const int code = decode(&token, 1, position++);
-        if (code == 2 || cancel.load(std::memory_order_relaxed)) {
-            stats.finish = FinishReason::Cancelled;
-            break;
-        }
-        if (code != 0) {
-            fail_decode(code);
-        }
+        stats.decode_ms = millis_since(decode_start);
+    } catch (...) {
+        // Unknown cache state: start clean next time.
+        llama_memory_clear(memory, false);
+        throw;
     }
-    stats.decode_ms = millis_since(decode_start);
+    settle(completed);
     return stats;
 }
 

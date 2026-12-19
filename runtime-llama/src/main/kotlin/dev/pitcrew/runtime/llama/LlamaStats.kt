@@ -21,13 +21,15 @@ public enum class FinishReason {
 /**
  * Timings of one generation, for the Benchmark screen.
  *
- * @property promptTokens tokens in the prompt, after templating.
+ * @property promptTokens tokens in the prompt, after templating, including [reusedTokens].
  * @property generatedTokens tokens sampled, including a final one that was cut by a stop string.
- * @property prefillMs time to evaluate the prompt.
+ * @property prefillMs time to evaluate the part of the prompt that was not already cached.
  * @property decodeMs time from the end of the prompt to the end of the reply.
  * @property loadMs how long loading the model took. With mmap this is mostly mapping the file;
  *   the weights are read in during the first prefill.
  * @property finishReason why generation ended.
+ * @property reusedTokens leading prompt tokens that were already in the cache, from
+ *   [dev.pitcrew.core.GenerationOptions.cachePrefix], and so cost nothing.
  */
 public data class LlamaStats(
     val promptTokens: Int,
@@ -36,10 +38,15 @@ public data class LlamaStats(
     val decodeMs: Double,
     val loadMs: Long,
     val finishReason: FinishReason,
+    val reusedTokens: Int = 0,
 ) {
-    /** Prompt tokens per second, or 0 when nothing was evaluated. */
+    /** Prompt tokens evaluated, that is not served from the cache. */
+    val evaluatedTokens: Int
+        get() = promptTokens - reusedTokens
+
+    /** Evaluated prompt tokens per second, or 0 when nothing was evaluated. */
     val prefillTokensPerSecond: Double
-        get() = if (prefillMs > 0) promptTokens * 1000.0 / prefillMs else 0.0
+        get() = if (prefillMs > 0) evaluatedTokens * 1000.0 / prefillMs else 0.0
 
     /**
      * Generated tokens per second. The first token comes from the prompt evaluation, so only the
