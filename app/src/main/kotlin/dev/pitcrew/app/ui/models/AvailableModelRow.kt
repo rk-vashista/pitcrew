@@ -1,6 +1,7 @@
 package dev.pitcrew.app.ui.models
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -34,10 +39,13 @@ fun AvailableModelRow(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     ModelCard(modifier.animateContentSize()) {
         Column(modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.cd_show_details, item.name)) { expanded = !expanded },
+                ) {
                     Text(text = item.name, style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = item.description,
@@ -57,6 +65,7 @@ fun AvailableModelRow(
             Column(modifier = Modifier.padding(end = 12.dp)) {
                 item.requiredRam?.let { RamWarning(it) }
                 StatusDetails(item)
+                if (expanded) ModelDetailsView(item, Modifier.padding(bottom = 4.dp))
             }
         }
     }

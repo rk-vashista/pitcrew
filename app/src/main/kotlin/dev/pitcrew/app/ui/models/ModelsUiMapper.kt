@@ -1,5 +1,6 @@
 package dev.pitcrew.app.ui.models
 
+import dev.pitcrew.app.ui.format.formatLanguages
 import dev.pitcrew.app.ui.format.formatPercent
 import dev.pitcrew.app.ui.format.formatProgress
 import dev.pitcrew.app.ui.format.formatRamMb
@@ -41,6 +42,7 @@ fun buildModelsUiState(models: List<ModelState>, device: DeviceInfo): ModelsUiSt
                 )
                 .map { it.toItem(device) },
             usedStorage = formatSize(installed.sumOf { it.sizeOnDisk }),
+            onDuty = installed.firstOrNull { it.isDefault }?.entry?.name,
         )
     }
     return ModelsUiState(freeStorage = formatSize(device.freeStorageBytes), slots = slots)
@@ -58,6 +60,12 @@ private fun ModelState.toItem(device: DeviceInfo) = ModelItem(
     isDefault = isDefault,
     requiredRam = formatRamMb(entry.minRamMb).takeIf { entry.minRamMb.toLong() * BYTES_PER_MB > device.totalRamBytes },
     status = install.toStatus(),
+    details = ModelDetails(
+        license = entry.license,
+        licenseUrl = entry.licenseUrl,
+        languages = formatLanguages(entry.languages),
+        ramNeed = formatRamMb(entry.minRamMb),
+    ),
 )
 
 private fun InstallState.toStatus(): ModelStatus = when (this) {

@@ -11,6 +11,7 @@ internal object PreviewItems {
         isDefault = true,
         requiredRam = null,
         status = ModelStatus.Installed,
+        details = ModelDetails("MIT", "https://example.invalid/license", "English", "400 MB"),
     )
 
     val installed = installedDefault.copy(

@@ -27,6 +27,7 @@ data class ModelsUiState(
  * @property installed Installed models, the default first.
  * @property available Models that are not installed: downloadable, in progress or failed.
  * @property usedStorage Disk space taken by [installed], for example "142 MB".
+ * @property onDuty Name of the installed default, the model the crew uses, or null when none is installed.
  */
 @Immutable
 data class SlotUi(
@@ -34,6 +35,7 @@ data class SlotUi(
     val installed: List<ModelItem>,
     val available: List<ModelItem>,
     val usedStorage: String,
+    val onDuty: String? = null,
 )
 
 /**
@@ -52,6 +54,23 @@ data class ModelItem(
     val isDefault: Boolean,
     val requiredRam: String?,
     val status: ModelStatus,
+    val details: ModelDetails = ModelDetails("MIT", null, "English", "1 GB"),
+)
+
+/**
+ * The facts behind a row, shown when it is expanded.
+ *
+ * @property license Licence name exactly as the manifest gives it.
+ * @property licenseUrl Link to the licence text, if the manifest has one.
+ * @property languages For example "English" or "English, German and 2 more".
+ * @property ramNeed RAM the manifest recommends, for example "1.6 GB".
+ */
+@Immutable
+data class ModelDetails(
+    val license: String,
+    val licenseUrl: String?,
+    val languages: String,
+    val ramNeed: String,
 )
 
 /** Where a [ModelItem] is in its install lifecycle, with progress text already formatted. */

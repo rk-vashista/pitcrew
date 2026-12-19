@@ -41,6 +41,7 @@ import dev.pitcrew.app.ui.components.NumberedStep
 import dev.pitcrew.app.ui.components.SecondaryButton
 import dev.pitcrew.app.ui.components.StatusPill
 import dev.pitcrew.app.ui.format.formatRamMb
+import dev.pitcrew.app.ui.models.titleRes
 import dev.pitcrew.app.ui.theme.PitcrewTheme
 import dev.pitcrew.app.ui.theme.Spacing
 import dev.pitcrew.core.settings.CarDevice
@@ -159,7 +160,7 @@ private fun CrewStep(crew: StarterCrew, actions: OnboardingActions) {
                 )
             }
         }
-        SectionLabel(stringResource(R.string.model_slot_thinker))
+        SectionLabel(stringResource(R.string.slot_thinker))
         crew.items.firstOrNull { it.id == StarterIds.FUNCTION_GEMMA }?.let { ModelLine(it) }
         crew.smarterThinker?.let { SmarterCard(it, crew.selection.smarterThinker, actions.onSmarterThinker) }
         SectionLabel(stringResource(R.string.crew_step_also_included))
@@ -187,11 +188,9 @@ private fun ListenerOption(item: StarterItem, selected: Boolean, recommended: Bo
         ) {
             RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(Spacing.Xs))
             Column(modifier = Modifier.weight(1f).padding(horizontal = Spacing.Xs)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs), verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
-                    if (recommended) StatusPill(stringResource(R.string.crew_step_recommended), PillKind.Good)
-                }
+                Text(item.name, style = MaterialTheme.typography.titleMedium)
                 Text(item.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (recommended) StatusPill(stringResource(R.string.crew_step_recommended), PillKind.Good, Modifier.padding(top = Spacing.Xxs))
             }
             Text(item.size, style = PitcrewTheme.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -208,7 +207,7 @@ private fun ModelLine(item: StarterItem) {
         Column(modifier = Modifier.weight(1f)) {
             Text(item.name, style = MaterialTheme.typography.titleMedium)
             Text(
-                text = stringResource(R.string.model_slot_line, item.slot.label, item.description),
+                text = stringResource(R.string.model_slot_line, stringResource(item.slot.titleRes), item.description),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
