@@ -101,6 +101,27 @@ internal object MediaActions {
         }
     }
 
+    /**
+     * What to try if [tried] had no effect, or null when there is nothing safe left to try.
+     *
+     * Some apps ignore the transport controls of a third-party controller, even for an action they advertise
+     * (Apple Music did, on the device this was tuned on), yet accept the media key a headset would send. The key
+     * is the one that says the same thing: KEYCODE_MEDIA_PAUSE and KEYCODE_MEDIA_PLAY never toggle, so a late
+     * success of the first call cannot be undone by the second. A plan that was already a key is never followed
+     * by another, and play/pause is never sent twice.
+     */
+    fun escalation(command: MediaCommand, tried: Plan): Plan? {
+        if (tried !is Plan.Transport) return null
+        return Plan.Key(
+            when (command) {
+                MediaCommand.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                MediaCommand.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
+                MediaCommand.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+                MediaCommand.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            },
+        )
+    }
+
     /** Whether [after] shows that [command] took effect, given what the session said [before]. */
     fun worked(command: MediaCommand, before: PlaybackSnapshot, after: PlaybackSnapshot): Boolean = when (command) {
         MediaCommand.PAUSE -> !isPlaying(after.state)
@@ -144,10 +165,31 @@ internal class MediaCommander(
         when (plan) {
             Plan.AlreadyDone -> return if (command == MediaCommand.PLAY) ToolResult.Success else ToolResult.Failure(FailureReason.NOT_FOUND, NOTHING_PLAYING)
             Plan.Unsupported -> return ToolResult.Failure(FailureReason.NOT_SUPPORTED, "${session.label} can't ${command.verb}.")
-            is Plan.Transport -> if (!attempt { session.send(plan.call) }) return didNotRespond(session)
-            is Plan.Key -> if (!attempt { check(session.sendKey(plan.keyCode)) }) return didNotRespond(session)
+            else -> Unit
         }
 
+        var attempt: Plan? = plan
+        while (attempt != null) {
+            if (!send(session, attempt)) return didNotRespond(session)
+            if (confirmed(session, command, before)) {
+                PitcrewLog.i(PitcrewLog.MEDIA, "${command.name} confirmed (${attempt::class.simpleName})")
+                return ToolResult.Success
+            }
+            PitcrewLog.w(PitcrewLog.MEDIA, "${command.name} on ${session.packageName} had no effect within $verifyMillis ms (${attempt::class.simpleName})")
+            attempt = MediaActions.escalation(command, attempt)
+        }
+        return didNotRespond(session)
+    }
+
+    /** Sends [plan] to [session]. False if the app refused or died. */
+    private fun send(session: MediaSessionPort, plan: Plan): Boolean = when (plan) {
+        is Plan.Transport -> attempt { session.send(plan.call) }
+        is Plan.Key -> attempt { check(session.sendKey(plan.keyCode)) { "the session did not take the key" } }
+        else -> false
+    }
+
+    /** Polls the session until [command] shows its effect, up to [verifyMillis]. */
+    private suspend fun confirmed(session: MediaSessionPort, command: MediaCommand, before: PlaybackSnapshot): Boolean {
         var waited = 0L
         while (waited < verifyMillis) {
             delay(pollMillis)
@@ -157,13 +199,9 @@ internal class MediaCommander(
             } catch (_: RuntimeException) {
                 null
             } ?: continue
-            if (MediaActions.worked(command, before, after)) {
-                PitcrewLog.i(PitcrewLog.MEDIA, "${command.name} confirmed after $waited ms")
-                return ToolResult.Success
-            }
+            if (MediaActions.worked(command, before, after)) return true
         }
-        PitcrewLog.w(PitcrewLog.MEDIA, "${command.name} on ${session.packageName} had no effect within $verifyMillis ms (plan ${plan::class.simpleName})")
-        return didNotRespond(session)
+        return false
     }
 
     private fun noSession(command: MediaCommand): ToolResult = ToolResult.Failure(FailureReason.NOT_FOUND, if (command == MediaCommand.PLAY) "There is nothing to play." else NOTHING_PLAYING)

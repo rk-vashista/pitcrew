@@ -54,9 +54,10 @@ public class DebugReceiver : BroadcastReceiver() {
             }
             "dev.pitcrew.debug.WAV" -> {
                 val file = File(intent.getStringExtra("path").orEmpty())
-                val pcm = runCatching { readWav(file) }.getOrNull()
+                val read = runCatching { readWav(file) }
+                val pcm = read.getOrNull()
                 if (pcm == null) {
-                    PitcrewLog.w(TAG, "could not read a 16 kHz mono 16-bit WAV from the given path")
+                    PitcrewLog.w(TAG, "could not read a 16 kHz mono 16-bit WAV from the given path", read.exceptionOrNull())
                 } else {
                     TestHooks.nextUtterance = pcm
                     PitcrewLog.d(TAG, "next utterance loaded: ${pcm.size / 16_000f} s")

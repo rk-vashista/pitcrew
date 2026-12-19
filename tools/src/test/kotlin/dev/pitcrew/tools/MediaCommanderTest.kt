@@ -128,6 +128,51 @@ class MediaCommanderTest {
     }
 
     @Test
+    fun aTransportPauseTheAppIgnoresIsFollowedByTheNonTogglingPauseKey() = runTest {
+        // The app advertises PAUSE but drops the call from a third-party controller; the media key gets through.
+        val actions = PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY
+        val app = FakePort("com.apple.android.music", "Apple Music", snapshot(PlaybackState.STATE_PLAYING, actions)) { call ->
+            if (call == "key:${KeyEvent.KEYCODE_MEDIA_PAUSE}") current = snapshot(PlaybackState.STATE_PAUSED, actions)
+        }
+
+        val result = commander(app).execute(MediaCommand.PAUSE)
+
+        assertEquals(ToolResult.Success, result)
+        assertEquals(listOf("transport:PAUSE", "key:${KeyEvent.KEYCODE_MEDIA_PAUSE}"), app.calls)
+    }
+
+    @Test
+    fun ifTheKeyIsIgnoredTooItGivesUpAfterTwoAttempts() = runTest {
+        val app = FakePort("a.b", "Apple Music", snapshot(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_PAUSE))
+
+        val result = commander(app).execute(MediaCommand.PAUSE)
+
+        assertEquals(ToolResult.Failure(FailureReason.FAILED, "Apple Music didn't respond."), result)
+        assertEquals(listOf("transport:PAUSE", "key:${KeyEvent.KEYCODE_MEDIA_PAUSE}"), app.calls)
+        assertTrue("two windows of about 1.5 s: $currentTime", currentTime in 2_900L..3_300L)
+    }
+
+    @Test
+    fun aPauseThatWorksFirstTimeNeedsNoSecondCall() = runTest {
+        val app = FakePort("a.b", "Spotify", snapshot(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_PAUSE)) {
+            current = snapshot(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PAUSE)
+        }
+        assertEquals(ToolResult.Success, commander(app).execute(MediaCommand.PAUSE))
+        assertEquals("one call is enough when it worked", 1, app.calls.size)
+    }
+
+    @Test
+    fun escalationIsOnlyAfterATransportCall() {
+        val toggle = Plan.Key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        assertEquals(null, MediaActions.escalation(MediaCommand.PAUSE, toggle))
+        assertEquals(Plan.Key(KeyEvent.KEYCODE_MEDIA_PAUSE), MediaActions.escalation(MediaCommand.PAUSE, Plan.Transport(TransportCall.PAUSE)))
+        assertEquals(Plan.Key(KeyEvent.KEYCODE_MEDIA_PAUSE), MediaActions.escalation(MediaCommand.PAUSE, Plan.Transport(TransportCall.STOP)))
+        assertEquals(Plan.Key(KeyEvent.KEYCODE_MEDIA_PLAY), MediaActions.escalation(MediaCommand.PLAY, Plan.Transport(TransportCall.PLAY)))
+        assertEquals(Plan.Key(KeyEvent.KEYCODE_MEDIA_NEXT), MediaActions.escalation(MediaCommand.NEXT, Plan.Transport(TransportCall.NEXT)))
+        assertEquals(Plan.Key(KeyEvent.KEYCODE_MEDIA_PREVIOUS), MediaActions.escalation(MediaCommand.PREVIOUS, Plan.Transport(TransportCall.PREVIOUS)))
+    }
+
+    @Test
     fun aPauseTheAppIgnoresIsReportedAsNotRespondingAfterAboutOneAndAHalfSeconds() = runTest {
         val apple = FakePort("com.apple.android.music", "Apple Music", snapshot(PlaybackState.STATE_PLAYING, appleActions))
 
@@ -244,6 +289,7 @@ class MediaCommanderTest {
     fun nextThatChangesNothingIsNotRespondingEvenThoughItKeepsPlaying() = runTest {
         val app = FakePort("a.b", "Spotify", snapshot(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_SKIP_TO_NEXT))
         assertEquals(ToolResult.Failure(FailureReason.FAILED, "Spotify didn't respond."), commander(app).execute(MediaCommand.NEXT))
+        assertEquals(listOf("transport:NEXT", "key:${KeyEvent.KEYCODE_MEDIA_NEXT}"), app.calls)
     }
 
     @Test
