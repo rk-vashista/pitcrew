@@ -28,6 +28,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.pitcrew.app.R
 import dev.pitcrew.app.di.AppContainer
+import dev.pitcrew.app.ui.benchmark.BenchmarkRoute
+import dev.pitcrew.app.ui.benchmark.BenchmarkViewModel
 import dev.pitcrew.app.ui.drive.DriveRoute
 import dev.pitcrew.app.ui.drive.DriveViewModel
 import dev.pitcrew.app.ui.models.ModelsRoute
@@ -93,7 +95,10 @@ fun PitcrewNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 val viewModel: ModelsViewModel = viewModel(factory = ModelsViewModel.factory(container.modelRepository))
                 ModelsRoute(viewModel)
             }
-            composable(Destination.Benchmark.route) { Placeholder("Benchmark") }
+            composable(Destination.Benchmark.route) {
+                val viewModel: BenchmarkViewModel = viewModel(factory = BenchmarkViewModel.factory(container))
+                BenchmarkRoute(viewModel, onOpenCrew = { navController.navigateTopLevel(Destination.Crew) })
+            }
             composable(Destination.Settings.route) { Placeholder("Settings") }
         }
     }

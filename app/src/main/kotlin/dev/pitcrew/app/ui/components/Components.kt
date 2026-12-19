@@ -89,8 +89,8 @@ fun SecondaryButton(
 
 /** A text-only action, such as "Skip". At least 48 dp tall. */
 @Composable
-fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier.heightIn(min = TouchTarget.Standard)) {
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = TouchTarget.Standard)) {
         Text(text, style = MaterialTheme.typography.titleMedium)
     }
 }

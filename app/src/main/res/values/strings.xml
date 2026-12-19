@@ -230,4 +230,41 @@
     <string name="detail_memory">Memory</string>
     <string name="detail_size">Download</string>
     <string name="detail_format">Format</string>
+
+    <!-- Benchmark -->
+    <string name="bench_title">Benchmark</string>
+    <string name="bench_subtitle">Time each crew member on this phone. Nothing runs until you tap.</string>
+    <string name="bench_empty">Run a benchmark to see how fast your crew is on this phone.</string>
+    <string name="bench_no_models">Install a listener, thinker or voice first.</string>
+    <string name="bench_open_crew">Open Crew</string>
+    <string name="bench_run_all">Run all</string>
+    <string name="bench_run">Run</string>
+    <string name="bench_run_again">Run again</string>
+    <string name="bench_cancel">Cancel</string>
+    <string name="bench_running">Testing %1$s</string>
+    <string name="bench_running_position">Model %1$d of %2$d. Keep Pitcrew open.</string>
+    <string name="bench_waiting">Waiting</string>
+    <string name="bench_testing">Testing…</string>
+    <string name="bench_not_run">Not run yet</string>
+    <string name="bench_measured">%1$s · %2$s</string>
+    <string name="bench_device">This phone</string>
+    <string name="bench_too_hot_title">Your phone is warm</string>
+    <string name="bench_too_hot_body">The battery is at %1$s °C. Let it cool below 40 °C, then run again. Benchmarks push the processor hard.</string>
+    <string name="bench_failed_title">Could not test %1$s</string>
+    <string name="bench_failed_body">The model may need more memory than is free right now. Close other apps and try again.</string>
+    <string name="bench_cancelled">Stopped. The model was released.</string>
+    <string name="bench_finished">Done. Results are saved on this phone.</string>
+    <string name="bench_dismiss">Dismiss</string>
+    <string name="bench_metric_speed">Speed</string>
+    <string name="bench_metric_speed_value">%1$s real time</string>
+    <string name="bench_metric_rtf">Real-time factor</string>
+    <string name="bench_metric_decode">Decode</string>
+    <string name="bench_metric_prefill">Prefill</string>
+    <string name="bench_metric_load">Load</string>
+    <string name="bench_tokens_per_second">%1$s tok/s</string>
+    <string name="bench_voice_note">Voice timing covers loading only for now.</string>
+    <string name="bench_hint_listener">Lower real-time factor is faster. Below 1 beats real time.</string>
+    <string name="bench_hint_thinker">Fixed prompt, at most 64 tokens.</string>
+    <string name="cd_bench_run">Run benchmark for %1$s</string>
+    <string name="cd_bench_bar">%1$d percent of the fastest %2$s</string>
 </resources>

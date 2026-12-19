@@ -24,7 +24,7 @@ import kotlinx.coroutines.SupervisorJob
  * @param context The application context, passed to dependencies that need one.
  */
 class AppContainer(context: Context) {
-    private val appContext = context.applicationContext
+    val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val modelRepository: ModelRepository = createModelRepository(appContext)
