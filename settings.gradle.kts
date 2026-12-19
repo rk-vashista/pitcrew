@@ -25,3 +25,4 @@ rootProject.name = "pitcrew"
 include(":core")
 include(":models")
 include(":app")
+include(":runtime-llama")
