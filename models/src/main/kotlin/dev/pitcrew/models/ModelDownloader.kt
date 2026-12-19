@@ -11,7 +11,11 @@ public interface ModelDownloader {
     /** Schedules the install of [entry]. Re-enqueueing an in-progress install has no effect. */
     public fun enqueue(entry: ModelEntry)
 
-    /** Cancels the install of the model [id] and discards its partial files. */
+    /**
+     * Cancels the install of the model [id] and discards its partial files, and stops reporting a
+     * failed install of it. Other models are unaffected. Returns before the files are gone; a
+     * [enqueue] made straight afterwards waits for the cancelled install to wind down first.
+     */
     public fun cancel(id: String)
 
     /**

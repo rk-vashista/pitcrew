@@ -23,6 +23,9 @@ private const val NOTIFICATION_INTERVAL_MS = 1000L
  *
  * Being stopped by the system (for example when the network drops) is not a failure: partial files
  * stay on disk and the next run resumes them. Discarding them is [WorkManagerModelDownloader.cancel]'s job.
+ *
+ * The install holds the model's [ModelLocks] lock, so a run that starts while a stopped one is still
+ * winding down waits for it instead of working on the same files.
  */
 internal class ModelInstallWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val entry: ModelEntry by lazy {
@@ -47,7 +50,9 @@ internal class ModelInstallWorker(context: Context, params: WorkerParameters) : 
             null
         }
         try {
-            runInterruptible(Dispatchers.IO) { graph.installer.install(entry) { state.value = it } }
+            runInterruptible(Dispatchers.IO) {
+                ModelLocks.withLock(entry.id) { graph.installer.install(entry) { state.value = it } }
+            }
             graph.defaults.setIfAbsent(entry.slot, entry.id)
             Result.success()
         } catch (e: IOException) {

@@ -45,7 +45,9 @@ internal class WorkManagerModelDownloader(
         val name = workName(id)
         workManager.cancelUniqueWork(name).result.addListener(
             {
-                store.discardIncomplete(id)
+                // The cancellation is recorded as soon as WorkManager has told the worker to stop,
+                // which can be before it has. Waiting for the model's lock waits for it to let go.
+                ModelLocks.withLock(id) { store.discardIncomplete(id) }
                 dismissFinishedRecords(name)
             },
             Dispatchers.IO.asExecutor(),
