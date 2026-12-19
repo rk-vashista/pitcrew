@@ -20,13 +20,16 @@ Early development, milestone M0: model manager and the push-to-talk voice loop.
 
 ## Build
 
-Requires JDK 21 and the Android SDK (platform 37.1).
+Requires JDK 21, the Android SDK (platform 37.1), and for the llama.cpp native build the NDK 28.2.13676358 and
+CMake 3.31.6 (install them with `sdkmanager`). llama.cpp is a Git submodule:
 
 ```sh
+git submodule update --init --depth 1
 ./gradlew assembleDebug
 ```
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Run `./gradlew test` for the unit tests.
+The app targets arm64-v8a only, so use an arm64 device.
 
 ## Contributing
 

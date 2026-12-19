@@ -1,0 +1,192 @@
+# Architecture
+
+Pitcrew is an on-device voice assistant for driving. Nothing leaves the phone: speech recognition,
+the language model and the voice all run locally, and the only network use is downloading models.
+
+## Modules
+
+```
+                         ┌──────────┐
+                         │   app    │  Compose UI, onboarding, wiring
+                         └────┬─────┘
+          ┌───────────────┬───┴────────────┬──────────────┐
+     ┌────▼────┐     ┌────▼────┐      ┌────▼─────┐   ┌────▼───┐
+     │ driving │     │  tools  │      │  models  │   │  core  │ (all depend on core)
+     └─┬─┬─┬───┘     └─────────┘      └──────────┘   └────────┘
+       │ │ └──────────────┐
+  ┌────▼─▼────────┐  ┌────▼──────────┐
+  │ runtime-sherpa│  │ runtime-llama │
+  └───────────────┘  └───────────────┘
+```
+
+| Module | Type | Depends on | Status | Role |
+|---|---|---|---|---|
+| `core` | pure JVM | coroutines | done | Contracts only: `Transcriber`, `Reasoner`, `Speaker`, `ModelSlot`, and the assistant, intent and tool contracts in `dev.pitcrew.core.assistant`, `.intent` and `.tools`. No Android. |
+| `models` | Android library | `core` | done | Manifest, resumable SHA-256-verified downloads (WorkManager), repository of installed models, per-model locks. |
+| `runtime-sherpa` | Android library | `core` | done | `SherpaTranscriber` (Whisper, Moonshine), `SherpaVad` (Silero), `UtteranceCapture` and `MicRecorder`, `SherpaSpeaker` (Piper) and `SystemSpeaker` fallback, on sherpa-onnx 2.0.4. |
+| `runtime-llama` | Android library, C++ | `core` | done | `LlamaReasoner` on llama.cpp over JNI, plus the FunctionGemma prompt builder. |
+| `tools` | Android library | `core` | planned (empty) | Notification listener, media sessions, calls, permission checks. Implements `MessagesTool`, `MediaTool`, `CallTool`, `ToolAvailability`. |
+| `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | planned (empty) | The `AssistantSession` implementation: the foreground service, the pipeline, the `IntentRouter`, confirmation flow. Receives the tools as a `Toolbox`. |
+| `app` | Android application | everything above | partial | Models screen exists. Drive, Crew, Benchmark, Settings and onboarding are to come (see `DESIGN.md`). |
+
+Rules: `core` has no Android dependency. Runtime modules know nothing about each other. `tools` knows
+nothing about `driving`. Only `app` wires concrete classes together. See `CONTRACTS.md`.
+
+## Voice pipeline
+
+```
+ push-to-talk ──┐
+ headset button ┤                     ┌──────────── rules match ────────────┐
+                ▼                     │                                     ▼
+ mic ──► MicRecorder ──► SherpaVad ──► Transcriber ──► IntentRouter ──► tools (messages, media, calls)
+ (16 kHz,   (50 ms        (Silero,     (Moonshine /    │      ▲                │
+  mono)      frames)       trims,       Whisper)       │      │                ▼
+                           ends on                     │      │          action result
+                           silence)                    │      └─ model (FunctionGemma) fallback
+                                                       ▼
+                                          FreeForm ─► Reasoner (Gemma 3 1B) ─► text
+                                                                                 │
+                                                       Speaker (Piper) ◄─────────┘ (also speaks tool results)
+```
+
+1. **Capture.** A push-to-talk press (screen control, headset button or notification action) starts
+   `UtteranceCapture`. `MicRecorder` delivers 16 kHz mono float frames of 50 ms and the RMS of the latest frame as
+   `level` (the UI smooths it), which becomes `AssistantState.Listening(level)`. The Silero VAD ends the capture early after
+   0.8 s of silence following speech, or the release of the control ends it. Limits: 6 s with no speech, 25
+   s maximum. Leading and trailing silence is trimmed with 0.5 s padding. If the VAD heard nothing,
+   transcription is skipped, because ASR models invent words for silence.
+2. **Transcribe.** `Transcriber.transcribe(pcm)` returns text (state `Transcribing`). Long audio is
+   chunked inside the runtime.
+3. **Route.** `IntentRouter` maps the text to an `Intent`. Rules handle the common commands (play,
+   pause, next, read messages, answer, reject, time, stop, repeat, help) without any model. If no rule matches
+   with enough confidence, FunctionGemma 270M runs as a function-calling classifier with greedy sampling. An
+   utterance that matches nothing becomes `FreeForm`. State is `Thinking`.
+4. **Act.** Tool intents call `MessagesTool`, `MediaTool` or `CallTool`. A reply is dictated, read back, and
+   goes through `AwaitingConfirmation` before `MessagesTool.reply` is called. `FreeForm` goes to the
+   `Reasoner` (Gemma 3 1B) as a short chat turn.
+5. **Speak.** The result text goes to `Speaker.speak` (state `Speaking(text)`). Piper synthesises and
+   streams PCM to an `AudioTrack` holding transient-may-duck audio focus, so music ducks under the voice. If no
+   Piper voice is installed, `SystemSpeaker` uses Android's `TextToSpeech`.
+
+Every `Reasoner` call is independent: no context is remembered between calls. Conversation memory,
+if any, is the session's job and is passed in with each call.
+
+### Measured performance (Pixel 9a, arm64)
+
+Real-time factor (RTF) is processing time divided by audio duration; lower is faster.
+
+| Stage | Model | RTF | Load |
+|---|---|---|---|
+| Listener | Whisper tiny | about 0.11 | 0.7 s |
+| Listener | Moonshine tiny | about 0.06 | 1.2 s |
+| Voice | Piper | about 0.11-0.16 | 1.3 s |
+
+| Thinker | Decode | Prefill | Resident memory |
+|---|---|---|---|
+| FunctionGemma 270M | 40-61 tok/s | about 200 tok/s | about 730 MB RSS |
+| Gemma 3 1B | 13-20 tok/s | about 40 tok/s | about 1.5 GB RSS |
+
+What this means for the design (estimates derived from the numbers above, not measured end to end):
+
+- Transcribing a 4 s utterance with Moonshine takes about 0.25 s, with Whisper tiny about 0.45 s.
+- FunctionGemma routing a 300-token prompt takes about 1.5 s of prefill plus about 0.5 s to decode a short
+  call. This is why rules go first and the model is only the fallback.
+- Gemma 3 1B decodes at 13-20 tok/s, so a 30-token spoken answer takes 1.5-2.5 s after about 1 s of prefill
+  for a small prompt. Stream tokens to the voice by sentence rather than waiting for the full reply.
+- Piper speaks faster than real time (RTF 0.11-0.16), so synthesising a sentence finishes well before it has
+  been played. Synthesise the next sentence while the current one plays.
+- Memory: the two language models together are about 2.2 GB. The speech models were not measured separately.
+  The project goal is to keep the models resident for the whole driving session and not cold-start one per
+  request, so budget their sum against the device RAM. `minRamMb` in the manifest warns the user, and a
+  phone that cannot hold both should be steered to a smaller thinker. How far this holds on a phone with
+  less RAM than the Pixel 9a is not measured yet.
+- Latency: the goal is about 1.5 s from the end of speech to the start of the reply. A rules-routed command
+  fits it (transcription about 0.25 s, then a tool call and the first audio). The FunctionGemma fallback,
+  at about 2 s, does not, so speak a short acknowledgement while it works and keep the rule set broad.
+
+## Threading model
+
+- **Main thread.** UI only. All `AssistantSession` commands return quickly and are safe to call from it.
+  Flows are `StateFlow` and need no particular dispatcher to collect.
+- **Session scope.** The session owns one `CoroutineScope` (a `SupervisorJob`) for the lifetime of the foreground service.
+  One turn is one coroutine in it, so `cancel()` cancels a single `Job` and everything it started.
+  The session processes one turn at a time. A new push-to-talk press cancels the turn in flight,
+  including speech.
+- **Microphone.** `MicRecorder` reads `AudioRecord` on `Dispatchers.IO` and exposes a `Flow` of frames. The
+  VAD and the utterance collector run on `Dispatchers.Default`.
+- **Transcription.** On `Dispatchers.Default`. Decodes are serialised by a mutex, so one recogniser never
+  runs two at once. `load` builds the new recogniser first and then swaps it in, closing the old one.
+- **Language model.** `LlamaReasoner` runs generation on a single-thread dispatcher
+  (`Dispatchers.IO.limitedParallelism(1)`), and a lock protects the native handle, so `release()` cannot free a model
+  during generation. Each `chat` or `generate` call returns a cold `Flow<String>` of text chunks; cancelling
+  the collector sets a native cancel flag that aborts decoding. Calls are served one at a time. Native build uses
+  OpenMP and the thread count in `LlamaConfig` (default 4) should match the performance cores.
+- **Speech.** `SherpaSpeaker` synthesises on `Dispatchers.Default` and plays PCM on `Dispatchers.IO`, with a
+  mutex so only one utterance speaks at a time. `stop()` interrupts and releases audio focus.
+- **Model install.** Downloads run in WorkManager. Installing, deleting and discarding partial downloads of the
+  same model are serialised by `ModelLocks` (per model id, internal to `models`). The runtimes do not take that
+  lock, so load only models the repository reports as installed.
+- **Heavy work never blocks Main.** The three engines compete for the same CPU cores. The turn pipeline is
+  sequential on purpose, so they never run at once, apart from synthesising the next sentence while the
+  current one plays.
+
+## Android constraints
+
+These come from the Android research behind the design (Android 14 to 17; items marked in the research as
+unverified need a device test).
+
+1. **Start every voice session from a user action.** Use a notification action or a visible activity. A media
+   key should also qualify under Android 17's rules, but that is unverified and needs a device test with the
+   screen off. Never start the microphone foreground service from boot. For a Quick Settings tile, open a
+   visible activity first and then start the service, because starting it directly from the tile is unverified.
+2. **One session foreground service of type `microphone`.** Request `RECORD_AUDIO` before starting it. Add
+   `mediaPlayback` only if Pitcrew plays media itself. This service satisfies Android 17's background-audio rule
+   at target SDK 36. The while-in-use requirement arrives with a target SDK 37 bump, so always start the
+   service from a user action.
+3. **Request audio focus only while the session service runs** (a rule for target SDK 35 and later). Use
+   `USAGE_ASSISTANT` with `CONTENT_TYPE_SPEECH` for replies, `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` for
+   navigation prompts and `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` so music ducks.
+4. **Headset button.** Own the media key session (a media3 `MediaSessionService`) and handle
+   `onMediaButtonEvent`. Other apps hold the key target at times; show that state in the UI.
+5. **The notification listener is the core permission.** It provides message text, control of other apps'
+   media (`getActiveSessions(ComponentName)`) and the key-target query. Deep-link to
+   `ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS`. Expect a restricted-settings block on sideloaded builds
+   (Settings > Apps > Pitcrew > More > Allow restricted settings), and verify it on a device.
+6. **Treat one-time-code redaction as visible state.** Tell the user when a message is redacted. Do not try to
+   get around it.
+7. **Reply without launching UI.** Find `SEMANTIC_ACTION_REPLY`, fill the `RemoteInput` with
+   `addResultsToIntent`, set `setResultsSource`, and send from the session. Use `SEMANTIC_ACTION_MARK_AS_READ`
+   for read receipts. Handle pending intents cancelled by a force stop.
+8. **Calls.** Announce an incoming call through `TelephonyCallback` (`READ_PHONE_STATE`), the number through
+   `CallScreeningService` or the call log, and the name through `READ_CONTACTS`. Answering or ending a call needs
+   the dialer role (`InCallService`) or the wearable-companion route. Treat `acceptRingingCall` and `endCall` as
+   deprecated and check them on a device.
+9. **Driving detection without Google Play services.** A user-started session is the primary trigger. A manifest
+   `ACTION_ACL_CONNECTED` receiver (exempt from background limits) posts a tappable "start driving mode"
+   notification, but it cannot start the microphone service itself. Do not depend on Activity Recognition, since
+   F-Droid builds have no Play services.
+10. **Car headset audio routing.** Use `setCommunicationDevice` (SCO or LE Audio) for microphone input and
+    `clearCommunicationDevice()` when the session ends. Test with the real headset.
+11. **Session notification.** A Live Update (`ProgressStyle` or the standard style, with
+    `POST_PROMOTED_NOTIFICATIONS` and `FLAG_ONGOING_EVENT`) fits an active driving session whose state changes.
+    Keep it a standard notification, with no `RemoteViews`.
+12. **Network and memory.** Model downloads run in WorkManager. Watch Android 17's app memory limiter, since
+    on-device models are large: check `ApplicationExitInfo` for `REASON_MEMORY_LIMITER`, and keep resident memory
+    in the figures above.
+13. **Future target SDK 37.** The while-in-use rule for audio, the background-activity-launch
+    `ALLOW_IF_VISIBLE` migration, the `IntentSender.sendIntent` opt-in and the activity-switch opt-in
+    (`allowCrossUidActivitySwitchFromBelow`, which can break assistant-launched UIs) change behaviour.
+    Starting the session service only from user actions keeps the bump safe.
+
+### Packaging
+
+- `app` sets `jniLibs.useLegacyPackaging = true`. ggml discovers its CPU backend variants
+  (`libggml-cpu-android_*.so`, chosen at run time for the phone's Arm features) by scanning
+  `nativeLibraryDir`, so the libraries must be extracted to disk.
+- `app` drops `libsherpa-onnx-c-api.so` and `libsherpa-onnx-cxx-api.so` (about 8 MB, never loaded) and
+  ignores the `espeak-ng-data` assets inside piper-phonemize, since each voice ships its own copy.
+- ABI is arm64-v8a only.
+- The two JitPack AARs (sherpa-onnx, piper-phonemize) are pinned by SHA-256 in
+  `gradle/verification-metadata.xml`. llama.cpp is a Git submodule: run `git submodule update --init --depth 1`.
+- Licensing: piper-phonemize and espeak-ng are GPL-3.0-or-later, so Pitcrew is too. See
+  `THIRD_PARTY_NOTICES.md`.
