@@ -92,12 +92,17 @@ default, so tests can write `RouterContext(mediaPlaying = true)`.
   original wording, so "Reply, I'm ten minutes away." gives `Reply("I'm ten minutes away")` exactly.
 - `CompositeIntentRouter(rules, model, threshold = 0.7)` returns the rules result when it is confident and
   not `FreeForm`, otherwise asks the model. A model that also gives up keeps the rules' guess if it was a real command.
-- `ModelIntentRouter` (driving) uses the thinker: FunctionGemma through `FunctionGemmaPrompt` with one
-  declaration per intent, or one line of a tiny text grammar for a chat model. Greedy decoding, a 3 s
-  budget, and `FreeForm` on timeout, error, no model or `useThinker` off. The manifest labels FunctionGemma
+- `ModelIntentRouter` (driving) uses the thinker: FunctionGemma through `FunctionGemmaPrompt` with eleven
+  declarations, worked examples and a model turn that already opens a call (the declarations and examples are a
+  cached prompt prefix, see `GenerationOptions.cachePrefix`), or one line of a tiny text grammar for a chat model.
+  Greedy decoding, a 2 s budget, and `FreeForm` on timeout, error, no model or `useThinker` off. `warmUp()` loads
+  the model and reads the prefix when driving starts. The manifest labels FunctionGemma
   and Gemma 3 both "gemma", so the choice goes by model id. When FunctionGemma is installed it routes
   and a chat model, if installed, answers `FreeForm`; with only FunctionGemma, `FreeForm` answers
   "I can't help with that one yet." Both load lazily and stay loaded.
+- `GenerationOptions.cachePrefix` (optional, `null` by default) and `Reasoner.prepareFixedPrefix(prefix)` (default
+  no-op) are additive: a `Reasoner` may keep an unchanging prompt start in its model state so that later calls
+  evaluate only what follows. A call with a different prefix, or none, behaves as before.
 - `Intent.Stop` means "end driving mode", from "stop driving mode", "I'm home" and similar. A bare "stop" is
   never `Stop`: with music playing it pauses, otherwise it falls through. Pressing Talk interrupts speech.
 - `Confirmation.parse(text, verb = "send")` reads a yes or no. `YES` needs a clear affirmative and nothing
@@ -194,8 +199,8 @@ depend on `tools`: it takes the `Toolbox` it is given.
 What the session shows in `crewStatus`: the listener and voice are `LOADING` while a session starts and
 `LOADED` once in memory. Before a session starts, and after it stops (models unloaded), an installed model
 is still `LOADED` with `detail = "Not loaded"`, so `CrewStatus.isReady` reads "ready to go" and the UI
-does not show "Install your crew" for a crew that is installed. The thinker loads on first use and is
-`LOADED` with `detail = "Loads on first use"`, or `MISSING` with `detail = "Turned off"` when `useThinker`
+does not show "Install your crew" for a crew that is installed. The thinker loads in the background once driving
+starts, or on first use, and is `LOADED` with `detail = "Loads on first use"`, or `MISSING` with `detail = "Turned off"` when `useThinker`
 is off. A missing voice falls back to the phone's own text-to-speech (`name = "Phone voice"`).
 
 `ModelRepository` gives `driving` what it needs to load models: `modelDir(id)` returns the install

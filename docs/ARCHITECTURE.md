@@ -149,8 +149,13 @@ Real-time factor (RTF) is processing time divided by audio duration; lower is fa
 What this means for the design (estimates derived from the numbers above, not measured end to end):
 
 - Transcribing a 4 s utterance with Moonshine takes about 0.25 s, with Whisper tiny about 0.45 s.
-- FunctionGemma routing a 300-token prompt takes about 1.5 s of prefill plus about 0.5 s to decode a short
-  call. This is why rules go first and the model is only the fallback.
+- FunctionGemma routing without a cache reads its whole 500-token prompt every time, about 3.3 s of prefill
+  on the Pixel 9a plus 0.1 to 0.4 s to decode a short call. The declarations, instruction and worked examples
+  are the same on every request, so `LlamaReasoner` keeps them in the KV cache (see "Prompt-prefix cache"
+  below) and a request evaluates only its own 15 to 25 tokens: **0.35 s for a call with no arguments and
+  0.6 s for one with an argument**, measured through `ModelIntentRouter` on the device. Reading the
+  declarations once takes about 3.8 s, done in the background when driving starts. Rules still go first, as
+  they answer in a microsecond or so and the model is the fallback.
 - Gemma 3 1B decodes at 13-20 tok/s, so a 30-token spoken answer takes 1.5-2.5 s after about 1 s of prefill
   for a small prompt. Stream tokens to the voice by sentence rather than waiting for the full reply.
 - Piper speaks faster than real time (RTF 0.11-0.16), so synthesising a sentence finishes well before it has
@@ -162,7 +167,8 @@ What this means for the design (estimates derived from the numbers above, not me
   less RAM than the Pixel 9a is not measured yet.
 - Latency: the goal is about 1.5 s from the end of speech to the start of the reply. A rules-routed command
   fits it (transcription about 0.25 s, then a tool call and the first audio). The FunctionGemma fallback,
-  at about 2 s, does not, so speak a short acknowledgement while it works and keep the rule set broad.
+  at about 0.4 to 0.7 s with the cache warm (and never more than the 2 s budget), adds that on top of the
+  transcription, so keep the rule set broad. It is an unreliable classifier: see "Routing accuracy" below.
 
 Where the numbers come from, once measured: the session's `lastTiming.captureEndToSpeakMillis` runs from the
 end of the capture to the moment the voice is asked to speak. It leaves out the 0.7 s of silence the VAD waits
@@ -264,3 +270,42 @@ unverified need a device test).
   `gradle/verification-metadata.xml`. llama.cpp is a Git submodule: run `git submodule update --init --depth 1`.
 - Licensing: piper-phonemize and espeak-ng are GPL-3.0-or-later, so Pitcrew is too. See
   `THIRD_PARTY_NOTICES.md`.
+
+## Prompt-prefix cache and the routing prompt
+
+`Reasoner.generate` takes `GenerationOptions.cachePrefix`, the part of the prompt that is identical on every
+call, and `Reasoner.prepareFixedPrefix(prefix)` reads it ahead of time (the default does nothing, so
+other `Reasoner`s are unaffected). `LlamaReasoner` implements it:
+
+- It tokenises the whole prompt and compares the token ids with what its KV cache holds (`PrefixCache`, plain
+  Kotlin, unit-tested). The common head is not evaluated again; the native side checks the claim against the
+  cache (`llama_memory_seq_pos_min/max`) and falls back to a full evaluation if they disagree.
+- When a call ends, whatever the reason (finished, stop string, cancelled, error), everything after the
+  first `retain` prompt tokens is removed with `llama_memory_seq_rm`; with no prefix that is everything.
+  So a reply never depends on an earlier call. A different prefix reuses only the tokens before the first
+  difference, and `chat()` and a call without a prefix leave the cache empty.
+- At least one prompt token is always evaluated, since its logits start the reply. The context keeps the
+  full-size sliding-window cache (`swa_full`), so the prefix is never evicted.
+- A cancelled prefill keeps the chunks (512 tokens) that were completed. One chunk covers a 500-token
+  prefix, so an aborted first read is lost: `ModelIntentRouter` reads the prefix in the background
+  (`warmUp()` at session start, and again after a request that timed out) instead of inside the budget.
+- Numerics: the prefix and the request are evaluated in different batch shapes than a single call would,
+  so a borderline greedy choice can differ from an uncached run. Calls the model is sure about do not.
+
+`FunctionGemmaPrompt.buildPrefix(declarations, instruction, examples)` and `userTurn(request, primeCall)`
+split the official prompt; `prefix + userTurn(r)` equals `build(...)`. The routing prompt is in
+`CommandMapping`: eleven functions, each with a few words of hint in brackets, an instruction line ("Always
+call one function that fits ... Never apologize") and five worked examples in call syntax, all in the
+developer turn. The model turn is opened with `<start_function_call>call:`, so the model can only continue
+with a function name and cannot refuse or chat. Host experiments (same GGUF, x86) found that worked examples
+as earlier user/model turns made this model copy the last answers, and that accuracy falls as functions are added.
+
+## Routing accuracy
+
+The 270M FunctionGemma is a weak classifier for casual speech. On 82 phrasings written for the purpose
+(host runs of the same model; only a sample was run on the phone) it picks the intended function about
+60 percent of the time, and not reliably: borderline cases flip with small numeric changes. That is why
+rules come first, and why `CommandMapping.fromCall` maps near misses (a `help` call or an unknown name for an
+utterance that mentions messages; `play_music` with a query like "something else" or "this track"; placeholder
+arguments such as `from: sender name`). Anything else it cannot name becomes `FreeForm`. Do not rely on the
+model for commands with side effects.
