@@ -122,7 +122,7 @@ public class SherpaTranscriber(
 
     public companion object {
         /** Threads used per inference session. */
-        public const val DEFAULT_THREADS: Int = 4
+        public const val DEFAULT_THREADS: Int = 2
         private const val SAMPLE_RATE = 16_000
         private const val WHISPER_TAIL_PADDINGS = 1000
         private const val TAG = PitcrewLog.SPEECH

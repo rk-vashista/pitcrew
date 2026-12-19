@@ -42,17 +42,15 @@ Test-only dependencies (JUnit, MockWebServer, AndroidX Test) are not shipped in 
 
 ## Models
 
-Pitcrew does not bundle any model. Models are downloaded by the user from the Models screen, and each
+Pitcrew does not bundle any model. Models are downloaded by the user from the Crew screen, and each
 carries its own licence, which the app shows next to the model:
 
 | Model | Licence shown in the app |
 |---|---|
-| Whisper (tiny, base) | MIT |
-| Moonshine tiny | MIT |
+| Parakeet TDT 0.6B v2 (int8) | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution: "Parakeet TDT 0.6B v2" by NVIDIA (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), licensed under CC BY 4.0, converted to int8 ONNX by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx). The model is not modified by Pitcrew. |
+| Moonshine base (English, v2) | MIT |
 | Silero VAD | MIT |
-| Qwen2.5 1.5B Instruct | Apache-2.0 |
 | Gemma 3 1B, FunctionGemma 270M | Gemma Terms of Use (https://ai.google.dev/gemma/terms) |
-| Llama 3.2 1B Instruct | Llama 3.2 Community License (https://www.llama.com/llama3_2/license/) |
 | Piper voices (Amy, Lessac) | Unverified. The app marks them "review before release". The voice licences are not confirmed yet. |
 
 The GPL on Pitcrew's own code does not apply to downloaded models. Read a model's licence before

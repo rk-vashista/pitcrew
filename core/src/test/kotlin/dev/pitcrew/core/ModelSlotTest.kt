@@ -20,9 +20,7 @@ class ModelSlotTest {
     }
 
     @Test
-    fun wakeWordSlotComesLast() {
-        assertEquals("Wake word", ModelSlot.WAKE.label)
-        assertEquals("Listens for \u201cHey Pitcrew\u201d", ModelSlot.WAKE.role)
-        assertEquals(ModelSlot.WAKE, ModelSlot.entries.last())
+    fun theCrewHasFourSlotsAndTheWakePhraseIsNotOneOfThem() {
+        assertEquals(listOf("LISTENER", "THINKER", "VOICE", "VAD"), ModelSlot.entries.map { it.name })
     }
 }

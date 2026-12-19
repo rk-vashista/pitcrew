@@ -23,5 +23,20 @@ internal class ModelDefaults(private val prefs: SharedPreferences) {
         if (get(slot) == id) prefs.edit().remove(key(slot)).apply()
     }
 
-    private fun key(slot: ModelSlot) = "default_${slot.name.lowercase()}"
+    /**
+     * Forgets every stored default whose model id is not in [knownIds], including defaults for slots that no
+     * longer exist. Returns the slots that lost a default, which are only the ones that still exist.
+     */
+    fun clearUnknown(knownIds: Set<String>): List<ModelSlot> {
+        val stale = prefs.all.filter { (key, value) -> key.startsWith(KEY_PREFIX) && value !in knownIds }.keys
+        if (stale.isEmpty()) return emptyList()
+        prefs.edit().apply { stale.forEach { remove(it) } }.apply()
+        return ModelSlot.entries.filter { key(it) in stale }
+    }
+
+    private fun key(slot: ModelSlot) = "$KEY_PREFIX${slot.name.lowercase()}"
+
+    private companion object {
+        const val KEY_PREFIX = "default_"
+    }
 }
