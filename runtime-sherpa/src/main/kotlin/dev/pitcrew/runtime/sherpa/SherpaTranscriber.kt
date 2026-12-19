@@ -6,6 +6,7 @@ import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import dev.pitcrew.core.Transcriber
 import java.io.File
@@ -18,8 +19,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Speech to text with sherpa-onnx. The model family (Whisper or Moonshine v1) is detected
- * from the files in the directory given to [load].
+ * Speech to text with sherpa-onnx. The model family (NeMo transducer such as Parakeet, Moonshine v2,
+ * Whisper or Moonshine v1) is detected from the files in the directory given to [load].
  *
  * All inference runs on [Dispatchers.Default]. Calls are serialised, since one recognizer
  * must not decode concurrently. Audio longer than 28 s is split at quiet points and the
@@ -87,6 +88,22 @@ public class SherpaTranscriber(
                 ),
                 tokens = files.tokens.path,
                 modelType = "whisper",
+            )
+            is AsrModelFiles.NemoTransducer -> OfflineModelConfig(
+                transducer = OfflineTransducerModelConfig(
+                    encoder = files.encoder.path,
+                    decoder = files.decoder.path,
+                    joiner = files.joiner.path,
+                ),
+                tokens = files.tokens.path,
+                modelType = "nemo_transducer",
+            )
+            is AsrModelFiles.MoonshineV2 -> OfflineModelConfig(
+                moonshine = OfflineMoonshineModelConfig(
+                    encoder = files.encoder.path,
+                    mergedDecoder = files.mergedDecoder.path,
+                ),
+                tokens = files.tokens.path,
             )
             is AsrModelFiles.Moonshine -> OfflineModelConfig(
                 moonshine = OfflineMoonshineModelConfig(

@@ -16,6 +16,12 @@ internal sealed interface AsrModelFiles {
         val tokens: File,
     ) : AsrModelFiles
 
+    /** Moonshine v2: an encoder, one merged decoder and a vocabulary (`encoder_model.ort`, `decoder_model_merged.ort`). */
+    data class MoonshineV2(val encoder: File, val mergedDecoder: File, val tokens: File) : AsrModelFiles
+
+    /** A NeMo transducer such as Parakeet TDT: encoder, decoder and joiner (`encoder.int8.onnx` and so on) and a vocabulary. */
+    data class NemoTransducer(val encoder: File, val decoder: File, val joiner: File, val tokens: File) : AsrModelFiles
+
     companion object {
         /**
          * Works out the model family from the files in [dir] and returns their absolute paths.
@@ -30,14 +36,37 @@ internal sealed interface AsrModelFiles {
          * @throws IllegalArgumentException if [names] do not form a supported model.
          */
         fun detect(names: Collection<String>, resolve: (String) -> File = ::File): AsrModelFiles {
+            detectNemoTransducer(names, resolve)?.let { return it }
+            detectMoonshineV2(names, resolve)?.let { return it }
             detectWhisper(names, resolve)?.let { return it }
             detectMoonshine(names, resolve)?.let { return it }
             throw IllegalArgumentException(
-                "Unsupported speech model: expected Whisper (*-encoder[.int8].onnx, *-decoder[.int8].onnx, " +
-                    "*-tokens.txt) or Moonshine v1 (preprocess.onnx, encode*.onnx, uncached_decode*.onnx, " +
-                    "cached_decode*.onnx, tokens.txt), found ${names.sorted()}",
+                "Unsupported speech model: expected a NeMo transducer (encoder[.int8].onnx, decoder[.int8].onnx, " +
+                    "joiner[.int8].onnx, tokens.txt), Moonshine v2 (encoder_model.ort, decoder_model_merged.ort, " +
+                    "tokens.txt), Whisper (*-encoder[.int8].onnx, *-decoder[.int8].onnx, *-tokens.txt) or " +
+                    "Moonshine v1 (preprocess.onnx, encode*.onnx, uncached_decode*.onnx, cached_decode*.onnx, " +
+                    "tokens.txt), found ${names.sorted()}",
             )
         }
+
+        private fun detectNemoTransducer(names: Collection<String>, resolve: (String) -> File): NemoTransducer? {
+            val encoder = names.pickQuantised("encoder", exact = true) ?: return null
+            val decoder = names.pickQuantised("decoder", exact = true) ?: return null
+            val joiner = names.pickQuantised("joiner", exact = true) ?: return null
+            val tokens = names.firstOrNull { it == "tokens.txt" } ?: return null
+            return NemoTransducer(resolve(encoder), resolve(decoder), resolve(joiner), resolve(tokens))
+        }
+
+        private fun detectMoonshineV2(names: Collection<String>, resolve: (String) -> File): MoonshineV2? {
+            val encoder = names.pickOrt("encoder_model") ?: return null
+            val decoder = names.pickOrt("decoder_model_merged") ?: return null
+            val tokens = names.firstOrNull { it == "tokens.txt" } ?: return null
+            return MoonshineV2(resolve(encoder), resolve(decoder), resolve(tokens))
+        }
+
+        /** `<stem>.ort`, falling back to the quantised and full precision `.onnx` names. */
+        private fun Collection<String>.pickOrt(stem: String): String? =
+            firstOrNull { it == "$stem.ort" } ?: pickQuantised(stem, exact = true)
 
         private fun detectWhisper(names: Collection<String>, resolve: (String) -> File): Whisper? {
             val encoder = names.pickQuantised("-encoder") ?: return null
