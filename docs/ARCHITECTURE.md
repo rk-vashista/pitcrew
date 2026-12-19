@@ -21,12 +21,12 @@ the language model and the voice all run locally, and the only network use is do
 
 | Module | Type | Depends on | Status | Role |
 |---|---|---|---|---|
-| `core` | pure JVM | coroutines | done | Contracts only: `Transcriber`, `Reasoner`, `Speaker`, `ModelSlot`, and the assistant, intent and tool contracts in `dev.pitcrew.core.assistant`, `.intent` and `.tools`. No Android. |
+| `core` | pure JVM | coroutines | done | Contracts, plus `RulesIntentRouter`, `CompositeIntentRouter` and `Confirmation`: `Transcriber`, `Reasoner`, `Speaker`, `ModelSlot`, and the assistant, intent and tool contracts in `dev.pitcrew.core.assistant`, `.intent` and `.tools`. No Android. |
 | `models` | Android library | `core` | done | Manifest, resumable SHA-256-verified downloads (WorkManager), repository of installed models, per-model locks. |
-| `runtime-sherpa` | Android library | `core` | done | `SherpaTranscriber` (Whisper, Moonshine), `SherpaVad` (Silero), `UtteranceCapture` and `MicRecorder`, `SherpaSpeaker` (Piper) and `SystemSpeaker` fallback, on sherpa-onnx 2.0.4. |
+| `runtime-sherpa` | Android library | `core` | done | `SherpaTranscriber` (Whisper, Moonshine), `SherpaVad` (Silero), `UtteranceCapture` and `MicRecorder`, `SherpaSpeaker` (Piper) and `SystemSpeaker` fallback, `SherpaKeywordSpotter` (wake word) and `SharedMic` (one microphone for everything), on sherpa-onnx 2.0.4. |
 | `runtime-llama` | Android library, C++ | `core` | done | `LlamaReasoner` on llama.cpp over JNI, plus the FunctionGemma prompt builder. |
-| `tools` | Android library | `core` | planned (empty) | Notification listener, media sessions, calls, permission checks. Implements `MessagesTool`, `MediaTool`, `CallTool`, `ToolAvailability`. |
-| `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | planned (empty) | The `AssistantSession` implementation: the foreground service, the pipeline, the `IntentRouter`, confirmation flow. Receives the tools as a `Toolbox`. |
+| `tools` | Android library | `core` | done, device checks pending | `PitcrewNotificationListener`, `MessagesTool` (inline reply through `RemoteInput`), `MediaTool` (active media sessions), `CallTool` (`TelephonyCallback`, `TelecomManager`), `ToolAvailability`, and `createToolbox(context)`. Debug builds add a fake-message receiver. |
+| `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | done, device checks pending | `DrivingAssistantSession` (state machine, confirmation, follow-ups), `ModelIntentRouter`, `DrivingService`, the tile, the car receiver, the headset button and `drivingController(...)`. Receives the tools as a `Toolbox`. |
 | `app` | Android application | everything above | partial | Models screen exists. Drive, Crew, Benchmark, Settings and onboarding are to come (see `DESIGN.md`). |
 
 Rules: `core` has no Android dependency. Runtime modules know nothing about each other. `tools` knows
@@ -46,6 +46,24 @@ downloaded archive and equals the release's `checksum.txt` entry. The archive wr
   and is not needed at run time.
 - Unused: the fp32 `.onnx` variants of the three parts (about 13.9 MB), `keywords_raw.txt`, `README.md`
   and `test_wavs/`. They stay on disk because `ModelStore` extracts the whole archive.
+
+## Wake word and the shared microphone
+
+`SherpaKeywordSpotter` runs the KWS model above. It writes a one-line placeholder `keywords.txt` into the
+cache (the native code insists on the file) and passes the real phrases at run time, as BPE tokens, with
+`@NAME` (underscores only), one thread: "Hey Pitcrew", "Hey Pit Crew", "Okay Pitcrew" and "Okay Pit Crew"
+(`▁HE Y ▁PI T C RE W`, `▁HE Y ▁PI T ▁C RE W`, `▁O K ▁PI T C RE W`, `▁O K ▁PI T ▁C RE W`). `wakeWordSensitivity`
+(0..1) maps to the keyword threshold 0.40 down to 0.10 and the boost 1.0 up to 2.0; 0.5 is the sherpa-onnx
+default (0.25, 1.5). Higher sensitivity means a lower threshold, so more false alarms.
+
+There is one `AudioRecord` per process. `SharedMic` reads it and publishes 50 ms frames to a hot flow.
+While idle in a driving session the wake word spotter collects the frames; when it fires, the session starts
+an `UtteranceCapture` on the same flow (`startFrom`), so nothing is reopened and no second recorder exists.
+Frames are not given to the spotter while Pitcrew is speaking or a turn runs, and the spotter is reset when
+it resumes, so the voice cannot wake itself. After the wake word the capture ignores the first 0.2 s so the
+"listening" tone is not heard as speech, which means a command spoken in the same breath as "Hey Pitcrew" is
+only partly captured; the user waits for the tone. A `MicLease` counts users (the session, one push-to-talk
+outside a session), and the microphone closes when the count reaches zero.
 
 ## Voice pipeline
 
@@ -86,6 +104,33 @@ downloaded archive and equals the release's `checksum.txt` entry. The archive wr
 Every `Reasoner` call is independent: no context is remembered between calls. Conversation memory,
 if any, is the session's job and is passed in with each call.
 
+### The session
+
+`DrivingAssistantSession` is the state machine (Idle, Listening, Transcribing, Thinking, Speaking,
+AwaitingConfirmation, Error). It uses no Android class: the microphone, voice, models, clock and tools
+arrive through small interfaces, so `driving/src/test` runs it on virtual time with fakes. One turn runs at a
+time; a new push-to-talk, the Talk action or a headset press cancels the turn in flight, including speech.
+Announcements (a message, a call) queue until the turn ends, except that a ringing call takes precedence.
+
+- Incoming message, `announceMessages` on, driving mode on: ALWAYS says "Rahul on WhatsApp says: ...",
+  ASK_FIRST says "Message from Rahul on WhatsApp. Read it?", SENDER_ONLY says only the sender. Then the
+  follow-up window opens, so "reply, I'm ten minutes away" works. The reply is read back and needs a yes.
+- Incoming call: "Call from Rahul. Answer?", then "answer" or "decline". If answering is not supported on the phone it says "I can't answer calls on this phone."
+- The follow-up window listens for `followUpSeconds` with no wake word and ends silently if nobody speaks.
+- The transcript keeps the last 50 turns in memory. Nothing is written to disk.
+- Message text, transcripts and prompts are never logged. Debug logs show states and lengths.
+
+### Foreground service and audio
+
+`DrivingService` is a foreground service of type `microphone`. `mediaPlayback` is not declared because
+Pitcrew plays no media: replies are TTS on the assistant stream, and the headset button needs only an inactive-looking
+`MediaSession` that receives key events. If a later device test shows Android will not route the key without it,
+add it then. The service checks `RECORD_AUDIO` before `startForeground`, because Android throws without it.
+Audio focus is requested by the voice only while it speaks (`GAIN_TRANSIENT_MAY_DUCK`, `USAGE_ASSISTANT`),
+which the running service permits. A car Bluetooth device in `carDevices` is selected with
+`setCommunicationDevice` at session start and cleared at stop; music may fall back to the headset's call
+profile while it is set (to verify with a real car).
+
 ### Measured performance (Pixel 9a, arm64)
 
 Real-time factor (RTF) is processing time divided by audio duration; lower is faster.
@@ -118,6 +163,14 @@ What this means for the design (estimates derived from the numbers above, not me
 - Latency: the goal is about 1.5 s from the end of speech to the start of the reply. A rules-routed command
   fits it (transcription about 0.25 s, then a tool call and the first audio). The FunctionGemma fallback,
   at about 2 s, does not, so speak a short acknowledgement while it works and keep the rule set broad.
+
+### Not measured yet
+
+The phone was not attached while the driving phase was built, so these are written and compile but have not
+run: the keyword spotter's detection, false alarms, RTF and CPU; the voice-loop and model-routing latencies;
+the FunctionGemma routing accuracy; the foreground-service start and stop; and everything that needs a real
+account, call, car or media app. `driving/scripts/push-test-models.sh` and the README of `runtime-sherpa`
+list the commands.
 
 ## Threading model
 
