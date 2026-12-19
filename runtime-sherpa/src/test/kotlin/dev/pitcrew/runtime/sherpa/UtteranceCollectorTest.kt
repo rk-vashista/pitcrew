@@ -142,6 +142,23 @@ class UtteranceCollectorTest {
     }
 
     @Test
+    fun theToneWindowStartsAfterThePreRoll() {
+        val toneSamples = (0.2f * rate).toInt()
+        val preRoll = (0.3f * rate).toInt()
+        fun run(pcm: FloatArray) = runBlocking {
+            UtteranceCollector(EnergyDetector(0.3f), config(), CompletableDeferred(), toneSamples, toneFrom = preRoll).collect(frames(pcm))
+        }
+
+        // 0.3 s of quiet pre-roll, then the tone, then nothing: still no speech.
+        assertFalse(run(audio(-0.3f, 0.15f, -4f)).speechDetected)
+
+        // The user was already talking in the pre-roll: that is speech, and it must not be deafened as if it were the tone.
+        val talking = run(audio(0.3f, 0.9f, -4f))
+        assertTrue("speech in the pre-roll is heard", talking.speechDetected)
+        assertTrue("and kept from its first sample, got ${talking.durationSeconds} s", talking.durationSeconds >= 1.15f)
+    }
+
+    @Test
     fun nobodySpeakingTimesOut() {
         val utterance = collect(audio(-5f))
         assertEquals(EndReason.NO_SPEECH, utterance.endReason)

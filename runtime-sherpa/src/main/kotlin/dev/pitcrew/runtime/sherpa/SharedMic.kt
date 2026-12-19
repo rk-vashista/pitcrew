@@ -86,6 +86,12 @@ public class SharedMic(private val source: FrameSource = MicRecorder()) {
         }
     }
 
+    /** How many frames [framesWithPreRoll] would start with right now, so a caller can tell the old audio from the new. */
+    public fun preRollFrameCount(preRollSeconds: Float): Int {
+        val wanted = (preRollSeconds * 1000f / source.frameMillis).toInt().coerceIn(0, PRE_ROLL_FRAMES)
+        return minOf(wanted, _recent.replayCache.size)
+    }
+
     /** Opens the microphone and starts publishing frames in [scope]. Does nothing if it is already open. */
     public fun open(scope: CoroutineScope) {
         synchronized(lock) {

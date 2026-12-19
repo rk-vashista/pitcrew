@@ -28,7 +28,7 @@ public class UtteranceCapture(
     /** Starts recording in [scope] and returns at once. */
     public fun start(scope: CoroutineScope): UtteranceSession {
         val release = CompletableDeferred<Unit>()
-        val result = scope.async(Dispatchers.Default) { collect(recorder.startRecording(), release, 0) }
+        val result = scope.async(Dispatchers.Default) { collect(recorder.startRecording(), release, 0, 0) }
         return UtteranceSession(recorder.level, result, release) { recorder.stop() }
     }
 
@@ -52,14 +52,16 @@ public class UtteranceCapture(
         val release = CompletableDeferred<Unit>()
         val frames = if (preRollSeconds > 0f) mic.framesWithPreRoll(preRollSeconds) else mic.frames
         val toneSamples = (toneSeconds * MicRecorder.SAMPLE_RATE).toInt().coerceAtLeast(0)
-        val result = scope.async(Dispatchers.Default) { collect(frames, release, toneSamples) }
+        // The tone starts with the live audio, after whatever pre-roll came first.
+        val toneFrom = if (preRollSeconds > 0f) mic.preRollFrameCount(preRollSeconds) * mic.frameMillis * MicRecorder.SAMPLE_RATE / 1000 else 0
+        val result = scope.async(Dispatchers.Default) { collect(frames, release, toneSamples, toneFrom) }
         return UtteranceSession(mic.level, result, release) { }
     }
 
-    private suspend fun collect(frames: Flow<FloatArray>, release: CompletableDeferred<Unit>, toneSamples: Int): Utterance {
+    private suspend fun collect(frames: Flow<FloatArray>, release: CompletableDeferred<Unit>, toneSamples: Int, toneFrom: Int): Utterance {
         val vad = vadModel?.let { createVad(it, config) }
         try {
-            return UtteranceCollector(vad, config, release, toneSamples).collect(frames)
+            return UtteranceCollector(vad, config, release, toneSamples, toneFrom).collect(frames)
         } finally {
             vad?.close()
         }
@@ -120,14 +122,16 @@ public class UtteranceSession internal constructor(
  * [UtteranceConfig.silenceTimeoutSeconds]. A pause shorter than that, between two words or two parts of a
  * command, does not end it, even when the detector closes a segment in the middle.
  *
- * @param toneSamples the detector is fed silence for this many samples at the start, while the recording
+ * @param toneSamples the detector is fed silence for this many samples from [toneFrom], while the recording
  *   keeps the real audio.
+ * @param toneFrom where the start tone begins: after any pre-roll, which came before the tone was played.
  */
 internal class UtteranceCollector(
     private val vad: SpeechDetector?,
     private val config: UtteranceConfig,
     private val release: CompletableDeferred<Unit>,
     private val toneSamples: Int = 0,
+    private val toneFrom: Int = 0,
 ) {
     private val sampleRate = MicRecorder.SAMPLE_RATE
     private var buffer = FloatArray(sampleRate * 4)
@@ -157,7 +161,7 @@ internal class UtteranceCollector(
 
         vad?.let {
             // The detector gets silence in place of the start tone, so sample positions still line up.
-            val heard = if (before < toneSamples) FloatArray(frame.size) else frame
+            val heard = if (before >= toneFrom && before < toneFrom + toneSamples) FloatArray(frame.size) else frame
             val completed = it.accept(heard)
             segments += completed
             if (completed.isNotEmpty() || it.isSpeechDetected) lastSpeechSample = size
