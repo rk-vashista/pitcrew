@@ -28,6 +28,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    androidResources {
+        // piper-phonemize bundles espeak-ng-data as assets, but the voice's own copy is used instead.
+        // Keeps the AGP default ignore list after the first entry.
+        ignoreAssetsPattern = "!espeak-ng-data:!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     packaging {
         jniLibs {
             // Only libsherpa-onnx-jni.so and libonnxruntime.so are loaded. The C and C++ API
@@ -59,6 +65,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)
 }
