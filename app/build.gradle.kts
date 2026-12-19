@@ -65,6 +65,8 @@ dependencies {
     implementation(project(":models"))
     implementation(project(":runtime-sherpa"))
     implementation(project(":runtime-llama"))
+    implementation(project(":driving"))
+    implementation(project(":tools"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
