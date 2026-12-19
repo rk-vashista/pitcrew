@@ -48,7 +48,7 @@ class ModelsViewModelTest {
 
         assertFalse(state.isLoading)
         assertEquals(
-            listOf(ModelSlot.LISTENER, ModelSlot.THINKER, ModelSlot.VOICE, ModelSlot.VAD),
+            listOf(ModelSlot.LISTENER, ModelSlot.THINKER, ModelSlot.VOICE, ModelSlot.VAD, ModelSlot.WAKE),
             state.slots.map { it.slot },
         )
         state.slots.forEach { slot ->
@@ -56,7 +56,7 @@ class ModelsViewModelTest {
             assertTrue(slot.installed.single().isDefault)
         }
         assertEquals("75 MB", state.slot(ModelSlot.LISTENER).usedStorage)
-        assertEquals("11.1 GB", state.freeStorage)
+        assertEquals("11.0 GB", state.freeStorage)
     }
 
     @Test

@@ -2,6 +2,7 @@ package dev.pitcrew.models
 
 import dev.pitcrew.core.ModelSlot
 import java.io.File
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -36,9 +37,28 @@ class ManifestParserTest {
         val manifest = ManifestParser.parse(File("src/main/assets/manifest.json").readText())
 
         assertEquals(ModelSlot.entries.toSet(), manifest.models.map { it.slot }.toSet())
-        assertEquals(10, manifest.models.size)
+        assertEquals(11, manifest.models.size)
         val archives = manifest.models.flatMap { it.files }.filter { it.archive == ArchiveType.TAR_BZ2 }
-        assertEquals(2, archives.size)
+        assertEquals(3, archives.size)
+    }
+
+    @Test
+    fun `bundled wake word model is an English int8 archive`() {
+        val wake = ManifestParser.parse(File("src/main/assets/manifest.json").readText())
+            .models.single { it.slot == ModelSlot.WAKE }
+
+        assertEquals("kws-zipformer-gigaspeech-3.3m-int8", wake.id)
+        assertEquals(listOf("en"), wake.languages)
+        assertEquals("Apache-2.0", wake.license)
+        assertEquals(ArchiveType.TAR_BZ2, wake.files.single().archive)
+    }
+
+    @Test
+    fun `slots serialize as lowercase names`() {
+        val parsed = ManifestParser.parse(manifest(slot = "wake")).models.single()
+
+        assertEquals(ModelSlot.WAKE, parsed.slot)
+        assertEquals("\"wake\"", Json.encodeToString(ModelSlotSerializer, ModelSlot.WAKE))
     }
 
     @Test

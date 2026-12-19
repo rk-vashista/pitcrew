@@ -19,4 +19,7 @@ public enum class ModelSlot(public val label: String, public val role: String) {
 
     /** Voice activity detection. */
     VAD("Voice detector", "Detects when you speak"),
+
+    /** Keyword spotting for the "Hey Pitcrew" wake phrase. */
+    WAKE("Wake word", "Listens for “Hey Pitcrew”"),
 }

@@ -87,7 +87,7 @@ public enum class ArchiveType {
     TAR_BZ2,
 }
 
-/** Serialises [ModelSlot] as its lowercase name: "listener", "thinker", "voice" or "vad". */
+/** Serialises [ModelSlot] as its lowercase name: "listener", "thinker", "voice", "vad" or "wake". */
 public object ModelSlotSerializer : KSerializer<ModelSlot> {
     override val descriptor: SerialDescriptor =
         PrimitiveSerialDescriptor("dev.pitcrew.core.ModelSlot", PrimitiveKind.STRING)

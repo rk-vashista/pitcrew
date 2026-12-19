@@ -287,6 +287,29 @@
           "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
         }
       ]
+    },
+    {
+      "id": "kws-zipformer-gigaspeech-3.3m-int8",
+      "slot": "wake",
+      "name": "Zipformer KWS (English)",
+      "description": "Tiny keyword spotter for the wake phrase",
+      "family": "zipformer-kws",
+      "quantization": "int8",
+      "languages": [
+        "en"
+      ],
+      "minRamMb": 150,
+      "license": "Apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "files": [
+        {
+          "path": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+          "sizeBytes": 17626723,
+          "sha256": "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
+          "archive": "tar_bz2"
+        }
+      ]
     }
   ]
 }

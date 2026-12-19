@@ -32,6 +32,21 @@ the language model and the voice all run locally, and the only network use is do
 Rules: `core` has no Android dependency. Runtime modules know nothing about each other. `tools` knows
 nothing about `driving`. Only `app` wires concrete classes together. See `CONTRACTS.md`.
 
+## Wake-word model
+
+The `wake` slot (`kws-zipformer-gigaspeech-3.3m-int8`) is one 17.6 MB `.tar.bz2` from the sherpa-onnx
+`kws-models` release. Its GitHub `digest` is null, so the manifest SHA-256 was computed from the
+downloaded archive and equals the release's `checksum.txt` entry. The archive wraps one directory, which
+`TarBz2Extractor` strips, so these land flat in the model directory:
+
+- Used: `encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx`, `decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx`,
+  `joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx` (about 5.2 MB together) and `tokens.txt`.
+- `keywords.txt` is only the vendor's example (Hey Siri, Alexa and so on). `driving` writes its own file
+  with "Hey Pitcrew" as BPE tokens; `bpe.model` is the input to that tokenisation (`sherpa-onnx-cli text2token`)
+  and is not needed at run time.
+- Unused: the fp32 `.onnx` variants of the three parts (about 13.9 MB), `keywords_raw.txt`, `README.md`
+  and `test_wavs/`. They stay on disk because `ModelStore` extracts the whole archive.
+
 ## Voice pipeline
 
 ```

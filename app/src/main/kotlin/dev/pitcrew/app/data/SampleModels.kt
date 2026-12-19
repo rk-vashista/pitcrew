@@ -77,4 +77,8 @@ internal val SampleModelStates: List<ModelState> = listOf(
         isDefault = true,
     ),
     available(sampleEntry("ten-vad", ModelSlot.VAD, "TEN VAD", "Lower latency, tiny footprint", "fp32", 500_000L, 500)),
+    installed(
+        sampleEntry("kws-zipformer-gigaspeech-3.3m-int8", ModelSlot.WAKE, "Zipformer KWS", "Tiny keyword spotter for the wake phrase", "int8", 18 * MB, 150),
+        isDefault = true,
+    ),
 )

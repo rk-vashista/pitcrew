@@ -45,6 +45,7 @@ class ModelsUiMapperTest {
     fun `slots follow crew order and empty slots are omitted`() {
         val state = buildModelsUiState(
             listOf(
+                model("wake", ModelSlot.WAKE),
                 model("vad", ModelSlot.VAD),
                 model("tts", ModelSlot.VOICE),
                 model("llm", ModelSlot.THINKER),
@@ -53,7 +54,7 @@ class ModelsUiMapperTest {
             device,
         )
         assertEquals(
-            listOf(ModelSlot.LISTENER, ModelSlot.THINKER, ModelSlot.VOICE, ModelSlot.VAD),
+            listOf(ModelSlot.LISTENER, ModelSlot.THINKER, ModelSlot.VOICE, ModelSlot.VAD, ModelSlot.WAKE),
             state.slots.map { it.slot },
         )
 
