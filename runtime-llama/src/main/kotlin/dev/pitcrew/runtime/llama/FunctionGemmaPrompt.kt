@@ -38,6 +38,13 @@ public object FunctionGemmaPrompt {
     private const val ESCAPE = "<escape>"
     private const val CALL_START = "<start_function_call>call:"
 
+    /**
+     * Stop strings for [dev.pitcrew.core.GenerationOptions.stop]. After closing a call the model
+     * does not stop but invents a `<start_function_response>` and carries on, so cut it there.
+     * The closing `<end_function_call>` is still part of the output.
+     */
+    public val stopStrings: List<String> = listOf("<start_function_response>")
+
     /** Markers the model treats as structure. They are removed from text that is not ours. */
     private val markers = Regex(
         "<(?:bos|eos|escape|(?:start|end)_of_turn|(?:start|end)_function_(?:declaration|call|response))>",

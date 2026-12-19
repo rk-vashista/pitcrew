@@ -143,4 +143,13 @@ class FunctionGemmaPromptTest {
         assertEquals(listOf(FunctionCall("a", emptyMap()), FunctionCall("b", mapOf("x" to "1"))), calls)
         assertEquals(emptyList<FunctionCall>(), FunctionGemmaPrompt.parseCalls("no call here"))
     }
+
+    @Test
+    fun stopStringsCutTheInventedResponse() {
+        val filter = StopFilter(FunctionGemmaPrompt.stopStrings)
+        val call = "<start_function_call>call:a{x:<escape>1<escape>}<end_function_call>"
+        val result = filter.push(call + "<start_function_response>call:a{x:<escape>2<escape>}")
+        assertTrue(result.stopped)
+        assertEquals(call, result.emit)
+    }
 }
