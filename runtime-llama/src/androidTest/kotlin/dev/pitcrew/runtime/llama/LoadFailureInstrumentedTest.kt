@@ -19,6 +19,8 @@ class LoadFailureInstrumentedTest {
 
     @Before
     fun makeDir() {
+        // Lets the app create its external files directory before models are pushed into it.
+        context.getExternalFilesDir("models")
         dir = File(context.cacheDir, "bad-model").apply {
             deleteRecursively()
             mkdirs()
