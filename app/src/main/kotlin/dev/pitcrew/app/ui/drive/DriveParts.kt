@@ -397,12 +397,12 @@ internal fun HoldToTalk(listening: Boolean, onDown: () -> Unit, onUp: () -> Unit
     }
 }
 
-/** Read messages, play or pause, next track: each sends its phrase through the session. */
+/** Read messages, music, next track: each sends its phrase through the session. Music pauses or plays, whichever applies. */
 @Composable
 internal fun QuickActions(onAction: (QuickAction) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
         QuickActionTile(R.drawable.ic_chat, R.string.qa_messages, R.string.qa_messages_cd, Modifier.weight(1f)) { onAction(QuickAction.ReadMessages) }
-        QuickActionTile(R.drawable.ic_play_arrow, R.string.qa_music, R.string.qa_music_cd, Modifier.weight(1f)) { onAction(QuickAction.PlayPause) }
+        QuickActionTile(R.drawable.ic_play_arrow, R.string.qa_music, R.string.qa_music_cd, Modifier.weight(1f)) { onAction(QuickAction.Music) }
         QuickActionTile(R.drawable.ic_skip_next, R.string.qa_next, R.string.qa_next_cd, Modifier.weight(1f)) { onAction(QuickAction.Next) }
     }
 }

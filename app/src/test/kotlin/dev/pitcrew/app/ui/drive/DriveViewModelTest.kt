@@ -56,7 +56,7 @@ class DriveViewModelTest {
 
     private class Rig(val viewModel: DriveViewModel, val session: RecordingSession, val controller: RecordingController, val checker: FakePermissionChecker)
 
-    private fun TestScope.rig(granted: Set<AppPermission> = AppPermission.entries.toSet()): Rig {
+    private fun TestScope.rig(granted: Set<AppPermission> = AppPermission.entries.toSet(), mediaPlaying: suspend () -> Boolean = { false }): Rig {
         val session = RecordingSession()
         val controller = RecordingController(session)
         val checker = FakePermissionChecker(granted)
@@ -65,6 +65,7 @@ class DriveViewModelTest {
             models = FakeModelRepository(SampleStarterStates, SampleDevice, scope = backgroundScope),
             settings = InMemorySettingsStore(),
             permissions = permissionsRepository(checker, backgroundScope),
+            isMediaPlaying = mediaPlaying,
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         backgroundScope.launch { viewModel.micLevel.collect {} }
@@ -139,8 +140,45 @@ class DriveViewModelTest {
         rig.viewModel.pushToTalkDown()
         rig.viewModel.pushToTalkUp()
         rig.viewModel.quickAction(QuickAction.Next)
+        runCurrent()
         rig.viewModel.dismissError()
 
         assertEquals(listOf("down", "up", "text:next song", "cancel"), rig.session.calls)
+    }
+
+    @Test
+    fun `the music action pauses when music is playing`() = runTest {
+        val rig = rig(mediaPlaying = { true })
+        rig.viewModel.quickAction(QuickAction.Music)
+        runCurrent()
+
+        assertEquals(listOf("text:pause music"), rig.session.calls)
+    }
+
+    @Test
+    fun `the music action plays when nothing is playing`() = runTest {
+        val rig = rig(mediaPlaying = { false })
+        rig.viewModel.quickAction(QuickAction.Music)
+        runCurrent()
+
+        assertEquals(listOf("text:play music"), rig.session.calls)
+    }
+
+    @Test
+    fun `the music action plays when the phone cannot say what is playing`() = runTest {
+        val rig = rig(mediaPlaying = { error("no notification access") })
+        rig.viewModel.quickAction(QuickAction.Music)
+        runCurrent()
+
+        assertEquals(listOf("text:play music"), rig.session.calls)
+    }
+
+    @Test
+    fun `read my messages is sent as that phrase`() = runTest {
+        val rig = rig()
+        rig.viewModel.quickAction(QuickAction.ReadMessages)
+        runCurrent()
+
+        assertEquals(listOf("text:read my messages"), rig.session.calls)
     }
 }

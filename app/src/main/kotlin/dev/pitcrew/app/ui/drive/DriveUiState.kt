@@ -54,9 +54,19 @@ data class DriveUiState(
     val warning: DriveWarning? = null,
 )
 
-/** The quick actions below the push-to-talk control, each sending a fixed phrase through the session. */
-enum class QuickAction(val utterance: String) {
-    ReadMessages("read my messages"),
-    PlayPause("play pause"),
-    Next("next song"),
+/**
+ * The quick actions below the push-to-talk control, each sending a fixed phrase through the session. The
+ * phrases are ones the rule-based router matches with full confidence (see `QuickActionTest`).
+ */
+enum class QuickAction {
+    ReadMessages,
+    Music,
+    Next;
+
+    /** What to say to the session. Music pauses when something is playing and plays otherwise. */
+    fun utterance(mediaPlaying: Boolean): String = when (this) {
+        ReadMessages -> "read my messages"
+        Music -> if (mediaPlaying) "pause music" else "play music"
+        Next -> "next song"
+    }
 }

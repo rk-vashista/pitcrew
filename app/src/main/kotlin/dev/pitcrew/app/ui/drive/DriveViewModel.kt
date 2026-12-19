@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 
@@ -30,6 +31,8 @@ class DriveViewModel(
     models: ModelRepository,
     settings: SettingsStore,
     private val permissions: PermissionsRepository,
+    /** Whether music is playing right now, so the Music quick action can say "pause" or "play". */
+    private val isMediaPlaying: suspend () -> Boolean = { false },
 ) : ViewModel() {
     private val session = controller.session
 
@@ -79,12 +82,18 @@ class DriveViewModel(
     /** Leaves an error state and returns to listening for the next request. */
     fun dismissError() = session.cancel()
 
-    fun quickAction(action: QuickAction) = session.submitText(action.utterance)
+    /** Sends the action's phrase. Music asks the phone whether something is playing first, so it never says an ambiguous "play pause". */
+    fun quickAction(action: QuickAction) {
+        viewModelScope.launch {
+            val playing = action == QuickAction.Music && runCatching { isMediaPlaying() }.getOrDefault(false)
+            session.submitText(action.utterance(playing))
+        }
+    }
 
     companion object {
         fun factory(container: AppContainer) = viewModelFactory {
             initializer {
-                DriveViewModel(container.drivingController, container.modelRepository, container.settingsStore, container.permissions)
+                DriveViewModel(container.drivingController, container.modelRepository, container.settingsStore, container.permissions, container.mediaPlaying)
             }
         }
     }

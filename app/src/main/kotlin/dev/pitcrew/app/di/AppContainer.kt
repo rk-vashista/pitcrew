@@ -35,6 +35,9 @@ class AppContainer(context: Context) {
     private val toolbox: Toolbox = createToolbox(appContext)
     val toolAvailability: ToolAvailability = toolbox.availability
 
+    /** Whether music is playing now, for the Drive screen's Music quick action. False without notification access. */
+    val mediaPlaying: suspend () -> Boolean = toolbox.media::isPlaying
+
     /** Created here, not on first use: the tile, notification actions and car receiver may start a fresh process. */
     val drivingController: DrivingController =
         drivingController(appContext, DrivingDependencies(modelRepository, settingsStore, toolbox))
