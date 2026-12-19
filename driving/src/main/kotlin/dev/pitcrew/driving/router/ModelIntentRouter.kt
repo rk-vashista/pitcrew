@@ -28,7 +28,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * grammar. If the model is slow, absent, switched off or confused, the answer is [Intent.FreeForm], so
  * the session can still say something useful.
  *
- * @param budgetMillis how long the model may take once its declarations are cached, see [warmUp].
+ * @param budgetMillis how long the model may take once its declarations are cached, see [warmUp]. On a
+ *   Pixel 9a a cached request takes 0.35 to 0.65 s (a cold one, reading the declarations too, takes about 4 s).
  * @param warmScope where the cache is prepared, so that a request that gives up does not abandon it.
  * @param log receives timings only, never the utterance.
  */
@@ -54,6 +55,9 @@ internal class ModelIntentRouter(
             }
             if (intent == null) {
                 log("model routing gave nothing within ${budgetMillis} ms")
+                // If the cache was cold or has been emptied, this request was cut off while reading the
+                // declarations. Read them again now, in the background, so the next request is fast.
+                repairCache()
                 unknown
             } else {
                 RouteResult(intent, if (intent is Intent.FreeForm) 0.3f else MODEL_CONFIDENCE, RouteSource.MODEL)
@@ -67,6 +71,7 @@ internal class ModelIntentRouter(
     }
 
     private suspend fun viaFunctions(thinker: LoadedThinker, utterance: String): Intent {
+        routing = thinker
         ensurePrepared(thinker)
         val prompt = CommandMapping.functionPrompt(utterance)
         val out = StringBuilder()
@@ -104,6 +109,17 @@ internal class ModelIntentRouter(
         preparedFor = reasoner
         preparing = job
         job
+    }
+
+    /** The model the last function request went to, for [repairCache]. */
+    @Volatile
+    private var routing: LoadedThinker? = null
+
+    private fun repairCache() {
+        val thinker = routing?.takeIf { it.isFunctionGemma } ?: return
+        forgetPreparation(thinker.reasoner)
+        // Does nothing but a quick check when the cache turns out to be warm already.
+        ensurePrepared(thinker)
     }
 
     private fun forgetPreparation(reasoner: Reasoner) = synchronized(this) {
@@ -147,7 +163,7 @@ internal class ModelIntentRouter(
     }
 
     companion object {
-        const val DEFAULT_BUDGET_MILLIS = 3_000L
+        const val DEFAULT_BUDGET_MILLIS = 2_000L
         const val MODEL_CONFIDENCE = 0.8f
     }
 }

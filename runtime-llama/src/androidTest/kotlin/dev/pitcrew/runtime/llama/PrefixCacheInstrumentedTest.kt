@@ -134,7 +134,8 @@ class PrefixCacheInstrumentedTest {
         )
         logStats("chat after a cached call", reasoner.lastStats!!)
         assertTrue(chat.isNotBlank())
-        assertEquals(0, reasoner.lastStats!!.reusedTokens)
+        // The chat prompt happens to begin with the same <bos><start_of_turn> as the cached prefix: that much may be reused.
+        assertTrue("chat reused ${reasoner.lastStats!!.reusedTokens} tokens", reasoner.lastStats!!.reusedTokens <= 4)
         // The cache was emptied by the chat, so the prefix is read again and the answer is unchanged.
         val (text, again) = run("hush the tunes")
         assertEquals(0, again.reusedTokens)

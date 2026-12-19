@@ -108,6 +108,15 @@ class ModelIntentRouterTest {
         assertEquals(Intent.MediaNext, route(call("play_music", "query:${esc("something else")}"), "throw on something else"))
         assertEquals(Intent.MediaNext, route(call("play_music", "query:${esc("another song")}"), "play another one"))
         assertEquals(Intent.MediaPlayQuery("Something Else Matters"), route(call("play_music", "query:${esc("Something Else Matters")}"), "play Something Else Matters"))
+        // Placeholders the model copies from the declarations are not arguments.
+        assertEquals(Intent.ReadMessages(null), route(call("read_messages", "from:${esc("sender name")}"), "has anybody pinged me lately"))
+        assertEquals(Intent.ReadMessages("Wife"), route(call("read_messages", "from:${esc("Wife")}"), "did my wife text me"))
+        assertEquals(Intent.MediaPlay, route(call("play_music", "query:${esc("what to play")}"), "play something"))
+        // "This track" is not a song to search for: next after a complaint, otherwise carry on.
+        assertEquals(Intent.MediaNext, route(call("play_music", "query:${esc("this track")}"), "I'm sick of this track, throw on something else"))
+        assertEquals(Intent.MediaPlay, route(call("play_music", "query:${esc("this song")}"), "play this song"))
+        assertEquals(Intent.MediaNext, route(call("play_music", "query:${esc("awful")}"), "this song is awful"))
+        assertEquals(Intent.MediaPlayQuery("awful by Sam"), route(call("play_music", "query:${esc("awful by Sam")}"), "play awful by Sam"))
         // The model's own "this is not a command" is respected.
         assertTrue(route(call("answer_question"), "has anybody pinged me") is Intent.FreeForm)
     }
@@ -237,6 +246,16 @@ class ModelIntentRouterTest {
         val result = router(Host(slow), budget = 3_000).route("hush", RouterContext())
         assertEquals(Intent.FreeForm("hush"), result.intent)
         assertEquals(3_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun aRequestThatTimedOutReadsTheDeclarationsAgainForTheNextOne() = runTest {
+        val slow = gemma(call("pause_music"), delayMillis = 5_000)
+        val r = router(Host(slow), budget = 1_000)
+        r.route("hush", RouterContext())
+        advanceUntilIdle()
+        // Once for the request itself, once because it was cut off and the cache may be cold.
+        assertEquals(2, (slow.reasoner as ScriptedReasoner).prepared.size)
     }
 
     @Test

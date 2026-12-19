@@ -72,6 +72,23 @@ internal object CommandMapping {
     /** Words that, said by the driver, mean "my messages". Reading them out is harmless if the guess is wrong. */
     private val messageWords = Regex("""\b(?:messages?|texts?|texted|texting|pinged|pings?|inbox|whatsapps?|dms?)\b""", RegexOption.IGNORE_CASE)
 
+    /**
+     * What the model writes for an argument it has nothing for: it copies the parameter's description or
+     * a bare placeholder. Seen on a Pixel: `read_messages{from:"sender name"}` for "has anybody pinged me".
+     */
+    private val placeholders = setOf(
+        "sender name", "sender", "name", "contact", "person", "who", "anyone", "anybody", "everyone", "none", "null", "n/a", "unknown",
+        "what to play", "query", "song", "music", "a song", "some music", "something", "anything",
+    )
+
+    /** "This track", "that one": a way of pointing at the current song, which no catalogue search can find. */
+    private val pointingAtThisSong = Regex("""^(?:this|that|the current|the)(?: (?:song|track|tune|one|music))?$""", RegexOption.IGNORE_CASE)
+
+    /** A "song" that is really the driver's complaint about the current one ("awful"): a skip, not a search. */
+    private val complaint = Regex("""^(?:awful|terrible|boring|bad|horrible|annoying|the worst|too loud|too slow|sucks?|rubbish|trash)$""", RegexOption.IGNORE_CASE)
+
+    private val dislike = Regex("""\b(?:sick|tired|bored) of\b|\b(?:awful|terrible|boring|sucks?|hate|something else|something different|another|different)\b""", RegexOption.IGNORE_CASE)
+
     /** A "song" the model invented because the driver asked for another one: that is a skip, not a search. */
     private val anotherOne = Regex(
         """^(?:some ?thing|another|different|other|new|a different|something else|anything)(?: (?:song|one|track|tune|music|else|different|new|instead))*$""",
@@ -81,7 +98,7 @@ internal object CommandMapping {
     /** Names the model has been seen to use for what [declarations] spell otherwise, plus the functions left out of it. */
     fun fromCall(call: FunctionCall, original: String): Intent {
         val a = call.arguments
-        fun arg(name: String) = a[name]?.trim()?.takeIf { it.isNotEmpty() }
+        fun arg(name: String) = a[name]?.trim()?.takeIf { it.isNotEmpty() && it.lowercase() !in placeholders }
         // Near misses, applied only where the driver's own words make the guess safe: `help` or an
         // unknown name for an utterance that mentions messages is a request to read them.
         fun nearMiss(): Intent = if (messageWords.containsMatchIn(original)) Intent.ReadMessages() else Intent.FreeForm(original)
@@ -91,7 +108,12 @@ internal object CommandMapping {
             "send_message" -> arg("contact")?.let { Intent.SendMessage(it, arg("text").orEmpty()) } ?: Intent.FreeForm(original)
             "play_music" -> when (val query = arg("query")) {
                 null -> Intent.MediaPlay
-                else -> if (anotherOne.matches(query)) Intent.MediaNext else Intent.MediaPlayQuery(query)
+                else -> when {
+                    anotherOne.matches(query) || complaint.matches(query) -> Intent.MediaNext
+                    // "Play this track" is "carry on"; the same words next to a complaint are "skip it".
+                    pointingAtThisSong.matches(query) -> if (dislike.containsMatchIn(original)) Intent.MediaNext else Intent.MediaPlay
+                    else -> Intent.MediaPlayQuery(query)
+                }
             }
             "continue_music", "media_play" -> Intent.MediaPlay
             "pause_music", "media_pause" -> Intent.MediaPause

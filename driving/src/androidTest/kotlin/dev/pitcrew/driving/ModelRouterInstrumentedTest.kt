@@ -109,12 +109,17 @@ class ModelRouterInstrumentedTest {
     }
 
     @Test
-    fun h_aRequestStillWorksAfterAnUncachedCallClearedTheCache() {
-        // An uncached generation empties the cache, so the next routing call reads the prefix again, and is right.
+    fun h_aClearedCacheCostsOneRequestAndThenHealsItself() {
+        // An uncached generation empties the cache. The next request has to read the declarations again, which
+        // takes longer than the budget, so it falls back to free form, and the router reads them in the background.
         runBlocking { reasoner.generate("<bos><start_of_turn>user\nhello<end_of_turn>\n<start_of_turn>model\n", GenerationOptions(maxTokens = 4, greedy = true)).toList() }
-        val (intent, millis) = route("could you hush the tunes for a minute")
-        assertEquals(Intent.MediaPause, intent)
-        Log.i(TAG, "after an uncached call the next route took $millis ms (reads the prefix again)")
+        val router = warmedRouter!!
+        val (first, firstMillis) = route("could you hush the tunes for a minute", router)
+        Log.i(TAG, "after an uncached call the next route took $firstMillis ms and gave $first")
+        runBlocking { router.warmUp() } // waits for the repair
+        val (second, secondMillis) = route("could you hush the tunes for a minute", router)
+        assertEquals(Intent.MediaPause, second)
+        assertWithinBudget(secondMillis)
     }
 
     private fun options(cached: Boolean) = GenerationOptions(
@@ -128,8 +133,7 @@ class ModelRouterInstrumentedTest {
         assertTrue("took $millis ms, over the production budget of ${ModelIntentRouter.DEFAULT_BUDGET_MILLIS} ms", millis < ModelIntentRouter.DEFAULT_BUDGET_MILLIS)
 
     /** Routes through the real router, then logs what the model said for the same prompt, from the same warm cache. */
-    private fun route(phrase: String): Pair<Intent, Long> {
-        val router = warmedRouter ?: newRouter().also { warmedRouter = it; runBlocking { it.warmUp() } }
+    private fun route(phrase: String, router: ModelIntentRouter = warmedRouter ?: newRouter().also { warmedRouter = it; runBlocking { it.warmUp() } }): Pair<Intent, Long> {
         val start = System.nanoTime()
         val result = runBlocking { router.route(phrase, RouterContext()) }
         val millis = (System.nanoTime() - start) / 1_000_000
@@ -168,15 +172,17 @@ class ModelRouterInstrumentedTest {
 
         @BeforeClass
         @JvmStatic
-        fun load() = runBlocking {
+        fun load() {
             reasoner = LlamaReasoner(DeviceRig.context, LlamaConfig(contextSize = 1024))
             val start = System.nanoTime()
-            reasoner.load(DeviceRig.modelRoot().resolve("functiongemma-270m-it-q4km"))
+            runBlocking { reasoner.load(DeviceRig.modelRoot().resolve("functiongemma-270m-it-q4km")) }
             Log.i(TAG, "FunctionGemma loaded in ${(System.nanoTime() - start) / 1_000_000} ms")
         }
 
         @AfterClass
         @JvmStatic
-        fun release() = reasoner.release()
+        fun release() {
+            reasoner.release()
+        }
     }
 }
