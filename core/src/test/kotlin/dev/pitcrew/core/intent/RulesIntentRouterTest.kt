@@ -161,8 +161,18 @@ class RulesIntentRouterTest {
                 "mute the music", "mute the song", "mute the radio", "kill the music", "kill the tunes", "kill the sound", "cut the music",
                 "hush the music", "shush the radio", "quiet the music", "silence the music", "turn the music off", "shut the music off",
                 "shut off the music", "switch off the radio", "turn off the tunes", "can you kill the music", "please mute the music",
-                "Hey Pitcrew, kill the music.", "I need some quiet", "give me some quiet", "can we have some peace and quiet", "that's too loud",
+                "Hey Pitcrew, kill the music.",
             )
+        }
+    }
+
+    @Test
+    fun quietRequestsAboutTheRoomPauseOnlyWhilePlaying() {
+        val phrases = listOf("I need some quiet", "give me some quiet", "can we have some peace and quiet", "that's too loud", "be quiet", "keep it quiet", "stay silent")
+        for (phrase in phrases) {
+            assertRoutes(phrase, Intent.MediaPause, playing)
+            // With nothing playing these are how a driver hushes the assistant: never a media action.
+            assertFallsThrough(phrase, plain)
         }
     }
 
@@ -188,10 +198,10 @@ class RulesIntentRouterTest {
         for (context in listOf(plain, playing)) {
             table(
                 Intent.MediaNext, context,
-                "skip", "skip this", "skip that", "skip song", "skip this song", "something else", "something different", "play something else",
+                "skip", "skip this", "skip that", "skip song", "skip this song", "play something else",
                 "put something else on", "throw on something else", "give me something else", "next one", "the next one", "next one please",
                 "change the song", "change the track", "another one", "another song", "a different song", "play a different song", "play another one",
-                "switch it up", "change it up", "I'm sick of this song", "I am tired of this track", "I don't like this song", "not this song",
+                "I'm sick of this song", "I am tired of this track", "I don't like this song", "not this song",
                 "not this one again", "this song sucks", "this track is boring", "can you skip this", "could you play something different",
             )
         }
@@ -200,9 +210,17 @@ class RulesIntentRouterTest {
     }
 
     @Test
+    fun bareSomethingElseSkipsOnlyWhileMusicPlays() {
+        for (phrase in listOf("something else", "something different", "something new", "anything else", "switch it up", "change it up", "mix it up")) {
+            assertRoutes(phrase, Intent.MediaNext, playing)
+            // A plausible answer to "what would you like to hear?" or "anything else?": the session and the model decide.
+            assertFallsThrough(phrase, plain)
+        }
+    }
+
+    @Test
     fun bareSomethingElseIsAGuessThatStillRoutes() {
-        // MEDIUM, above the threshold: the answer to "what do you want to hear?" is handled by the session first.
-        val result = router.match("something else", plain)
+        val result = router.match("something else", playing)
         assertEquals(Intent.MediaNext, result.intent)
         assertEquals(RulesIntentRouter.MEDIUM, result.confidence, 0f)
         assertEquals(RulesIntentRouter.STRONG, router.match("play a different song", plain).confidence, 0f)

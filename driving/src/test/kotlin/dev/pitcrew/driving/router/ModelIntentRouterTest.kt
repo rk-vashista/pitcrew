@@ -7,6 +7,7 @@ import dev.pitcrew.core.intent.Intent
 import dev.pitcrew.core.intent.RouteSource
 import dev.pitcrew.core.intent.RouterContext
 import dev.pitcrew.core.settings.PitcrewSettings
+import dev.pitcrew.core.tools.IncomingCall
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -61,8 +62,9 @@ class ModelIntentRouterTest {
 
     @Test
     fun functionGemmaCallsBecomeIntents() = runTest {
-        suspend fun route(output: String, said: String) =
-            router(Host(gemma(output))).route(said, RouterContext())
+        val ringing = RouterContext(incomingCall = IncomingCall("+4915112345", "Rahul"))
+        suspend fun route(output: String, said: String, context: RouterContext = RouterContext()) =
+            router(Host(gemma(output))).route(said, context)
 
         assertEquals(Intent.MediaPause, route(call("pause_music"), "hush the tunes").intent)
         assertEquals(Intent.MediaNext, route(call("next_song"), "change it up").intent)
@@ -77,7 +79,8 @@ class ModelIntentRouterTest {
         assertEquals(Intent.MediaPlayQuery("lofi beats"), route(call("play_music", "query:${esc("lofi beats")}"), "put on some lofi").intent)
         assertEquals(Intent.WhatTime, route(call("current_time"), "got the time").intent)
         assertEquals(Intent.Stop, route(call("stop_driving"), "I'm done driving").intent)
-        assertEquals(Intent.RejectCall, route(call("reject_call"), "get rid of this call").intent)
+        assertEquals(Intent.RejectCall, route(call("reject_call"), "get rid of this call", ringing).intent)
+        assertEquals(Intent.AnswerCall, route(call("answer_call"), "pick up", ringing).intent)
         assertEquals(RouteSource.MODEL, route(call("help"), "huh").source)
     }
 
@@ -91,6 +94,28 @@ class ModelIntentRouterTest {
         assertEquals(Intent.MediaPlayQuery("jazz"), route("play_music{query:${esc("jazz")}}<end_function_call>", "throw on jazz"))
         // Cut off by the stop string or by the call being closed: the name is still enough.
         assertEquals(Intent.MediaNext, route("next_song{}", "skip it"))
+    }
+
+    @Test
+    fun aForcedCallNeverAnswersACallThatIsNotRingingOrEndsTheSessionOnAGuess() = runTest {
+        val ringing = RouterContext(incomingCall = IncomingCall("+4915112345", "Rahul"))
+        suspend fun route(output: String, said: String, context: RouterContext = RouterContext()) =
+            router(Host(gemma(output))).route(said, context).intent
+
+        // No call is ringing: the model's pick is only a guess.
+        assertTrue(route(call("answer_call"), "is that my phone ringing") is Intent.FreeForm)
+        assertTrue(route(call("reject_call"), "cancel that") is Intent.FreeForm)
+        assertEquals(Intent.AnswerCall, route(call("answer_call"), "take it", ringing))
+        // "Stop" or "please stop talking" never ends driving mode, whatever the model says; words about it do.
+        for (said in listOf("stop", "please stop talking", "I'm home", "that's all for now", "I'm done")) {
+            assertTrue("'$said' ended the session", route(call("stop_driving"), said) is Intent.FreeForm)
+        }
+        for (said in listOf("I'm done driving", "stop the driving mode", "turn off pitcrew", "end the session")) {
+            assertEquals(Intent.Stop, route(call("stop_driving"), said))
+        }
+        // The text grammar for chat models is held to the same rules.
+        val chat = router(Host(chatModel("stop_driving"))).route("please stop talking", RouterContext())
+        assertTrue(chat.intent is Intent.FreeForm)
     }
 
     @Test
@@ -294,7 +319,7 @@ class ModelIntentRouterTest {
         assertEquals(Intent.SendMessage("Priya", "hi"), route("send_message: Priya | hi"))
         assertEquals(Intent.MediaPlayQuery("Queen"), route("play_query: Queen"))
         assertEquals(Intent.WhatTime, route("time"))
-        assertEquals(Intent.Stop, route("stop_driving"))
+        assertEquals(Intent.Stop, route("stop_driving", "stop the driving mode"))
         assertEquals(Intent.MediaPause, route("PAUSE"))
     }
 

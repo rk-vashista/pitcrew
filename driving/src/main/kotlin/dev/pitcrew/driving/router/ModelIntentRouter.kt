@@ -51,7 +51,8 @@ internal class ModelIntentRouter(
         return try {
             val intent = withTimeoutOrNull(budgetMillis) {
                 val thinker = host.router() ?: return@withTimeoutOrNull null
-                if (thinker.isFunctionGemma) viaFunctions(thinker, utterance) else viaGrammar(thinker, utterance)
+                val intent = if (thinker.isFunctionGemma) viaFunctions(thinker, utterance) else viaGrammar(thinker, utterance)
+                CommandMapping.gate(intent, utterance.trim(), context)
             }
             if (intent == null) {
                 log("model routing gave nothing within ${budgetMillis} ms")

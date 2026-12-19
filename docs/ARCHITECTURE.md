@@ -167,8 +167,10 @@ What this means for the design (estimates derived from the numbers above, not me
   less RAM than the Pixel 9a is not measured yet.
 - Latency: the goal is about 1.5 s from the end of speech to the start of the reply. A rules-routed command
   fits it (transcription about 0.25 s, then a tool call and the first audio). The FunctionGemma fallback,
-  at about 0.4 to 0.7 s with the cache warm (and never more than the 2 s budget), adds that on top of the
-  transcription, so keep the rule set broad. It is an unreliable classifier: see "Routing accuracy" below.
+  at about 0.4 to 0.7 s with the cache warm, adds that on top of the transcription, and a request that
+  arrives while the declarations are still being read (the first seconds of a session) waits for that read
+  and is likely to time out at the 2 s budget, so keep the rule set broad. It is an unreliable classifier:
+  see "Routing accuracy" below.
 
 Where the numbers come from, once measured: the session's `lastTiming.captureEndToSpeakMillis` runs from the
 end of the capture to the moment the voice is asked to speak. It leaves out the 0.7 s of silence the VAD waits
@@ -289,8 +291,11 @@ other `Reasoner`s are unaffected). `LlamaReasoner` implements it:
 - A cancelled prefill keeps the chunks (512 tokens) that were completed. One chunk covers a 500-token
   prefix, so an aborted first read is lost: `ModelIntentRouter` reads the prefix in the background
   (`warmUp()` at session start, and again after a request that timed out) instead of inside the budget.
-- Numerics: the prefix and the request are evaluated in different batch shapes than a single call would,
-  so a borderline greedy choice can differ from an uncached run. Calls the model is sure about do not.
+- Numerics: reading the prefix and then the request splits the prompt in two batches where an uncached
+  call evaluates it in one, which changes floating-point rounding slightly, and this model's borderline greedy
+  choices flip with it (12 of 77 phrasings in a host run). With the split in the same place for both, the
+  cached answers were byte-identical to the uncached ones for all 77, after a different request and after a
+  cancel in the middle of decoding. So the cache itself is exact; the variation is the model's.
 
 `FunctionGemmaPrompt.buildPrefix(declarations, instruction, examples)` and `userTurn(request, primeCall)`
 split the official prompt; `prefix + userTurn(r)` equals `build(...)`. The routing prompt is in
@@ -307,5 +312,8 @@ The 270M FunctionGemma is a weak classifier for casual speech. On 82 phrasings w
 60 percent of the time, and not reliably: borderline cases flip with small numeric changes. That is why
 rules come first, and why `CommandMapping.fromCall` maps near misses (a `help` call or an unknown name for an
 utterance that mentions messages; `play_music` with a query like "something else" or "this track"; placeholder
-arguments such as `from: sender name`). Anything else it cannot name becomes `FreeForm`. Do not rely on the
-model for commands with side effects.
+arguments such as `from: sender name`). Anything else it cannot name becomes `FreeForm`. Because the call is
+primed, the model cannot decline, so for small talk it names something: `CommandMapping.gate` refuses
+`answer_call` and `reject_call` unless a call is ringing and `stop_driving` unless the words are about driving
+mode ("stop", "I'm home" and "please stop talking" never end it). What is left is harmless when wrong: a skip,
+the time, reading messages. Do not add model-routed functions with side effects.

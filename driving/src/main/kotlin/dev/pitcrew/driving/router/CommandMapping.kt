@@ -1,6 +1,7 @@
 package dev.pitcrew.driving.router
 
 import dev.pitcrew.core.intent.Intent
+import dev.pitcrew.core.intent.RouterContext
 import dev.pitcrew.runtime.llama.FunctionCall
 import dev.pitcrew.runtime.llama.FunctionDeclaration
 import dev.pitcrew.runtime.llama.FunctionExample
@@ -94,6 +95,21 @@ internal object CommandMapping {
         """^(?:some ?thing|another|different|other|new|a different|something else|anything)(?: (?:song|one|track|tune|music|else|different|new|instead))*$""",
         RegexOption.IGNORE_CASE,
     )
+
+    /** What has to be true of an utterance for the model to be believed that it means "end driving mode". */
+    private val endsDriving = Regex("""\b(?:driving|drive|pitcrew|pit crew|session|assistant)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Rules out what the model can only guess. With the call primed it cannot decline, so for "stop" or "I'm
+     * home" it will name something: a call can only be answered or declined while one rings, and driving mode
+     * is only ended by words that are about it ("stop driving", never "stop" or "please stop talking").
+     * Everything else it names is harmless to get wrong (a skip, the time, reading messages out).
+     */
+    fun gate(intent: Intent, original: String, context: RouterContext): Intent = when (intent) {
+        Intent.AnswerCall, Intent.RejectCall -> if (context.incomingCall != null) intent else Intent.FreeForm(original)
+        Intent.Stop -> if (endsDriving.containsMatchIn(original)) intent else Intent.FreeForm(original)
+        else -> intent
+    }
 
     /** Names the model has been seen to use for what [declarations] spell otherwise, plus the functions left out of it. */
     fun fromCall(call: FunctionCall, original: String): Intent {

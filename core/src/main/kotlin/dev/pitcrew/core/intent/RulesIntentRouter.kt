@@ -63,7 +63,9 @@ public class RulesIntentRouter : IntentRouter {
         // Casual phrasings, each fully anchored. "Turn it off" and the bare quiet words only mean the music when
         // something is playing; the ones with a media noun mean it anyway.
         private val soundNouns = "(?:the |my |this |that )?(?:music|song|songs|track|tracks|tunes?|radio|audio|sound|noise|playback|podcast|podcasts|media|video|playlist)"
-        private val pauseCasualRx = r("""^(?:(?:hush|shush|quiet|silence|kill|cut|mute|stop|pause) $soundNouns|(?:kill|cut|shut|switch|turn) off $soundNouns|(?:turn|switch|shut|cut|kill) $soundNouns off|(?:i need|give me|let's have|can we have|can we get)(?: some| a bit of| a little)? (?:quiet|silence|peace and quiet)|(?:be|keep it|stay) (?:quiet|silent)|that's too loud)$""")
+        private val pauseCasualRx = r("""^(?:(?:hush|shush|quiet|silence|kill|cut|mute|stop|pause) $soundNouns|(?:kill|cut|shut|switch|turn) off $soundNouns|(?:turn|switch|shut|cut|kill) $soundNouns off)$""")
+        // Said about the room, not the music, so they only count while music plays: "be quiet" is how people hush the assistant.
+        private val quietPleaseRx = r("""^(?:(?:i need|give me|let's have|can we have|can we get)(?: some| a bit of| a little)? (?:quiet|silence|peace and quiet)|(?:be|keep it|stay) (?:quiet|silent)|that's too loud)$""")
         private val turnOffRx = r("""^(?:(?:turn|switch|shut|cut|kill) (?:it|that|this) off|(?:turn|switch|shut|cut|kill) off (?:it|that|this)|kill (?:it|that))$""")
         private val anotherSongNoun = "(?:song|track|tune|one)"
         private val somethingElseRx = r("""^(?:the next(?: one| song| track| tune)|something else|something different|something new|anything else|another one|(?:a )?different (?:one|song|track|tune)|(?:play|put on|throw on|give me|let's have|let's hear)(?: me)? (?:(?:something|anything) (?:else|different|new)|another(?: (?:one|song|track|tune))?|a (?:different|new) (?:song|track|tune|one))|(?:put|throw|stick) (?:something else|anything else|another one|another song|another track|a different $anotherSongNoun) on|switch it up|change it up|mix it up|(?:i'm|i am|i was) (?:sick|tired|bored) (?:of|with) (?:this|that) $anotherSongNoun|(?:i )?(?:don't|do not) (?:like|want) (?:this|that) $anotherSongNoun|not (?:this|that) $anotherSongNoun(?: again)?|(?:this|that) $anotherSongNoun (?:sucks|is (?:bad|awful|terrible|boring)))$""")
@@ -105,7 +107,7 @@ public class RulesIntentRouter : IntentRouter {
             r("""^(?:can i (?:get|have|hear)|let's (?:hear|listen to)|let's play|give me|gimme) (?<q>(?:some |a bit of |a little |the |something by |songs by|music by).+)$"""),
         )
         private val notQuery = setOf("it", "that", "this", "again", "it again", "that again", "back", "next", "previous", "last", "something else")
-        private val queryNonMedia = r("""^(?:the )?(?:messages?|calls?|phone|call|texts?|notifications?|sound|volume|fine|nice|along|around|dead|dumb|games?|ball|football|cards|chess|tennis|golf|cricket|badminton|tricks?|pranks?|safe|hard|the fool|it (?:safe|cool|by ear)|with .*)$""")
+        private val queryNonMedia = r("""^(?:(?:some |a bit of |a little )?(?:quiet|silence|peace(?: and quiet)?)|(?:the )?(?:messages?|calls?|phone|call|texts?|notifications?|sound|volume|fine|nice|along|around|dead|dumb|games?|ball|football|cards|chess|tennis|golf|cricket|badminton|tricks?|pranks?|safe|hard|the fool|it (?:safe|cool|by ear)|with .*))$""")
 
         private val rules: List<(String, String, RouterContext) -> Pair<Intent, Float>?> = listOf(
             // Stopping the whole session comes first, so "stop driving mode" never reads as pause.
@@ -122,7 +124,7 @@ public class RulesIntentRouter : IntentRouter {
             { o, n, _ -> playQuery(o, n) },
         )
 
-        /** Bare phrases for "another song" that could also be an answer to a question: medium confidence. */
+        /** Bare phrases for "another song" that could also be an answer to a question: medium confidence, and only while music plays. */
         private val vagueElse = setOf("something else", "something different", "something new", "anything else", "another one", "different one", "change it up", "switch it up", "mix it up")
 
         /** Words that would be a plausible repeat request alone but are too vague to act on. */
@@ -206,10 +208,14 @@ public class RulesIntentRouter : IntentRouter {
             if (nextRx.matches(n)) return hit(Intent.MediaNext, STRONG)
             if (previousRx.matches(n)) return hit(Intent.MediaPrevious, if (n in setOf("back", "rewind")) MEDIUM else STRONG)
             if (pauseRx.matches(n) || pauseCasualRx.matches(n)) return hit(Intent.MediaPause, STRONG)
-            if (somethingElseRx.matches(n)) return hit(Intent.MediaNext, if (n in vagueElse) MEDIUM else STRONG)
+            if (somethingElseRx.matches(n)) {
+                // A bare "something else" could also answer a question ("what would you like to hear?"): only while music plays.
+                if (n in vagueElse) return if (c.mediaPlaying) hit(Intent.MediaNext, MEDIUM) else null
+                return hit(Intent.MediaNext, STRONG)
+            }
             if (replayRx.matches(n)) return hit(Intent.MediaPrevious, STRONG)
             // These only mean the music when it is playing: "turn it off", "I'm sick of this".
-            if (c.mediaPlaying && turnOffRx.matches(n)) return hit(Intent.MediaPause, MEDIUM)
+            if (c.mediaPlaying && (turnOffRx.matches(n) || quietPleaseRx.matches(n))) return hit(Intent.MediaPause, MEDIUM)
             if (c.mediaPlaying && sickOfThisRx.matches(n)) return hit(Intent.MediaNext, MEDIUM)
             if (bareStopRx.matches(n)) return if (c.mediaPlaying) hit(Intent.MediaPause, MEDIUM) else null
             if (playRx.matches(n)) return hit(Intent.MediaPlay, if (n == "continue" || n == "go on" || n == "play again") MEDIUM else STRONG)
