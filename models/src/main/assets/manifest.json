@@ -5,7 +5,7 @@
       "id": "parakeet-tdt-0.6b-v2-int8",
       "slot": "listener",
       "name": "Parakeet TDT 0.6B (English)",
-      "description": "Most accurate. Hears accents and punctuation well",
+      "description": "Most accurate. Adds punctuation and capitals",
       "family": "nemo-transducer",
       "quantization": "int8",
       "languages": [
@@ -28,7 +28,7 @@
       "id": "moonshine-base-en",
       "slot": "listener",
       "name": "Moonshine base (English)",
-      "description": "Fast and light. Also listens for your wake phrase",
+      "description": "Light and quick. Also listens for your wake phrase",
       "family": "moonshine",
       "quantization": "int8",
       "languages": [

@@ -21,7 +21,7 @@ internal object Phrases {
     const val NO_CALL = "No call is ringing."
     const val CANNOT_ANSWER = "I can't answer calls on this phone."
     const val STOPPING = "Stopping driving mode."
-    const val HELP = "I can read and reply to your messages, control your music, answer calls and tell the time. Say Hey Pitcrew first."
+    const val HELP = "I can read and reply to your messages, control your music, answer calls and tell the time. Say your wake phrase first."
     const val ASK_YES_NO = "Say yes to send it, or no to cancel."
     const val NEED_NOTIFICATION_ACCESS = "I need notification access to do that. Turn it on in Pitcrew settings."
     const val NEED_CALL_PERMISSION = "I need call permission to do that. Turn it on in Pitcrew settings."

@@ -144,7 +144,7 @@ private fun DriveUiState.panel(): Panel = when {
 private fun captionText(state: DriveUiState): String = when (state.visual.caption) {
     Caption.NotDriving -> stringResource(R.string.caption_not_driving)
     Caption.Loading -> stringResource(R.string.caption_loading)
-    Caption.ReadyWakeWord -> stringResource(R.string.caption_wake_word)
+    Caption.ReadyWakeWord -> stringResource(R.string.caption_wake_word, state.wakePhrase)
     Caption.ReadyPushToTalk -> stringResource(R.string.caption_push_to_talk)
     Caption.Listening -> stringResource(R.string.caption_listening)
     Caption.Transcribing -> stringResource(R.string.caption_transcribing)

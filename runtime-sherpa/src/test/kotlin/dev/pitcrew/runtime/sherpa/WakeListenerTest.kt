@@ -234,6 +234,34 @@ class WakeListenerTest {
     }
 
     @Test
+    fun aRecogniserThatThrowsCostsOneBurstNotTheListener() = runTest(StandardTestDispatcher()) {
+        val broken = ScriptedTranscriber { n, _ -> if (n == 1) error("Call load() before transcribe()") else "hey pitcrew" }
+        val h = Harness(broken, ScriptedTranscriber { _, _ -> "x" })
+        val job = play(h, frames(-1f, 1f, -1.5f, 1f, -3f))
+        advanceUntilIdle()
+        job.cancel()
+
+        assertEquals("the first burst failed, the second still woke", 1, h.events.size)
+    }
+
+    @Test
+    fun ifTheMainListenerThrowsTheWakeModelsCommandIsUsed() = runTest(StandardTestDispatcher()) {
+        val h = Harness(
+            ScriptedTranscriber { _, _ -> "hey pitcrew next song" },
+            object : Transcriber {
+                override suspend fun load(modelDir: File) = Unit
+                override suspend fun transcribe(pcm: FloatArray): String = error("released")
+                override fun release() = Unit
+            },
+        )
+        val job = play(h, frames(-1f, 2f, -3f))
+        advanceUntilIdle()
+        job.cancel()
+
+        assertEquals("next song", h.events.single().command)
+    }
+
+    @Test
     fun statsCountBurstsAndDecodes() = runTest(StandardTestDispatcher()) {
         val h = Harness(ScriptedTranscriber { _, _ -> "nothing" }, ScriptedTranscriber { _, _ -> "x" })
         val job = play(h, frames(-1f, 1f, -1f, 1f, -2f))

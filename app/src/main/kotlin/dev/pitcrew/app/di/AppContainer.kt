@@ -49,8 +49,4 @@ class AppContainer(context: Context) {
 
     /** "Test it" for the wake phrase in Settings. */
     val wakeTester: WakePhraseTester = wakePhraseTester(appContext)
-
-    /** Set when onboarding ends with "Customize", so the app opens on the Crew screen once. */
-    @Volatile
-    var startOnCrew: Boolean = false
 }

@@ -324,14 +324,14 @@ private fun DoneStep(state: OnboardingUiState, actions: OnboardingActions) {
         Text(stringResource(R.string.done_how_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
             NumberedStep(1, stringResource(R.string.done_how_start))
-            NumberedStep(2, stringResource(R.string.done_how_talk))
+            NumberedStep(2, stringResource(R.string.done_how_talk, state.wakePhrase))
             NumberedStep(3, stringResource(R.string.done_how_stop))
         }
         PitcrewCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(Spacing.M), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
                 Text(stringResource(R.string.done_examples_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 listOf(R.string.done_example_1, R.string.done_example_2, R.string.done_example_3).forEach {
-                    Text(stringResource(it), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(it, state.wakePhrase), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

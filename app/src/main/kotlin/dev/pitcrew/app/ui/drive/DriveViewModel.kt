@@ -43,20 +43,21 @@ class DriveViewModel(
         phase,
         session.transcript,
         session.crewStatus,
-        combine(models.models, settings.settings.map { it.wakeWordEnabled }.distinctUntilChanged(), permissions.state, ::Triple),
-    ) { active, phase, transcript, crewStatus, (catalogue, wakeWord, granted) ->
+        combine(models.models, settings.settings.map { it.wakeWordEnabled to it.wakePhrase }.distinctUntilChanged(), permissions.state, ::Triple),
+    ) { active, phase, transcript, crewStatus, (catalogue, wake, granted) ->
         val chips = crewChips(active, crewStatus, catalogue)
         val crewLoading = active && listOf(crewStatus.listener, crewStatus.thinker, crewStatus.voice).any { it.state == LoadState.LOADING }
         val confirming = (phase as? SessionPhase.Confirming)?.confirmation
         DriveUiState(
             active = active,
-            visual = voiceVisualOf(active, phase, crewLoading, wakeWord),
+            visual = voiceVisualOf(active, phase, crewLoading, wake.first),
             turns = if (active) recentTurns(transcript) else emptyList(),
             confirmation = confirming.takeIf { active },
             // Shown even when not driving: a start that failed leaves the session off, and the reason is the point.
             error = (phase as? SessionPhase.Failed)?.error,
             crew = chips,
             warning = driveWarning(granted, chips),
+            wakePhrase = wake.second,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DriveUiState())
 

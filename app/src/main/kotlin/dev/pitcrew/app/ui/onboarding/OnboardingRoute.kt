@@ -3,7 +3,20 @@ package dev.pitcrew.app.ui.onboarding
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import dev.pitcrew.app.ui.models.ModelsRoute
+import dev.pitcrew.app.ui.models.ModelsViewModel
+import dev.pitcrew.app.ui.theme.Spacing
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -29,6 +42,10 @@ fun OnboardingRoute(container: AppContainer, modifier: Modifier = Modifier) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     BackHandler(enabled = !state.step.first, onBack = viewModel::back)
 
+    // "Customize" shows the Crew screen inside setup; back returns to the step, and the other steps still follow.
+    var customizing by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = customizing) { customizing = false }
+
     val blocked = permissionActions.blocked
     val actions = remember(viewModel, permissionActions, context, blocked, container) {
         OnboardingActions(
@@ -37,15 +54,22 @@ fun OnboardingRoute(container: AppContainer, modifier: Modifier = Modifier) {
             onRequest = permissionActions::request,
             onOpenAppInfo = { SystemIntents.openAppInfo(context) },
             onDownloadCrew = viewModel::downloadCrew,
-            onCustomize = {
-                container.startOnCrew = true
-                viewModel.finish()
-            },
+            onCustomize = { customizing = true },
             onToggleCar = viewModel::toggleCar,
             onAddTile = { onResult -> SystemIntents.requestTile(context, R.string.tile_label, R.drawable.ic_directions_car, onResult) },
             onFinish = viewModel::finish,
             blocked = blocked,
         )
     }
-    OnboardingScreen(state, actions, modifier)
+    if (customizing) {
+        val models: ModelsViewModel = viewModel(factory = ModelsViewModel.factory(container.modelRepository))
+        Column(modifier = modifier.fillMaxSize().safeDrawingPadding()) {
+            TextButton(onClick = { customizing = false }, modifier = Modifier.padding(horizontal = Spacing.S)) {
+                Text(stringResource(R.string.crew_customize_back))
+            }
+            ModelsRoute(models, Modifier.weight(1f))
+        }
+    } else {
+        OnboardingScreen(state, actions, modifier)
+    }
 }

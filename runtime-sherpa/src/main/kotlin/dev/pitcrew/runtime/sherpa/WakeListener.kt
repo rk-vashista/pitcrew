@@ -159,7 +159,19 @@ public class WakeListener internal constructor(
         val queue = Channel<Burst>(capacity = QUEUE, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         try {
             coroutineScope {
-                val processor = launch { for (b in queue) process(b, accepting, onWake) }
+                val processor = launch {
+                    for (b in queue) {
+                        try {
+                            process(b, accepting, onWake)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // A recogniser that is not loaded or was released must cost one burst, not the app.
+                            pendingPreview = null
+                            PitcrewLog.w(TAG, "a burst could not be judged", e)
+                        }
+                    }
+                }
                 try {
                     frames.collect { segment(it, accepting, queue) }
                 } finally {
@@ -297,14 +309,21 @@ public class WakeListener internal constructor(
         val sameModel = commandTranscriber === wakeTranscriber
         // The full burst of a long utterance, or any burst with a command after the phrase, goes to the main listener.
         if (wakeText == null || (hasWords(command) && !sameModel)) {
-            val better = commandTranscriber.transcribe(audio).trim()
+            val better = try {
+                commandTranscriber.transcribe(audio).trim()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                PitcrewLog.w(TAG, "the main listener could not re-transcribe the burst", e)
+                ""
+            }
             val m = matcher.match(better)
             if (m != null) {
                 heard = better
                 match = m
                 command = m.command
             } else if (!sameModel && wakeText == null) {
-                val fallback = wakeTranscriber.transcribe(audio).trim()
+                val fallback = wakeTranscriber.transcribe(audio).trim() // may throw: process() drops the burst
                 val fm = matcher.match(fallback)
                 if (fm != null) {
                     heard = fallback

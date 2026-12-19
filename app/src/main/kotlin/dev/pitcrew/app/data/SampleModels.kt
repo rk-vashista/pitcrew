@@ -54,10 +54,10 @@ private fun available(entry: ModelEntry) = ModelState(entry, InstallState.NotIns
  */
 internal val SampleModelStates: List<ModelState> = listOf(
     installed(
-        sampleEntry("moonshine-base-en", ModelSlot.LISTENER, "Moonshine base (English)", "Fast and light. Also listens for your wake phrase", "int8", 111 * MB, 700),
+        sampleEntry("moonshine-base-en", ModelSlot.LISTENER, "Moonshine base (English)", "Light and quick. Also listens for your wake phrase", "int8", 111 * MB, 700),
         isDefault = true,
     ),
-    available(sampleEntry("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet TDT 0.6B (English)", "Most accurate. Hears accents and punctuation well", "int8", 482 * MB, 2_500)),
+    available(sampleEntry("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet TDT 0.6B (English)", "Most accurate. Adds punctuation and capitals", "int8", 482 * MB, 2_500)),
     installed(
         sampleEntry("functiongemma-270m-it-q4km", ModelSlot.THINKER, "FunctionGemma 270M", "Tiny and fast. Built for commands", "Q4_K_M", 253 * MB, 600),
         isDefault = true,
@@ -76,8 +76,8 @@ internal val SampleModelStates: List<ModelState> = listOf(
 
 /** The recommended crew as the real manifest lists it, nothing installed, for previews and tests. */
 internal val SampleStarterStates: List<ModelState> = listOf(
-    available(sampleEntry("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet TDT 0.6B (English)", "Most accurate. Hears accents and punctuation well", "int8", 482_440_461L, 2_500)),
-    available(sampleEntry("moonshine-base-en", ModelSlot.LISTENER, "Moonshine base (English)", "Fast and light. Also listens for your wake phrase", "int8", 111_266_225L, 700)),
+    available(sampleEntry("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet TDT 0.6B (English)", "Most accurate. Adds punctuation and capitals", "int8", 482_440_461L, 2_500)),
+    available(sampleEntry("moonshine-base-en", ModelSlot.LISTENER, "Moonshine base (English)", "Light and quick. Also listens for your wake phrase", "int8", 111_266_225L, 700)),
     available(sampleEntry("functiongemma-270m-it-q4km", ModelSlot.THINKER, "FunctionGemma 270M", "Tiny and fast. Built for commands", "Q4_K_M", 253_127_904L, 600)),
     available(sampleEntry("gemma-3-1b-it-q4km", ModelSlot.THINKER, "Gemma 3 1B", "A smarter thinker for open questions. Larger and slower", "Q4_K_M", 806_058_272L, 1_600)),
     available(sampleEntry("piper-en-us-amy-medium", ModelSlot.VOICE, "Piper Amy (US English)", "Clear and friendly", "fp32", 67_223_746L, 500)),

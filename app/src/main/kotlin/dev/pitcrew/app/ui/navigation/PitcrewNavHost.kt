@@ -15,7 +15,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,10 +74,6 @@ fun NavHostController.navigateTopLevel(destination: Destination) {
 @Composable
 fun PitcrewNavHost(container: AppContainer, modifier: Modifier = Modifier) {
     val navController = rememberNavController()
-    // Onboarding's "Customize" asks to start on Crew; it is read once, when this graph is first composed.
-    val start = remember {
-        (if (container.startOnCrew) Destination.Crew else Destination.Drive).also { container.startOnCrew = false }
-    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val showBottomBar = Destination.entries.any { top -> currentDestination?.hierarchy?.any { it.route == top.route } == true }
@@ -100,7 +95,7 @@ fun PitcrewNavHost(container: AppContainer, modifier: Modifier = Modifier) {
         val motion = PitcrewTheme.motion
         NavHost(
             navController = navController,
-            startDestination = start.route,
+            startDestination = Destination.Drive.route,
             modifier = Modifier.padding(bottomPadding).consumeWindowInsets(bottomPadding),
             enterTransition = { fadeIn(motion.micro()) },
             exitTransition = { fadeOut(motion.micro()) },

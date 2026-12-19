@@ -56,7 +56,7 @@ internal object RetiredModels {
         for (slot in cleared) {
             if (slot !in ModelSlot.entries) continue
             val replacement = manifest.models.firstOrNull { it.slot == slot && store.installedSizeBytes(it.id) != null } ?: continue
-            defaults.set(slot, replacement.id)
+            defaults.setIfAbsent(slot, replacement.id) // automatic, so the recommended listener can still take over
             promoted[slot] = replacement.id
             log("${replacement.id} is now the default ${slot.name.lowercase()}")
         }

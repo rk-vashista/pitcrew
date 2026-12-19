@@ -72,6 +72,7 @@
     <string name="crew_step_continue_background">Continue while downloading</string>
     <string name="crew_step_installed">Installed</string>
     <string name="crew_step_customize">Customize</string>
+    <string name="crew_customize_back">Back to setup</string>
     <string name="crew_step_skip">Skip for now</string>
 
     <string name="mic_title">Let Pitcrew hear you</string>
@@ -114,12 +115,12 @@
     <string name="done_title">You are ready</string>
     <string name="done_how_title">How it works</string>
     <string name="done_how_start">Tap Start driving, then put the phone away.</string>
-    <string name="done_how_talk">Say “Hey Pitcrew”, press your headset button, or just answer when Pitcrew speaks.</string>
+    <string name="done_how_talk">Say “%1$s”, press your headset button, or just answer when Pitcrew speaks.</string>
     <string name="done_how_stop">Say “stop driving” when you arrive.</string>
     <string name="done_examples_title">Try saying</string>
-    <string name="done_example_1">“Hey Pitcrew, read my messages”</string>
-    <string name="done_example_2">“Hey Pitcrew, next song”</string>
-    <string name="done_example_3">“Hey Pitcrew, answer”</string>
+    <string name="done_example_1">“%1$s, read my messages”</string>
+    <string name="done_example_2">“%1$s, next song”</string>
+    <string name="done_example_3">“%1$s, answer”</string>
     <string name="done_tile_title">Add the Quick Settings tile</string>
     <string name="done_tile_body">Start driving from the notification shade without opening the app.</string>
     <string name="done_tile_add">Add tile</string>
@@ -151,7 +152,7 @@
 
     <string name="caption_not_driving">Ready when you are</string>
     <string name="caption_loading">Waking the crew</string>
-    <string name="caption_wake_word">Say “Hey Pitcrew”</string>
+    <string name="caption_wake_word">Say “%1$s”</string>
     <string name="caption_push_to_talk">Hold to talk</string>
     <string name="caption_listening">Listening…</string>
     <string name="caption_transcribing">Got it…</string>

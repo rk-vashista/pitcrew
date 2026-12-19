@@ -13,6 +13,7 @@ import dev.pitcrew.app.system.BondedDevices
 import dev.pitcrew.app.system.PermissionsRepository
 import dev.pitcrew.app.system.PermissionsState
 import dev.pitcrew.core.settings.CarDevice
+import dev.pitcrew.core.wake.WakePhrase
 import dev.pitcrew.core.settings.SettingsStore
 import dev.pitcrew.models.ModelRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -39,6 +40,8 @@ data class OnboardingUiState(
     /** Paired Bluetooth devices, empty until the Bluetooth permission is granted. */
     val pairedDevices: List<CarDevice> = emptyList(),
     val selectedCars: Set<CarDevice> = emptySet(),
+    /** The user's wake phrase, for the examples on the last step. */
+    val wakePhrase: String = WakePhrase.DEFAULT,
 )
 
 /**
@@ -76,6 +79,7 @@ class OnboardingViewModel(
             crew = crew,
             pairedDevices = paired,
             selectedCars = current.carDevices,
+            wakePhrase = current.wakePhrase,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), OnboardingUiState())
 
