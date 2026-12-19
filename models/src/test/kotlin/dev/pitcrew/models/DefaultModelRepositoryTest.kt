@@ -1,6 +1,9 @@
 package dev.pitcrew.models
 
 import dev.pitcrew.core.ModelSlot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -16,6 +19,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class DefaultModelRepositoryTest {
     @get:Rule
@@ -145,6 +151,25 @@ class DefaultModelRepositoryTest {
         assertEquals(null, defaults.get(ModelSlot.LISTENER))
         assertFalse(states().getValue("ears").isDefault)
         assertEquals(listOf("ears"), downloader.cancelled)
+    }
+
+    @Test
+    fun `delete waits for the model's lock before removing its files`() = runBlocking {
+        install("ears")
+        val holding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = thread { ModelLocks.withLock("ears") { holding.countDown(); release.await() } }
+        assertTrue(holding.await(5, TimeUnit.SECONDS))
+
+        val deleting = async(Dispatchers.Default) { repository.delete("ears") }
+        delay(200)
+        assertTrue(deleting.isActive)
+        assertTrue(store.installedSizeBytes("ears") != null)
+
+        release.countDown()
+        withTimeout(5_000) { deleting.await() }
+        holder.join()
+        assertEquals(null, store.installedSizeBytes("ears"))
     }
 
     @Test

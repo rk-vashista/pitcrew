@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 /** Combines the manifest, what is on disk, the downloader's progress and the chosen defaults. */
@@ -47,7 +48,8 @@ internal class DefaultModelRepository(
     override suspend fun delete(id: String) {
         val entry = entryOf(id)
         downloader.cancel(id)
-        withContext(Dispatchers.IO) { store.delete(id) }
+        // Waits for an install that is still winding down; the lock is blocking, so stay off Main.
+        runInterruptible(Dispatchers.IO) { ModelLocks.withLock(id) { store.delete(id) } }
         defaults.clear(entry.slot, id)
         localChanges.update { it + 1 }
     }
