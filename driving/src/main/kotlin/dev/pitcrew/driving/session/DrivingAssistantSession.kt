@@ -12,7 +12,6 @@ import dev.pitcrew.core.intent.Confirmation
 import dev.pitcrew.core.intent.RouteSource
 import dev.pitcrew.core.intent.RouterContext
 import dev.pitcrew.core.log.PitcrewLog
-import dev.pitcrew.core.settings.MessageReadMode
 import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.tools.FailureReason
 import dev.pitcrew.core.tools.IncomingCall
@@ -20,6 +19,9 @@ import dev.pitcrew.core.tools.IncomingMessage
 import dev.pitcrew.core.tools.Requirement
 import dev.pitcrew.core.tools.ToolResult
 import dev.pitcrew.core.tools.Toolbox
+import dev.pitcrew.driving.announce.AnnouncementPlanner
+import dev.pitcrew.driving.announce.Plan
+import dev.pitcrew.driving.announce.ReadOffer
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +59,10 @@ internal class DrivingAssistantSession(
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val log: SessionLog = SessionLog.None,
     private val onStopDriving: () -> Unit = {},
+    /** How long a burst of messages is collected before it is announced as one. */
+    private val messageSettleMillis: Long = MESSAGE_SETTLE_MILLIS,
+    /** True for Pitcrew's own debug test messages, the only message text that may reach a (debug) log. */
+    private val isOwnTestMessage: (IncomingMessage) -> Boolean = { false },
 ) : AssistantSession {
     private val _state = MutableStateFlow<AssistantState>(AssistantState.Idle)
     private val _transcript = MutableStateFlow<List<Turn>>(emptyList())
@@ -80,6 +86,16 @@ internal class DrivingAssistantSession(
     private var lastMessage: IncomingMessage? = null
     private var notifiedMissing = emptySet<Requirement>()
     private val queue = ArrayDeque<Announcement>()
+    private val planner = AnnouncementPlanner(engines.summarizer)
+
+    // New messages wait here for the settle window, so a burst is announced once. Not part of any turn.
+    private val pendingMessages = ArrayList<IncomingMessage>()
+    private var settleJob: Job? = null
+    private var burstStartedAt = 0L
+
+    // Who the last read-out covered when it covered several conversations, so "reply" asks instead of guessing.
+    private var replyAmbiguity: List<String> = emptyList()
+    private var loggableContext = false
 
     /** Latency of the most recent turn, for the diagnostics and the device tests. */
     @Volatile
@@ -101,15 +117,16 @@ internal class DrivingAssistantSession(
         /** "Reply to Rahul" was said without text; the next utterance is the text. */
         data class ReplyText(val target: IncomingMessage) : Awaiting
 
-        /** "Message from Rahul. Read it?" */
-        data class ReadOffer(val message: IncomingMessage) : Awaiting
+        /** "Message from Rahul. Read it?", "Want me to read it all?", "Keep going?" */
+        data class ReadOffer(val offer: dev.pitcrew.driving.announce.ReadOffer) : Awaiting
 
         /** "Call from Rahul. Answer?" */
         data object CallOffer : Awaiting
     }
 
     private sealed interface Announcement {
-        data class Message(val message: IncomingMessage) : Announcement
+        /** The messages collected in [pendingMessages], announced together. */
+        data object Messages : Announcement
 
         data class Call(val call: IncomingCall) : Announcement
     }
@@ -157,6 +174,9 @@ internal class DrivingAssistantSession(
             toolJobs = emptyList()
             clearAwaiting()
             queue.clear()
+            settleJob?.cancel()
+            settleJob = null
+            pendingMessages.clear()
             activeCapture?.cancel()
             engines.speaker.stop()
             engines.loader.unload { _crew.value = it }
@@ -239,7 +259,7 @@ internal class DrivingAssistantSession(
             startTurn {
                 when (pending) {
                     is Awaiting.Confirm -> resolveConfirmation(accepted)
-                    is Awaiting.ReadOffer -> if (accepted) readOffered(pending.message) else dismissOffer()
+                    is Awaiting.ReadOffer -> if (accepted) acceptOffer(pending.offer) else declineOffer(pending.offer)
                     Awaiting.CallOffer -> if (accepted) answerCall() else dismissOffer()
                     is Awaiting.ReplyText -> {
                         clearAwaiting()
@@ -420,7 +440,8 @@ internal class DrivingAssistantSession(
         // Pitcrew's own question ends in "Send it?", "Read it?" or "Answer?". Over a car speaker its tail can still
         // be in the air when the follow-up microphone opens, and the bare verb would read as a yes. Ignore an
         // utterance that is only the question's own last words, heard straight after it.
-        if (source == Source.FOLLOW_UP && echoesQuestion(text) && Confirmation.parse(text, verbOf(pending)) == Confirmation.YES) {
+        val guarded = pending !is Awaiting.ReadOffer || pending.offer.echoGuard
+        if (guarded && source == Source.FOLLOW_UP && echoesQuestion(text) && Confirmation.parse(text, verbOf(pending)) == Confirmation.YES) {
             log.log("ignored an echo of the question")
             if (pending is Awaiting.Confirm) {
                 if (pending.attempts >= 1) {
@@ -467,10 +488,11 @@ internal class DrivingAssistantSession(
                 return true
             }
             is Awaiting.ReadOffer -> {
-                when (Confirmation.parse(text, "read")) {
-                    Confirmation.YES -> readOffered(pending.message)
-                    Confirmation.NO -> dismissOffer()
-                    Confirmation.UNKNOWN -> {
+                val answer = Confirmation.parse(text, "read")
+                when {
+                    answer == Confirmation.YES || pending.offer.accepts(text) -> acceptOffer(pending.offer)
+                    answer == Confirmation.NO -> declineOffer(pending.offer)
+                    else -> {
                         clearAwaiting()
                         return false
                     }
@@ -589,32 +611,43 @@ internal class DrivingAssistantSession(
             return
         }
         val all = tools.messages.unread()
-        val matching = if (from == null) all else all.filter { it.matches(from) }
-        if (matching.isEmpty()) {
-            // "What did he say" with nothing unread: fall back to the last message heard.
-            val last = lastMessage?.takeIf { from == null || it.matches(from) }
-            if (last != null && last.text.isNotBlank() && from == null) {
-                say(Phrases.read(last), ActionSummary(Phrases.who(last), ActionKind.READ_MESSAGES), expectAnswer = true)
-                return
-            }
-            say(if (from == null) Phrases.NO_MESSAGES else "No new messages from $from.")
+        loggableContext = all.isNotEmpty() && all.all(isOwnTestMessage)
+        val plan = planner.onDemand(all, from)
+        if (plan != null) {
+            speakPlan(plan)
             return
         }
-        val shown = matching.takeLast(MAX_READ)
-        val intro = if (matching.size > 1) Phrases.count(matching.size) + " " else ""
-        val body = shown.joinToString(" ") { Phrases.read(it) }
-        val more = if (matching.size > shown.size) " And ${matching.size - shown.size} more." else ""
-        lastMessage = shown.last()
-        say(intro + body + more, ActionSummary(Phrases.who(shown.last()), ActionKind.READ_MESSAGES), expectAnswer = true)
+        // "What did he say" with nothing unread: fall back to the last message heard.
+        val last = lastMessage?.takeIf { from == null || it.matches(from) }
+        if (last != null && last.text.isNotBlank() && from == null) {
+            speakPlan(planner.again(last))
+            return
+        }
+        say(if (from == null) Phrases.NO_MESSAGES else "No new messages from $from.")
     }
 
     private fun IncomingMessage.matches(name: String): Boolean =
         sender.contains(name, ignoreCase = true) || conversationTitle?.contains(name, ignoreCase = true) == true
 
-    private suspend fun readOffered(message: IncomingMessage) {
+    /** Speaks [plan]: remembers what "reply" now refers to, holds its question open, and listens for the answer. */
+    private suspend fun speakPlan(plan: Plan) {
+        lastMessage = plan.focus
+        replyAmbiguity = if (plan.focus == null) plan.ambiguous else emptyList()
+        plan.offer?.let { awaiting = Awaiting.ReadOffer(it) }
+        // Only Pitcrew's own debug test messages may be logged, and only in a debuggable build.
+        if (loggableContext) PitcrewLog.d(PitcrewLog.SESSION, "spoke: ${plan.text}")
+        say(plan.text, plan.action, expectAnswer = plan.expectAnswer || plan.offer != null)
+    }
+
+    private suspend fun acceptOffer(offer: ReadOffer) {
         clearAwaiting()
-        lastMessage = message
-        say(Phrases.read(message), ActionSummary(Phrases.who(message), ActionKind.READ_MESSAGES), expectAnswer = true)
+        speakPlan(offer.accept())
+    }
+
+    private suspend fun declineOffer(offer: ReadOffer) {
+        clearAwaiting()
+        val next = offer.decline
+        if (next == null) say(Phrases.OKAY) else speakPlan(next())
     }
 
     private suspend fun dismissOffer() {
@@ -623,12 +656,23 @@ internal class DrivingAssistantSession(
     }
 
     private suspend fun reply(intent: VoiceIntent.Reply) {
+        if (intent.to == null && replyAmbiguity.isNotEmpty()) {
+            askWhoToReply()
+            return
+        }
         val target = replyTarget(intent.to)
         if (target == null) {
             say(Phrases.NO_MESSAGE_TO_REPLY)
             return
         }
         beginReply(target, intent.text)
+    }
+
+    /** The last read-out covered several chats, and a reply to the wrong one would go to the wrong person. */
+    private suspend fun askWhoToReply() {
+        val names = replyAmbiguity
+        val options = if (names.size <= 1) names.joinToString() else names.dropLast(1).joinToString(", ") + " or " + names.last()
+        say("Who should I reply to, $options?", expectAnswer = true)
     }
 
     private suspend fun sendMessage(intent: VoiceIntent.SendMessage) {
@@ -752,10 +796,7 @@ internal class DrivingAssistantSession(
         val jobs = ArrayList<Job>()
         jobs += scope.launch {
             tools.messages.incoming.collect { message ->
-                if (settings.value.announceMessages && drivingMode) {
-                    queue.addLast(Announcement.Message(message))
-                    pump()
-                }
+                if (settings.value.announceMessages && drivingMode) collectMessage(message)
             }
         }
         jobs += scope.launch {
@@ -770,6 +811,35 @@ internal class DrivingAssistantSession(
             }
         }
         toolJobs = jobs
+    }
+
+    /**
+     * Holds [message] for the settle window, which restarts with each new message but never runs past
+     * [MAX_BURST_MILLIS] from the first, then queues one announcement for everything collected. The timer is its own
+     * job: pressing Talk cancels the running turn, not the burst.
+     */
+    private fun collectMessage(message: IncomingMessage) {
+        val now = clock.elapsedMillis()
+        if (pendingMessages.isEmpty()) burstStartedAt = now
+        pendingMessages += message
+        if (pendingMessages.size > MAX_PENDING) pendingMessages.removeAt(0)
+        val wait = minOf(messageSettleMillis, maxOf(0L, burstStartedAt + MAX_BURST_MILLIS - now))
+        settleJob?.cancel()
+        settleJob = scope.launch {
+            delay(wait)
+            settleJob = null
+            flushMessages()
+        }
+    }
+
+    private fun flushMessages() {
+        if (!started || !drivingMode) {
+            pendingMessages.clear()
+            return
+        }
+        if (pendingMessages.isEmpty()) return
+        if (queue.none { it is Announcement.Messages }) queue.addLast(Announcement.Messages)
+        pump()
     }
 
     /** Starts the next queued announcement when nothing else is happening. */
@@ -794,19 +864,22 @@ internal class DrivingAssistantSession(
                 append(TurnRole.SYSTEM_EVENT, summary, ActionSummary(summary, ActionKind.CALL))
                 say(text, expectAnswer = true, recordTurn = false)
             }
-            is Announcement.Message -> {
-                val m = a.message
-                lastMessage = m
-                when (settings.value.readMessageBody) {
-                    MessageReadMode.ALWAYS -> say(Phrases.read(m), ActionSummary(Phrases.who(m), ActionKind.READ_MESSAGES), expectAnswer = true)
-                    MessageReadMode.ASK_FIRST -> {
-                        awaiting = Awaiting.ReadOffer(m)
-                        say(Phrases.askFirst(m), expectAnswer = true)
-                    }
-                    MessageReadMode.SENDER_ONLY -> say(Phrases.senderOnly(m), expectAnswer = true)
-                }
-            }
+            Announcement.Messages -> announceMessages()
         }
+    }
+
+    /** Announces what the settle window collected, as one: a burst, a group, several chats or a single message. */
+    private suspend fun announceMessages() {
+        val collected = pendingMessages.toList()
+        pendingMessages.clear()
+        // Drop what the user has dismissed or read in the app while it waited in the queue.
+        val showing = collected.map { it.key }.distinct().filter { key -> runCatching { tools.messages.isShowing(key) }.getOrDefault(true) }.toSet()
+        val batch = collected.filter { it.key in showing }
+        if (batch.isEmpty()) return
+        loggableContext = batch.all(isOwnTestMessage)
+        setActive(AssistantState.Thinking)
+        val plan = planner.announce(batch, settings.value.readMessageBody) ?: return
+        speakPlan(plan)
     }
 
     // ---------------------------------------------------------------- speaking
@@ -890,6 +963,13 @@ internal class DrivingAssistantSession(
         const val MAX_READ = 3
         const val CONFIRM_TIMEOUT_MILLIS = 20_000L
         const val SETTLE_MILLIS = 250L
+
+        /** How long after a message arrives to wait for the rest of a burst. */
+        const val MESSAGE_SETTLE_MILLIS = 2_500L
+
+        /** A burst is announced at the latest this long after its first message, however chatty the group. */
+        const val MAX_BURST_MILLIS = 8_000L
+        const val MAX_PENDING = 50
         const val CONFIDENT = 0.7f
         const val MAX_ECHO_WORDS = 3
         private val SPOKEN_MEDIA_FAILURES = setOf(FailureReason.FAILED, FailureReason.NOT_SUPPORTED)
