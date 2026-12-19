@@ -2,8 +2,9 @@ package dev.pitcrew.models
 
 import dev.pitcrew.core.ModelSlot
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -98,6 +99,6 @@ public object ModelSlotSerializer : KSerializer<ModelSlot> {
     override fun deserialize(decoder: Decoder): ModelSlot {
         val name = decoder.decodeString()
         return ModelSlot.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
-            ?: throw IllegalArgumentException("Unknown model slot: $name")
+            ?: throw SerializationException("Unknown model slot: $name")
     }
 }
