@@ -11,6 +11,7 @@ import dev.pitcrew.core.assistant.TurnRole
 import dev.pitcrew.core.intent.Confirmation
 import dev.pitcrew.core.intent.RouteSource
 import dev.pitcrew.core.intent.RouterContext
+import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.core.settings.MessageReadMode
 import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.tools.FailureReason
@@ -113,7 +114,12 @@ internal class DrivingAssistantSession(
         data class Call(val call: IncomingCall) : Announcement
     }
 
-    private enum class Source { PUSH_TO_TALK, WAKE_WORD, FOLLOW_UP }
+    /**
+     * What started the listen. Only [WAKE_WORD] may pull audio from just before the capture: after the wake
+     * word nothing of Pitcrew's own is playing, whereas [TALK] can interrupt its speech and [FOLLOW_UP]
+     * starts right after it.
+     */
+    private enum class Source { PUSH_TO_TALK, WAKE_WORD, TALK, FOLLOW_UP }
 
     /** Times for one turn, in milliseconds. */
     data class TurnTiming(
@@ -168,6 +174,7 @@ internal class DrivingAssistantSession(
 
     /** Shows [message] as the session state, for failures outside a turn such as a missing permission. */
     fun reportError(message: String, recoverable: Boolean) {
+        PitcrewLog.w(PitcrewLog.SESSION, "error shown to the user: $message")
         scope.launch { _state.value = AssistantState.Error(message, recoverable) }
     }
 
@@ -211,7 +218,7 @@ internal class DrivingAssistantSession(
 
     /** Talk pressed on a notification or headset: starts a turn, interrupting speech. */
     fun onTalk() {
-        scope.launch { startTurn { listenTurn(Source.WAKE_WORD) } }
+        scope.launch { startTurn { listenTurn(Source.TALK) } }
     }
 
     override fun cancel() {
@@ -312,9 +319,11 @@ internal class DrivingAssistantSession(
     private suspend fun listenTurn(source: Source) {
         val followUp = settings.value.followUpSeconds
         val noSpeech = if (source == Source.FOLLOW_UP) followUp.toFloat() else null
+        val options = captureOptions(source)
+        PitcrewLog.i(PitcrewLog.SESSION, "listening ($source, silence ${options.silenceSeconds} s, pre-roll ${options.preRollSeconds} s)")
         setActive(AssistantState.Listening(0f))
         engines.cues.listeningStarted()
-        val handle = engines.capturer.begin(scope, noSpeech)
+        val handle = engines.capturer.begin(scope, noSpeech, options)
         activeCapture = handle
         if (releaseRequested) handle.finish()
         val levels = scope.launch {
@@ -333,16 +342,32 @@ internal class DrivingAssistantSession(
             engines.cues.listeningEnded()
         }
         val endOfSpeech = clock.elapsedMillis()
-        if (!heard.speech) return
+        if (!heard.speech) {
+            PitcrewLog.i(PitcrewLog.SESSION, "no speech heard ($source)")
+            engines.utterances.record(heard.pcm, "")
+            // A follow-up that nobody answers is normal. Anything the user started on purpose deserves a word.
+            if (source != Source.FOLLOW_UP) say(Phrases.NOT_UNDERSTOOD)
+            return
+        }
         setActive(AssistantState.Transcribing)
         val text = engines.transcriber.transcribe(heard.pcm).trim()
         val transcribed = clock.elapsedMillis()
+        PitcrewLog.i(PitcrewLog.SESSION, "transcribed ${"%.1f".format(heard.pcm.size / 16_000f)} s of audio in ${transcribed - endOfSpeech} ms, ${text.length} characters")
+        PitcrewLog.user(PitcrewLog.SESSION) { "heard: \"$text\"" }
+        engines.utterances.record(heard.pcm, text)
         if (text.isEmpty()) {
             if (source != Source.FOLLOW_UP) say(Phrases.NOT_UNDERSTOOD)
             return
         }
         append(TurnRole.USER, text)
         handleText(text, userSpokeAt = endOfSpeech, transcribeMillis = transcribed - endOfSpeech, source = source)
+    }
+
+    /** A yes or no ends sooner than a command. Only the wake word may include the audio just before it. */
+    private fun captureOptions(source: Source): CaptureOptions = when {
+        source == Source.WAKE_WORD -> CaptureOptions.AfterWakeWord
+        source == Source.FOLLOW_UP && awaiting.let { it is Awaiting.Confirm || it is Awaiting.ReadOffer || it === Awaiting.CallOffer } -> CaptureOptions.Answer
+        else -> CaptureOptions.Command
     }
 
     /** Listens once more after Pitcrew asked something, without needing the wake word. */
@@ -531,7 +556,10 @@ internal class DrivingAssistantSession(
     private suspend fun media(ok: String, call: suspend () -> ToolResult) {
         when (val result = call()) {
             ToolResult.Success -> say(ok, ActionSummary(ok.trimEnd('.'), ActionKind.MEDIA))
-            is ToolResult.Failure -> say(failureText(result, "media"))
+            // The media tool words its own failures ("Apple Music didn't respond."), because only it knows which app and why.
+            is ToolResult.Failure -> say(
+                result.message.takeIf { it.isNotBlank() && result.reason in SPOKEN_MEDIA_FAILURES } ?: failureText(result, "media"),
+            )
         }
     }
 
@@ -864,5 +892,6 @@ internal class DrivingAssistantSession(
         const val SETTLE_MILLIS = 250L
         const val CONFIDENT = 0.7f
         const val MAX_ECHO_WORDS = 3
+        private val SPOKEN_MEDIA_FAILURES = setOf(FailureReason.FAILED, FailureReason.NOT_SUPPORTED)
     }
 }

@@ -139,7 +139,15 @@ internal class ModelIntentRouter(
         if (!settings.value.useThinker) return
         try {
             val thinker = host.router()?.takeIf { it.isFunctionGemma } ?: return
-            ensurePrepared(thinker).join()
+            val prep = ensurePrepared(thinker)
+            try {
+                prep.join()
+            } catch (e: CancellationException) {
+                // Whoever asked for the warm-up is gone, usually because the session is stopping. The
+                // preparation runs on its own scope, so stop it too; what it read so far stays cached.
+                prep.cancel()
+                throw e
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

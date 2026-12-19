@@ -47,13 +47,14 @@ private fun PendingAction.toConfirmation(): Confirmation = when (this) {
 /**
  * Chooses the orb and caption.
  *
- * @param active a driving session is running. Otherwise the orb is "off" whatever the session says.
+ * @param active a driving session is running. Otherwise the orb is "off", unless the session reports an error:
+ *   a start that failed leaves the session off, and the reason must show.
  * @param crewLoading some crew member is still being read into memory.
  * @param wakeWordEnabled whether "Hey Pitcrew" is how the user talks, which decides the idle caption.
  */
 fun voiceVisualOf(active: Boolean, phase: SessionPhase, crewLoading: Boolean, wakeWordEnabled: Boolean): VoiceVisual = when {
-    !active -> VoiceVisual(OrbPhase.Off, Caption.NotDriving)
     phase is SessionPhase.Failed -> VoiceVisual(OrbPhase.Error, Caption.Error)
+    !active -> VoiceVisual(OrbPhase.Off, Caption.NotDriving)
     crewLoading && phase == SessionPhase.Idle -> VoiceVisual(OrbPhase.Working, Caption.Loading)
     else -> when (phase) {
         SessionPhase.Idle -> VoiceVisual(OrbPhase.Ready, if (wakeWordEnabled) Caption.ReadyWakeWord else Caption.ReadyPushToTalk)

@@ -53,7 +53,8 @@ class DriveViewModel(
             visual = voiceVisualOf(active, phase, crewLoading, wakeWord),
             turns = if (active) recentTurns(transcript) else emptyList(),
             confirmation = confirming.takeIf { active },
-            error = (phase as? SessionPhase.Failed)?.error.takeIf { active },
+            // Shown even when not driving: a start that failed leaves the session off, and the reason is the point.
+            error = (phase as? SessionPhase.Failed)?.error,
             crew = chips,
             warning = driveWarning(granted, chips),
         )

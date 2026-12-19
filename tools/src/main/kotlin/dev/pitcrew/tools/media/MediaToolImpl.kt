@@ -9,12 +9,14 @@ import android.media.session.PlaybackState
 import android.os.Bundle
 import android.view.KeyEvent
 import dev.pitcrew.core.tools.FailureReason
+import dev.pitcrew.core.tools.MediaKeyGate
 import dev.pitcrew.core.tools.MediaTool
 import dev.pitcrew.core.tools.NowPlaying
 import dev.pitcrew.core.tools.Requirement
 import dev.pitcrew.core.tools.ToolResult
 import dev.pitcrew.tools.notifications.NotificationParser
 import dev.pitcrew.tools.notifications.PitcrewNotificationListener
+import kotlinx.coroutines.delay
 
 /**
  * [MediaTool] over the other apps' media sessions. Listing them needs an enabled notification
@@ -34,41 +36,51 @@ internal class MediaToolImpl(private val context: Context, private val hasAccess
         data object Denied : Lookup
     }
 
-    private fun lookup(): Lookup {
-        if (!hasAccess()) return Lookup.Denied
-        val controllers = try {
+    /** The active sessions, most important first, or null without notification access. */
+    private fun controllers(): List<MediaController>? {
+        if (!hasAccess()) return null
+        return try {
             manager.getActiveSessions(listener)
         } catch (_: SecurityException) {
-            return Lookup.Denied
+            null
         }
-        val info = controllers.map { SessionInfo(it.packageName, it.playbackState?.state.isPlaying()) }
+    }
+
+    private fun lookup(): Lookup {
+        val controllers = controllers() ?: return Lookup.Denied
+        val info = controllers.map { SessionInfo(it.packageName, it.playbackState?.state.isPlaying(), hasState = it.playbackState != null) }
         val index = MediaSelection.pick(info, app.packageName) ?: return Lookup.NoSession
         return Lookup.Found(controllers[index])
     }
 
-    private fun Int?.isPlaying() = this == PlaybackState.STATE_PLAYING || this == PlaybackState.STATE_BUFFERING
+    private fun Int?.isPlaying() = MediaActions.isPlaying(this)
 
-    private inline fun control(noSession: () -> ToolResult = { notFound() }, block: (MediaController) -> Unit): ToolResult =
-        when (val found = lookup()) {
-            Lookup.Denied -> ToolResult.Failure(FailureReason.PERMISSION_MISSING, "Notification access is off")
-            Lookup.NoSession -> noSession()
-            is Lookup.Found -> try {
-                block(found.controller)
-                ToolResult.Success
-            } catch (e: RuntimeException) {
-                ToolResult.Failure(FailureReason.FAILED, "The media app did not respond")
-            }
-        }
+    private val commander = MediaCommander(
+        sessions = { controllers().orEmpty().map { ControllerPort(it, NotificationParser.labelOf(app, it.packageName), audio) } },
+        ownPackage = app.packageName,
+    )
+
+    private suspend fun run(command: MediaCommand): ToolResult {
+        if (!hasAccess()) return ToolResult.Failure(FailureReason.PERMISSION_MISSING, "Notification access is off")
+        return commander.execute(command)
+    }
 
     private fun notFound() = ToolResult.Failure(FailureReason.NOT_FOUND, "Nothing is playing")
 
-    override suspend fun play(): ToolResult = control(noSession = { dispatchKey(KeyEvent.KEYCODE_MEDIA_PLAY) }) { it.transportControls.play() }
+    override suspend fun play(): ToolResult {
+        val result = run(MediaCommand.PLAY)
+        // With no session at all a media key wakes whichever app played last. Best effort, and checked like the rest.
+        if (result is ToolResult.Failure && result.reason == FailureReason.NOT_FOUND && hasAccess() && controllers().orEmpty().none { it.packageName != app.packageName }) {
+            return wakeLastPlayer()
+        }
+        return result
+    }
 
-    override suspend fun pause(): ToolResult = control { it.transportControls.pause() }
+    override suspend fun pause(): ToolResult = run(MediaCommand.PAUSE)
 
-    override suspend fun next(): ToolResult = control { it.transportControls.skipToNext() }
+    override suspend fun next(): ToolResult = run(MediaCommand.NEXT)
 
-    override suspend fun previous(): ToolResult = control { it.transportControls.skipToPrevious() }
+    override suspend fun previous(): ToolResult = run(MediaCommand.PREVIOUS)
 
     override suspend fun playFromSearch(query: String): ToolResult {
         val found = lookup()
@@ -77,23 +89,33 @@ internal class MediaToolImpl(private val context: Context, private val hasAccess
         val actions = found.controller.playbackState?.actions ?: 0L
         // Apps that cannot search say so in their supported actions; do not pretend.
         if (actions != 0L && actions and PlaybackState.ACTION_PLAY_FROM_SEARCH == 0L) {
-            return ToolResult.Failure(FailureReason.NOT_SUPPORTED, "That app cannot search")
+            return ToolResult.Failure(FailureReason.NOT_SUPPORTED, "${NotificationParser.labelOf(app, found.controller.packageName)} can't search.")
         }
         return try {
             found.controller.transportControls.playFromSearch(query, Bundle.EMPTY)
             ToolResult.Success
         } catch (e: RuntimeException) {
-            ToolResult.Failure(FailureReason.FAILED, "The media app did not respond")
+            ToolResult.Failure(FailureReason.FAILED, "${NotificationParser.labelOf(app, found.controller.packageName)} didn't respond.")
         }
     }
 
-    /** With no active session, a media key wakes whichever app played last. Best effort. */
-    private fun dispatchKey(code: Int): ToolResult = try {
-        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        ToolResult.Success
-    } catch (e: RuntimeException) {
-        notFound()
+    /** Sends play to the system and checks that some session started playing within the verification time. */
+    private suspend fun wakeLastPlayer(): ToolResult {
+        try {
+            MediaKeyGate.withoutOwner {
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+            }
+        } catch (e: RuntimeException) {
+            return notFound()
+        }
+        var waited = 0L
+        while (waited < MediaCommander.VERIFY_MILLIS) {
+            delay(MediaCommander.POLL_MILLIS)
+            waited += MediaCommander.POLL_MILLIS
+            if (controllers().orEmpty().any { it.packageName != app.packageName && it.playbackState?.state.isPlaying() }) return ToolResult.Success
+        }
+        return ToolResult.Failure(FailureReason.FAILED, "Nothing started playing.")
     }
 
     override suspend fun nowPlaying(): NowPlaying? {
@@ -112,5 +134,49 @@ internal class MediaToolImpl(private val context: Context, private val hasAccess
     override suspend fun isPlaying(): Boolean {
         val found = lookup() as? Lookup.Found ?: return false
         return found.controller.playbackState?.state.isPlaying()
+    }
+}
+
+/** [MediaSessionPort] over a real `MediaController`. */
+internal class ControllerPort(private val controller: MediaController, override val label: String, private val audio: AudioManager) : MediaSessionPort {
+    override val packageName: String get() = controller.packageName
+
+    override fun snapshot(): PlaybackSnapshot? {
+        val state = controller.playbackState ?: return null
+        val meta = controller.metadata
+        val track = meta?.let {
+            listOf(
+                it.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
+                it.getString(MediaMetadata.METADATA_KEY_TITLE),
+                it.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                it.getLong(MediaMetadata.METADATA_KEY_DURATION).toString(),
+                state.activeQueueItemId.toString(),
+            ).joinToString("|")
+        }
+        return PlaybackSnapshot(state.state, state.actions, state.position, track)
+    }
+
+    override fun send(call: TransportCall) {
+        val controls = controller.transportControls
+        when (call) {
+            TransportCall.PLAY -> controls.play()
+            TransportCall.PAUSE -> controls.pause()
+            TransportCall.STOP -> controls.stop()
+            TransportCall.NEXT -> controls.skipToNext()
+            TransportCall.PREVIOUS -> controls.skipToPrevious()
+        }
+    }
+
+    override fun sendKey(keyCode: Int): Boolean {
+        val down = controller.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        controller.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        return down
+    }
+
+    override fun sendSystemKey(keyCode: Int): Boolean = MediaKeyGate.withoutOwner {
+        // Pitcrew's own session is stood down for the length of the call, or it would be the receiver and eat the key.
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        true
     }
 }

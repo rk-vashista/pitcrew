@@ -10,6 +10,27 @@ internal class SpeechSegment(val startSample: Long, val samples: FloatArray) {
     val endSample: Long get() = startSample + samples.size
 }
 
+/**
+ * What [UtteranceCollector] needs from a voice activity detector, so the capture logic runs in JVM tests
+ * with a scripted one. [SherpaVad] is the real thing.
+ */
+internal interface SpeechDetector : AutoCloseable {
+    /** True while speech has been heard and its segment has not been closed yet. */
+    val isSpeechDetected: Boolean
+
+    /**
+     * How long after speech stops the detector keeps reporting speech before it closes the segment, in
+     * seconds. That wait counts as silence when the collector decides the speaker has finished.
+     */
+    val closeDelaySeconds: Float
+
+    /** Feeds [frame] and returns the segments completed by it, usually none. */
+    fun accept(frame: FloatArray): List<SpeechSegment>
+
+    /** Ends the stream: returns the segment still in progress, if any. */
+    fun flush(): List<SpeechSegment>
+}
+
 /** Tuning for [SherpaVad], with durations in seconds. */
 internal data class VadSettings(
     val threshold: Float = 0.5f,
@@ -24,7 +45,7 @@ internal data class VadSettings(
  * segment is returned once speech has been followed by [VadSettings.minSilenceSeconds] of
  * silence. Not thread safe: use it from one coroutine at a time.
  */
-internal class SherpaVad(modelFile: File, settings: VadSettings = VadSettings()) : AutoCloseable {
+internal class SherpaVad(modelFile: File, private val settings: VadSettings = VadSettings()) : SpeechDetector {
     private val vad = Vad(
         config = VadModelConfig(
             sileroVadModelConfig = SileroVadModelConfig(
@@ -42,16 +63,16 @@ internal class SherpaVad(modelFile: File, settings: VadSettings = VadSettings())
     )
 
     /** True while the latest audio contains speech that has not yet ended in a segment. */
-    val isSpeechDetected: Boolean get() = vad.isSpeechDetected()
+    override val isSpeechDetected: Boolean get() = vad.isSpeechDetected()
 
-    /** Feeds [frame] and returns the segments completed by it, usually none. */
-    fun accept(frame: FloatArray): List<SpeechSegment> {
+    override val closeDelaySeconds: Float get() = settings.minSilenceSeconds
+
+    override fun accept(frame: FloatArray): List<SpeechSegment> {
         vad.acceptWaveform(frame)
         return drain()
     }
 
-    /** Ends the stream: returns the segment still in progress, if any. */
-    fun flush(): List<SpeechSegment> {
+    override fun flush(): List<SpeechSegment> {
         vad.flush()
         return drain()
     }

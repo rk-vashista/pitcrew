@@ -11,6 +11,7 @@
                 <action android:name="dev.pitcrew.debug.WAKE" />
                 <action android:name="dev.pitcrew.debug.WAV" />
                 <action android:name="dev.pitcrew.debug.STATUS" />
+                <action android:name="dev.pitcrew.debug.TRANSCRIPTS" />
                 <action android:name="dev.pitcrew.debug.STOP" />
             </intent-filter>
         </receiver>

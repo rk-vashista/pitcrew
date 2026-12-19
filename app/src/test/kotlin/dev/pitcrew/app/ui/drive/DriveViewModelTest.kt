@@ -114,12 +114,15 @@ class DriveViewModelTest {
     }
 
     @Test
-    fun `nothing from the session shows when not driving`() = runTest {
+    fun `a failed start shows its error even though the session is not driving`() = runTest {
         val rig = rig()
         rig.session.state.value = AssistantState.Error("Boom", true)
         runCurrent()
 
-        assertNull(rig.viewModel.uiState.value.error)
+        val state = rig.viewModel.uiState.value
+        assertEquals(DriveError("Boom", true), state.error)
+        assertEquals(VoiceVisual(OrbPhase.Error, Caption.Error), state.visual)
+        assertEquals(false, state.active)
     }
 
     @Test

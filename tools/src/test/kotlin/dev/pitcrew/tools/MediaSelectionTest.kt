@@ -22,6 +22,13 @@ class MediaSelectionTest {
     }
 
     @Test
+    fun anInactiveSessionIsPassedOverForOneWithAPlaybackState() {
+        val sessions = listOf(SessionInfo("netflix", playing = false, hasState = false), SessionInfo("music", playing = false, hasState = true))
+        assertEquals(1, MediaSelection.pick(sessions, own))
+        assertEquals("with nothing better it still picks the first", 0, MediaSelection.pick(listOf(SessionInfo("a", false, false), SessionInfo("b", false, false)), own))
+    }
+
+    @Test
     fun pitcrewsOwnSessionIsNeverControlled() {
         val sessions = listOf(SessionInfo(own, true), SessionInfo("a", false))
         assertEquals(1, MediaSelection.pick(sessions, own))

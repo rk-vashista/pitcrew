@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -24,8 +25,9 @@ import kotlinx.coroutines.flow.flowOn
  *
  * @param frameMillis length of each emitted frame.
  */
-public class MicRecorder(internal val frameMillis: Int = DEFAULT_FRAME_MILLIS) {
-    private val stopRequested = AtomicBoolean(false)
+public class MicRecorder(override val frameMillis: Int = DEFAULT_FRAME_MILLIS) : FrameSource {
+    // One flag per recording, so a recording that is still winding down cannot be revived by the next one.
+    private val current = AtomicReference<AtomicBoolean?>(null)
     private val _level = MutableStateFlow(0f)
 
     /**
@@ -33,7 +35,7 @@ public class MicRecorder(internal val frameMillis: Int = DEFAULT_FRAME_MILLIS) {
      * usually well below 0.3, so scale it or use a log curve for display. Resets to 0 when
      * recording ends.
      */
-    public val level: StateFlow<Float> = _level.asStateFlow()
+    override val level: StateFlow<Float> = _level.asStateFlow()
 
     init {
         require(frameMillis in 10..1000) { "frameMillis must be within 10..1000" }
@@ -44,8 +46,11 @@ public class MicRecorder(internal val frameMillis: Int = DEFAULT_FRAME_MILLIS) {
      * time until [stop] is called or the collector is cancelled. Each frame is a new array
      * the collector may keep. Capture runs on [Dispatchers.IO].
      */
-    public fun startRecording(): Flow<FloatArray> = flow {
-        stopRequested.set(false)
+    override fun startRecording(): Flow<FloatArray> = flow {
+        // A close that arrives before the recording starts must not open the microphone at all.
+        currentCoroutineContext().ensureActive()
+        val stopRequested = AtomicBoolean(false)
+        current.set(stopRequested)
         val record = openRecord()
         try {
             record.startRecording()
@@ -65,6 +70,7 @@ public class MicRecorder(internal val frameMillis: Int = DEFAULT_FRAME_MILLIS) {
             }
         } finally {
             _level.value = 0f
+            current.compareAndSet(stopRequested, null)
             try {
                 record.stop()
             } catch (_: IllegalStateException) {
@@ -75,8 +81,8 @@ public class MicRecorder(internal val frameMillis: Int = DEFAULT_FRAME_MILLIS) {
     }.flowOn(Dispatchers.IO)
 
     /** Ends the flow from [startRecording]. Safe to call from any thread, or when idle. */
-    public fun stop() {
-        stopRequested.set(true)
+    override fun stop() {
+        current.get()?.set(true)
     }
 
     @SuppressLint("MissingPermission") // The caller owns the runtime permission prompt.

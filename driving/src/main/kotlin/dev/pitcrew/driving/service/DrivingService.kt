@@ -6,9 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.driving.drivingControllerOrNull
 import dev.pitcrew.driving.runtime.SessionNotifications
 
@@ -20,6 +20,7 @@ import dev.pitcrew.driving.runtime.SessionNotifications
  *
  * The service holds nothing itself: the controller owns the session and the microphone, and this class
  * keeps the notification, handles its Talk and Stop actions and tells the controller when it starts and stops.
+ * When it cannot do its job it says why through the controller, so the Drive screen can show it.
  */
 public class DrivingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -27,15 +28,18 @@ public class DrivingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val controller = drivingControllerOrNull()
         val action = intent?.action ?: ACTION_START
+        PitcrewLog.i(TAG, "service command: $action")
         // Whoever started us with startForegroundService expects a foreground service within seconds, or
         // Android kills the app. So become one first, whatever else is wrong, and stop afterwards.
         val text = controller?.statusText ?: "Open Pitcrew to finish setup"
-        if (!becomeForeground(text)) {
+        val refusal = becomeForeground(text)
+        if (refusal != null) {
+            controller?.onServiceRefused(refusal, recoverable = false)
             stopSelf()
             return START_NOT_STICKY
         }
         if (controller == null) {
-            Log.w(TAG, "no driving controller: create it in Application.onCreate")
+            PitcrewLog.e(TAG, "no driving controller: create it in Application.onCreate")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -45,36 +49,37 @@ public class DrivingService : Service() {
                 stopSelf()
             }
             ACTION_TALK -> controller.talk()
-            else -> controller.onServiceStarted()
+            else -> controller.onServiceStarted(this)
         }
         return START_NOT_STICKY
     }
 
     /**
-     * Becomes a foreground service of type microphone. False if the microphone permission is missing
-     * (Android throws without it), which only happens for a stale notification action: every start the
-     * app makes checks the permission first.
+     * Becomes a foreground service of type microphone. Returns why it could not, as a message for the
+     * user, or null on success. The permission can be missing for a stale notification action: every start
+     * the app makes checks it first.
      */
-    private fun becomeForeground(text: String): Boolean {
+    private fun becomeForeground(text: String): String? {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            Log.w(TAG, "RECORD_AUDIO missing, not starting")
-            return false
+            PitcrewLog.w(TAG, "RECORD_AUDIO missing, not starting")
+            return StartDecision.MIC_DENIED
         }
         return try {
             val notification = SessionNotifications(this).session(text)
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            true
+            null
         } catch (e: SecurityException) {
-            Log.w(TAG, "foreground start refused: ${e::class.simpleName}")
-            false
+            PitcrewLog.w(TAG, "foreground start refused", e)
+            StartDecision.MIC_DENIED
         } catch (e: IllegalStateException) {
-            Log.w(TAG, "foreground start not allowed: ${e::class.simpleName}")
-            false
+            PitcrewLog.w(TAG, "foreground start not allowed", e)
+            "Open Pitcrew to start driving mode."
         }
     }
 
     override fun onDestroy() {
-        drivingControllerOrNull()?.onServiceDestroyed()
+        PitcrewLog.i(TAG, "service destroyed")
+        drivingControllerOrNull()?.onServiceDestroyed(this)
         super.onDestroy()
     }
 
@@ -83,6 +88,6 @@ public class DrivingService : Service() {
         public const val ACTION_TALK: String = "dev.pitcrew.driving.TALK"
         public const val ACTION_STOP: String = "dev.pitcrew.driving.STOP"
         internal const val NOTIFICATION_ID = 7100
-        private const val TAG = "PitcrewDriving"
+        private const val TAG = PitcrewLog.DRIVING
     }
 }

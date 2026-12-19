@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.takeWhile
 
 /**
@@ -29,32 +28,66 @@ public class UtteranceCapture(
     /** Starts recording in [scope] and returns at once. */
     public fun start(scope: CoroutineScope): UtteranceSession {
         val release = CompletableDeferred<Unit>()
-        val result = scope.async(Dispatchers.Default) { collect(recorder.startRecording(), release) }
+        val result = scope.async(Dispatchers.Default) { collect(recorder.startRecording(), release, 0, 0) }
         return UtteranceSession(recorder.level, result, release) { recorder.stop() }
     }
 
     /**
      * Like [start], but listens to [mic], which is already open and shared with the wake word spotter,
-     * instead of opening the microphone. Frames arriving in the first [skipSeconds] are ignored, so a
-     * start tone that the microphone picks up is not mistaken for speech. [finish] and [cancel] end the
-     * capture without touching the microphone.
+     * instead of opening the microphone. [finish] and [cancel] end the capture without touching the microphone.
+     *
+     * @param toneSeconds the voice detector is deaf for this long after the capture starts, so the tone
+     *   that says "listening" is not mistaken for speech. The audio itself is kept, so a first word spoken
+     *   over the tone is not cut.
+     * @param preRollSeconds audio from just before the capture started, to include. Use it after the wake
+     *   word, where the user may already be speaking. Never use it after Pitcrew spoke: the microphone
+     *   would have caught its own voice.
      */
-    public fun startFrom(scope: CoroutineScope, mic: SharedMic, skipSeconds: Float = 0f): UtteranceSession {
+    public fun startFrom(
+        scope: CoroutineScope,
+        mic: SharedMic,
+        toneSeconds: Float = 0f,
+        preRollSeconds: Float = 0f,
+    ): UtteranceSession {
         val release = CompletableDeferred<Unit>()
-        val skipFrames = (skipSeconds * 1000f / recorder.frameMillis).toInt().coerceAtLeast(0)
-        val result = scope.async(Dispatchers.Default) {
-            collect(mic.frames.drop(skipFrames), release)
-        }
+        val frames = if (preRollSeconds > 0f) mic.framesWithPreRoll(preRollSeconds) else mic.frames
+        val toneSamples = (toneSeconds * MicRecorder.SAMPLE_RATE).toInt().coerceAtLeast(0)
+        // The tone starts with the live audio, after whatever pre-roll came first.
+        val toneFrom = if (preRollSeconds > 0f) mic.preRollFrameCount(preRollSeconds) * mic.frameMillis * MicRecorder.SAMPLE_RATE / 1000 else 0
+        val result = scope.async(Dispatchers.Default) { collect(frames, release, toneSamples, toneFrom) }
         return UtteranceSession(mic.level, result, release) { }
     }
 
-    private suspend fun collect(frames: Flow<FloatArray>, release: CompletableDeferred<Unit>): Utterance {
-        val vad = vadModel?.let { SherpaVad(it, VadSettings(minSilenceSeconds = config.silenceTimeoutSeconds, maxSpeechSeconds = config.maxDurationSeconds)) }
+    private suspend fun collect(frames: Flow<FloatArray>, release: CompletableDeferred<Unit>, toneSamples: Int, toneFrom: Int): Utterance {
+        val vad = vadModel?.let { createVad(it, config) }
         try {
-            return UtteranceCollector(vad, config, release).collect(frames)
+            return UtteranceCollector(vad, config, release, toneSamples, toneFrom).collect(frames)
         } finally {
             vad?.close()
         }
+    }
+
+    internal companion object {
+        /** The detector as the capture uses it, so a device test can run the very same one. */
+        fun createVad(model: File, config: UtteranceConfig): SherpaVad = SherpaVad(
+            model,
+            VadSettings(
+                threshold = VAD_THRESHOLD,
+                // The detector only splits speech into segments; the capture ends on its own trailing-silence rule.
+                minSilenceSeconds = minOf(SEGMENT_SILENCE_SECONDS, config.silenceTimeoutSeconds),
+                minSpeechSeconds = MIN_SPEECH_SECONDS,
+                maxSpeechSeconds = config.maxDurationSeconds,
+            ),
+        )
+
+        /** A little lower than Silero's default 0.5, which misses quiet or noisy speech in a car. */
+        const val VAD_THRESHOLD = 0.4f
+
+        /** Shortest burst that counts as speech; "no" and "yes" are about this long. */
+        const val MIN_SPEECH_SECONDS = 0.2f
+
+        /** Pause that closes a speech segment inside the detector. Shorter than any end-of-command silence. */
+        const val SEGMENT_SILENCE_SECONDS = 0.3f
     }
 }
 
@@ -82,18 +115,33 @@ public class UtteranceSession internal constructor(
     }
 }
 
-/** Consumes frames, decides when an utterance is over and cuts out the speech. */
+/**
+ * Consumes frames, decides when an utterance is over and cuts out the speech.
+ *
+ * The utterance ends once speech has been heard and the audio since the last speech has been silent for
+ * [UtteranceConfig.silenceTimeoutSeconds]. A pause shorter than that, between two words or two parts of a
+ * command, does not end it, even when the detector closes a segment in the middle.
+ *
+ * @param toneSamples the detector is fed silence for this many samples from [toneFrom], while the recording
+ *   keeps the real audio.
+ * @param toneFrom where the start tone begins: after any pre-roll, which came before the tone was played.
+ */
 internal class UtteranceCollector(
-    private val vad: SherpaVad?,
+    private val vad: SpeechDetector?,
     private val config: UtteranceConfig,
     private val release: CompletableDeferred<Unit>,
+    private val toneSamples: Int = 0,
+    private val toneFrom: Int = 0,
 ) {
     private val sampleRate = MicRecorder.SAMPLE_RATE
     private var buffer = FloatArray(sampleRate * 4)
     private var size = 0
     private val segments = ArrayList<SpeechSegment>()
     private var endReason: EndReason? = null
-    private var heardSpeech = false
+    private var lastSpeechSample = 0
+
+    /** Trailing silence still needed once the detector has closed a segment, since its own wait counted as silence. */
+    private val silenceSamples = vad?.let { ((config.silenceTimeoutSeconds - it.closeDelaySeconds).coerceAtLeast(0f) * sampleRate).toInt() } ?: 0
 
     suspend fun collect(frames: Flow<FloatArray>): Utterance {
         frames.takeWhile { frame ->
@@ -107,19 +155,24 @@ internal class UtteranceCollector(
 
     private fun append(frame: FloatArray) {
         if (size + frame.size > buffer.size) buffer = buffer.copyOf(maxOf(buffer.size * 2, size + frame.size))
+        val before = size
         frame.copyInto(buffer, size)
         size += frame.size
 
         vad?.let {
-            segments += it.accept(frame)
-            heardSpeech = heardSpeech || it.isSpeechDetected
+            // The detector gets silence in place of the start tone, so sample positions still line up.
+            val heard = if (before >= toneFrom && before < toneFrom + toneSamples) FloatArray(frame.size) else frame
+            val completed = it.accept(heard)
+            segments += completed
+            if (completed.isNotEmpty() || it.isSpeechDetected) lastSpeechSample = size
         }
         val seconds = size.toFloat() / sampleRate
+        val speaking = vad != null && (segments.isNotEmpty() || vad.isSpeechDetected)
         endReason = when {
             release.isCompleted -> EndReason.RELEASED
-            segments.isNotEmpty() -> EndReason.SILENCE
             seconds >= config.maxDurationSeconds -> EndReason.MAX_DURATION
-            vad != null && !heardSpeech && seconds >= config.noSpeechTimeoutSeconds -> EndReason.NO_SPEECH
+            vad != null && segments.isNotEmpty() && !vad.isSpeechDetected && size - lastSpeechSample >= silenceSamples -> EndReason.SILENCE
+            vad != null && !speaking && seconds >= config.noSpeechTimeoutSeconds -> EndReason.NO_SPEECH
             else -> null
         }
     }
