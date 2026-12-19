@@ -17,6 +17,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://jitpack.io") {
+            // Serves the prebuilt sherpa-onnx Android AAR (see gradle/verification-metadata.xml).
+            content { includeGroup("com.github.k2-fsa.sherpa-onnx")
+            includeGroup("com.github.csukuangfj.piper-phonemize")
+        }
+        }
     }
 }
 
@@ -25,3 +31,4 @@ rootProject.name = "pitcrew"
 include(":core")
 include(":models")
 include(":app")
+include(":runtime-sherpa")

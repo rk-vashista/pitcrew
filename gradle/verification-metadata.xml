@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Only the two JitPack AARs are pinned. JitPack builds artifacts on demand and could serve a
+  different file for the same tag. The sherpa-onnx digest is the one GitHub publishes for the
+  upstream v2.0.4 release asset; piper-phonemize has no upstream digest, so its hash was taken
+  from the JitPack download. Everything else is trusted as before.
+-->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification"
+                       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                       xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!com\.github\.(k2-fsa\.sherpa-onnx|csukuangfj\.piper-phonemize)$).*" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="com.github.k2-fsa.sherpa-onnx" name="sherpa-onnx" version="v2.0.4">
+         <artifact name="sherpa-onnx-v2.0.4.aar">
+            <sha256 value="1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc" origin="GitHub release v2.0.4 asset digest"/>
+         </artifact>
+      </component>
+      <component group="com.github.csukuangfj.piper-phonemize" name="piper-phonemize" version="v1.6.1">
+         <artifact name="piper-phonemize-v1.6.1.aar">
+            <sha256 value="e8cf1b31c85a199f3258144bc5c4c23b1ce942c3e5ed7fea7dd0d4227980e285" origin="Downloaded and hashed from JitPack on 2026-12-19"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>
