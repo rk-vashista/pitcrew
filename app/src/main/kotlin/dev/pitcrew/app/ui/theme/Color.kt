@@ -18,3 +18,6 @@ internal val TextSecondary = Color(0xFF9AA0A8)
 
 internal val Danger = Color(0xFFF87171)
 internal val OnDanger = Color(0xFF2B0A0A)
+
+internal val Amber = Color(0xFFFBBF24)
+internal val OnAmber = Color(0xFF2B1D00)

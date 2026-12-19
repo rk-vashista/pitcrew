@@ -1,4 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Pitcrew</string>
+
+    <string name="crew_title">Crew</string>
+    <string name="tab_models">Models</string>
+    <string name="tab_add">Add</string>
+
+    <string name="section_installed">Installed</string>
+    <string name="section_available">Available</string>
+    <string name="storage_used">%1$s used</string>
+    <string name="storage_free">%1$s free</string>
+
+    <string name="badge_default">✓ Default</string>
+    <string name="menu_set_default">Set as default</string>
+    <string name="menu_delete">Delete</string>
+    <string name="cd_more_options">More options for %1$s</string>
+    <string name="cd_download">Download %1$s</string>
+    <string name="cd_cancel">Cancel download of %1$s</string>
+    <string name="cd_retry">Retry download of %1$s</string>
+
+    <string name="status_queued">Queued</string>
+    <string name="status_verifying">Verifying…</string>
+    <string name="status_extracting">Extracting…</string>
+    <string name="ram_warning">Needs ~%1$s RAM, more than this device has</string>
+
+    <string name="delete_title">Delete %1$s?</string>
+    <string name="delete_message">This removes the model from your device. You can download it again later.</string>
+    <string name="delete_confirm">Delete</string>
+    <string name="dialog_cancel">Cancel</string>
+
+    <string name="add_title">Add your own models</string>
+    <string name="add_explanation">Pitcrew finds models in a JSON manifest. Each entry names a model, the crew slot it fills, where to download it, its size and its SHA-256 checksum, so every download is verified.</string>
+    <string name="add_manifest_label">Custom manifest URL</string>
+    <string name="add_coming_soon">Coming soon</string>
+    <string name="add_contribute">Add a model by pull request</string>
+    <string name="contributing_url" translatable="false">https://github.com/rk-vashista/pitcrew/blob/main/CONTRIBUTING.md</string>
 </resources>
