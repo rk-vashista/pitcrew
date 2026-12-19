@@ -22,8 +22,7 @@ private const val VERIFY_STEPS = 3
 private const val FAILURE_MESSAGE = "Connection lost. Check your network and try again."
 
 /**
- * An in-memory [ModelRepository] for previews and development, used until the real repository
- * from the `models` module is wired in. It never touches the network or the disk.
+ * An in-memory [ModelRepository] for tests. It never touches the network or the disk.
  *
  * A download walks through Queued, then Downloading in [DOWNLOAD_STEPS] steps, then Verifying,
  * then Installed, pausing [stepDelayMillis] between steps (about 5 s with the default). Models
@@ -41,7 +40,7 @@ internal class FakeModelRepository(
     private val baseDevice: DeviceInfo = SampleDevice,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val stepDelayMillis: Long = 250L,
-    private val flakyIds: Set<String> = setOf(SAMPLE_FLAKY_MODEL_ID),
+    private val flakyIds: Set<String> = emptySet(),
 ) : ModelRepository {
     private val states = MutableStateFlow(seed)
     private val jobs = ConcurrentHashMap<String, Job>()

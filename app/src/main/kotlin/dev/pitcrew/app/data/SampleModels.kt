@@ -11,9 +11,6 @@ private const val MB = 1_000_000L
 private const val GB = 1_000_000_000L
 private const val PLACEHOLDER_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
 
-/** The sample model that [FakeModelRepository] fails the first time it is downloaded. */
-internal const val SAMPLE_FLAKY_MODEL_ID = "llama-3.2-1b-instruct-q4"
-
 /** A phone like the Pixel 9a: 8 GB of RAM and 12 GB of free storage. */
 internal val SampleDevice = DeviceInfo(totalRamBytes = 8 * GB, freeStorageBytes = 12 * GB)
 
@@ -51,8 +48,8 @@ private fun installed(entry: ModelEntry, isDefault: Boolean = false) =
 private fun available(entry: ModelEntry) = ModelState(entry, InstallState.NotInstalled, isDefault = false)
 
 /**
- * A small hardcoded catalogue covering all four crew slots, with one installed default model
- * per slot. Sizes and descriptions are illustrative, not a real manifest.
+ * A small hardcoded catalogue for previews and tests, covering all four crew slots, with one
+ * installed default model per slot. Sizes and descriptions are illustrative, not a real manifest.
  */
 internal val SampleModelStates: List<ModelState> = listOf(
     installed(
@@ -67,7 +64,7 @@ internal val SampleModelStates: List<ModelState> = listOf(
         isDefault = true,
     ),
     available(sampleEntry("qwen2.5-1.5b-instruct-q4", ModelSlot.THINKER, "Qwen2.5 1.5B", "Stronger reasoning, a bit slower", "q4_k_m", 1_100 * MB, 4_000)),
-    available(sampleEntry(SAMPLE_FLAKY_MODEL_ID, ModelSlot.THINKER, "Llama 3.2 1B", "Compact general-purpose assistant", "q4_k_m", 808 * MB, 3_000)),
+    available(sampleEntry("llama-3.2-1b-instruct-q4", ModelSlot.THINKER, "Llama 3.2 1B", "Compact general-purpose assistant", "q4_k_m", 808 * MB, 3_000)),
     available(sampleEntry("llama-3.1-8b-instruct-q4", ModelSlot.THINKER, "Llama 3.1 8B", "Highest quality, for flagship phones", "q4_k_m", 4_900 * MB, 10_000)),
     installed(
         sampleEntry("piper-en-us-lessac-medium", ModelSlot.VOICE, "Piper Lessac", "Natural US English voice", "fp32", 63 * MB, 1_000),

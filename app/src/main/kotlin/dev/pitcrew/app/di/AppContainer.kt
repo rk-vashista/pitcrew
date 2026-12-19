@@ -1,8 +1,8 @@
 package dev.pitcrew.app.di
 
 import android.content.Context
-import dev.pitcrew.app.data.FakeModelRepository
 import dev.pitcrew.models.ModelRepository
+import dev.pitcrew.models.createModelRepository
 
 /**
  * Hand-rolled dependency container, created once by the application.
@@ -10,5 +10,5 @@ import dev.pitcrew.models.ModelRepository
  * @param context The application context, passed to dependencies that need one.
  */
 class AppContainer(context: Context) {
-    val modelRepository: ModelRepository = FakeModelRepository()
+    val modelRepository: ModelRepository = createModelRepository(context)
 }
