@@ -1,6 +1,7 @@
 package dev.pitcrew.app.ui.models
 
 import androidx.compose.runtime.Immutable
+import dev.pitcrew.app.ui.format.LanguageSummary
 import dev.pitcrew.core.ModelSlot
 
 /**
@@ -54,7 +55,7 @@ data class ModelItem(
     val isDefault: Boolean,
     val requiredRam: String?,
     val status: ModelStatus,
-    val details: ModelDetails = ModelDetails("MIT", null, "English", "1 GB"),
+    val details: ModelDetails,
 )
 
 /**
@@ -62,14 +63,14 @@ data class ModelItem(
  *
  * @property license Licence name exactly as the manifest gives it.
  * @property licenseUrl Link to the licence text, if the manifest has one.
- * @property languages For example "English" or "English, German and 2 more".
+ * @property languages The supported languages, summarised.
  * @property ramNeed RAM the manifest recommends, for example "1.6 GB".
  */
 @Immutable
 data class ModelDetails(
     val license: String,
     val licenseUrl: String?,
-    val languages: String,
+    val languages: LanguageSummary,
     val ramNeed: String,
 )
 

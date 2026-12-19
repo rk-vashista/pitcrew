@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.pitcrew.app.di.AppContainer
+import dev.pitcrew.app.system.AppPermission
 import dev.pitcrew.app.system.PermissionsRepository
 import dev.pitcrew.core.assistant.AssistantState
 import dev.pitcrew.core.assistant.DrivingController
@@ -61,6 +62,9 @@ class DriveViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), 0f)
 
     fun refreshPermissions() = permissions.refresh()
+
+    /** Reads the microphone permission right now, bypassing the cached state that updates a moment later. */
+    fun microphoneGranted(): Boolean = permissions.isGrantedNow(AppPermission.Microphone)
 
     fun startDriving() = controller.startDriving()
 

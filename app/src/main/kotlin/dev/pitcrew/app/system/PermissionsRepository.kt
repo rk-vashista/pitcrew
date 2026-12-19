@@ -40,6 +40,9 @@ class PermissionsRepository(
             PermissionsState(granted - missing.map { it.toAppPermission() }.toSet())
         }.stateIn(scope, SharingStarted.Eagerly, snapshot.value.let(::PermissionsState))
 
+    /** Whether [permission] is granted at this instant. [state] follows a moment after [refresh]; this does not. */
+    fun isGrantedNow(permission: AppPermission): Boolean = checker.isGranted(permission)
+
     /** Reads every permission again. Call from `onResume`. */
     fun refresh() {
         snapshot.value = read()

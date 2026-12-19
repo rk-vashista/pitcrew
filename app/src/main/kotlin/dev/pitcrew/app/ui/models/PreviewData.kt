@@ -1,5 +1,7 @@
 package dev.pitcrew.app.ui.models
 
+import dev.pitcrew.app.ui.format.LanguageSummary
+
 /** Fixed rows for `@Preview`s, one per visual state. */
 internal object PreviewItems {
     val installedDefault = ModelItem(
@@ -11,7 +13,7 @@ internal object PreviewItems {
         isDefault = true,
         requiredRam = null,
         status = ModelStatus.Installed,
-        details = ModelDetails("MIT", "https://example.invalid/license", "English", "400 MB"),
+        details = ModelDetails("MIT", "https://example.invalid/license", LanguageSummary(listOf("English"), 0), "400 MB"),
     )
 
     val installed = installedDefault.copy(

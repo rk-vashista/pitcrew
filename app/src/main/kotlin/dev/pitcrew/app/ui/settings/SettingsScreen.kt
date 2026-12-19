@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import dev.pitcrew.app.R
 import dev.pitcrew.app.system.AppPermission
 import dev.pitcrew.app.system.PermissionsState
@@ -105,8 +106,8 @@ fun SettingsScreen(state: SettingsUiState, versionName: String, actions: Setting
                     value = settings.followUpSeconds.toFloat(),
                     valueRange = PitcrewSettings.FollowUpRange.first.toFloat()..PitcrewSettings.FollowUpRange.last.toFloat(),
                     steps = PitcrewSettings.FollowUpRange.last - 1,
-                    valueLabel = { if (it.toInt() == 0) off else formatSeconds(it.toInt()) },
-                    onValueChangeFinished = { actions.onFollowUp(it.toInt()) },
+                    valueLabel = { if (it.roundToInt() == 0) off else formatSeconds(it.roundToInt()) },
+                    onValueChangeFinished = { actions.onFollowUp(it.roundToInt()) },
                 )
             }
         }

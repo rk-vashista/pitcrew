@@ -2,7 +2,6 @@ package dev.pitcrew.app.ui.drive
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,18 +25,21 @@ fun DriveRoute(viewModel: DriveViewModel, onOpenCrew: () -> Unit, modifier: Modi
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val level = viewModel.micLevel.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val permissions = rememberPermissionActions(onChanged = viewModel::refreshPermissions)
     var startWhenAllowed by remember { mutableStateOf(false) }
+    val permissions = rememberPermissionActions(
+        onChanged = {
+            viewModel.refreshPermissions()
+            // Start only for the tap that asked, and only if the dialog ended in "allow". A permission
+            // granted later in system settings must never start a session by itself.
+            if (startWhenAllowed) {
+                startWhenAllowed = false
+                if (viewModel.microphoneGranted()) viewModel.startDriving()
+            }
+        },
+    )
     val micAllowed = state.warning != DriveWarning.MicrophoneOff
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPermissions() }
-    // A session needs the microphone, and Android refuses to open it later from the background.
-    LaunchedEffect(startWhenAllowed, micAllowed) {
-        if (startWhenAllowed && micAllowed) {
-            startWhenAllowed = false
-            viewModel.startDriving()
-        }
-    }
     val view = LocalView.current
     DisposableEffect(state.active) {
         view.keepScreenOn = state.active
@@ -47,8 +49,11 @@ fun DriveRoute(viewModel: DriveViewModel, onOpenCrew: () -> Unit, modifier: Modi
     val actions = remember(viewModel, permissions, context, micAllowed, onOpenCrew) {
         DriveActions(
             onStart = {
-                if (micAllowed) viewModel.startDriving() else {
-                    startWhenAllowed = true
+                if (micAllowed) {
+                    viewModel.startDriving()
+                } else {
+                    // A blocked permission opens App info instead of a dialog, so there is no answer to wait for.
+                    startWhenAllowed = !permissions.isBlocked(AppPermission.Microphone)
                     permissions.request(AppPermission.Microphone)
                 }
             },

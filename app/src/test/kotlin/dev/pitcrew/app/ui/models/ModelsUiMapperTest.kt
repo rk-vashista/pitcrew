@@ -191,7 +191,7 @@ class ModelsUiMapperTest {
 
         assertEquals("MIT", details.license)
         assertNull(details.licenseUrl)
-        assertEquals("English", details.languages)
+        assertEquals(dev.pitcrew.app.ui.format.LanguageSummary(listOf("English"), 0), details.languages)
         assertEquals("1.6 GB", details.ramNeed)
     }
 

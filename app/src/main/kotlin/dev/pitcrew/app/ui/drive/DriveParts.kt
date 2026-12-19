@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -118,7 +120,7 @@ internal fun WarningBanner(warning: DriveWarning, onFix: () -> Unit, modifier: M
             )
             Box(
                 modifier = Modifier
-                    .heightIn(min = TouchTarget.Standard)
+                    .heightIn(min = TouchTarget.Driving)
                     .clickable(role = Role.Button, onClick = onFix)
                     .padding(horizontal = Spacing.S),
                 contentAlignment = Alignment.Center,
@@ -166,7 +168,7 @@ private fun CrewChipView(chip: CrewChip, onClick: () -> Unit, modifier: Modifier
     )
     val description = stringResource(R.string.chip_cd, slot, name, state)
     Surface(
-        modifier = modifier.heightIn(min = TouchTarget.Standard).semantics { contentDescription = description },
+        modifier = modifier.heightIn(min = TouchTarget.Driving).semantics { contentDescription = description },
         onClick = onClick,
         shape = MaterialTheme.shapes.extraSmall,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -292,12 +294,12 @@ internal fun ConfirmationCard(confirmation: Confirmation, onConfirm: (Boolean) -
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
+            // The whole message is shown, never cut, because the user is approving exactly this text.
             Text(
-                text = "“${confirmation.text.truncated()}”",
+                text = "“${confirmation.text}”",
+                modifier = Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState()),
                 style = PitcrewTheme.text.driveBody,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.S)) {
                 SecondaryButton(

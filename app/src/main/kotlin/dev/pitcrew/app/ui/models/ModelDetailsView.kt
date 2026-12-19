@@ -44,7 +44,15 @@ internal fun ModelDetailsView(item: ModelItem, modifier: Modifier = Modifier) {
                 )
             }
         }
-        DetailLine(stringResource(R.string.detail_languages)) { Text(details.languages, style = MaterialTheme.typography.bodyMedium) }
+        DetailLine(stringResource(R.string.detail_languages)) {
+            val languages = details.languages
+            val text = when {
+                languages.names.isEmpty() -> stringResource(R.string.languages_any)
+                languages.more > 0 -> stringResource(R.string.languages_more, languages.names.joinToString(", "), languages.more)
+                else -> languages.names.joinToString(", ")
+            }
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
         DetailLine(stringResource(R.string.detail_memory)) { Text(details.ramNeed, style = PitcrewTheme.mono) }
         DetailLine(stringResource(R.string.detail_size)) { Text(item.size, style = PitcrewTheme.mono) }
         DetailLine(stringResource(R.string.detail_format)) { Text(item.quantization, style = PitcrewTheme.mono) }

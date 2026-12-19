@@ -172,8 +172,8 @@ Portrait, one-handed, mounted. Top to bottom:
 7. **Session control.** While driving, a 64dp "End drive" pill at the top right. Before driving, a full-width
    80dp "Start driving" button in the place of the push-to-talk control. Starting asks for the microphone first.
 
-**As built.** The status chips are 48dp tall and two lines (slot, then model name in monospace), because a 32dp chip
-cannot be a touch target. Tapping a chip opens Crew. The orb takes whatever height is left, so on a 411 x 890 dp
+**As built.** The status chips are at least 64dp tall and two lines (slot, then model name in monospace), because a 32dp chip
+cannot be a touch target. The warning banner's fix button is 64dp too. Tapping a chip opens Crew. The orb takes whatever height is left, so on a 411 x 890 dp
 screen nothing scrolls; above font scale 1.3 the screen scrolls instead of clipping. Confirmation replaces the
 transcript with the exact message and two 72dp buttons. Quick-action labels are 24sp and short ("Texts",
 "Music", "Next"). The push-to-talk control also works by double tap for TalkBack, which toggles it.

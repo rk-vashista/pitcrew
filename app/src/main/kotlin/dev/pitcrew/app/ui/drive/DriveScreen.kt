@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +43,7 @@ import dev.pitcrew.core.assistant.TurnRole
 /** Font scales above this make the fixed Drive layout too tall for one screen, so it scrolls instead. */
 private const val ScrollingFontScale = 1.3f
 private val CompactOrbSize = 200.dp
+private val MinOrbSize = 96.dp
 
 /** What the user can do on Drive. */
 @Stable
@@ -91,14 +93,16 @@ private fun DriveContent(state: DriveUiState, level: () -> Float, actions: Drive
         state.warning?.let { WarningBanner(it, onFix = { actions.onFixWarning(it) }) }
         CrewChips(state.crew, onClick = actions.onOpenCrew)
         val orbModifier = if (fillHeight) Modifier.weight(1f).fillMaxWidth() else Modifier.height(CompactOrbSize).fillMaxWidth()
-        Box(modifier = orbModifier, contentAlignment = Alignment.Center) {
-            val caption = captionText(state)
-            VoiceOrb(
-                phase = state.visual.orb,
-                level = level,
-                description = stringResource(R.string.cd_orb, caption),
-                modifier = Modifier.fillMaxSize(),
-            )
+        BoxWithConstraints(modifier = orbModifier, contentAlignment = Alignment.Center) {
+            // With a warning and a long reply on screen the orb would shrink to a speck; the caption says the state.
+            if (maxHeight >= MinOrbSize) {
+                VoiceOrb(
+                    phase = state.visual.orb,
+                    level = level,
+                    description = stringResource(R.string.cd_orb, captionText(state)),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         CaptionText(state)
         Column(modifier = Modifier.animateContentSize(motion.standard())) {
@@ -228,6 +232,23 @@ private fun DriveWarningPreview() {
     PitcrewTheme {
         DriveScreen(
             previewState(OrbPhase.Off, Caption.NotDriving, active = false, warning = DriveWarning.NotificationAccessOff),
+            level = { 0f },
+            actions = DriveActions.None,
+        )
+    }
+}
+
+/** What the phone shows before the real tools are wired in: driving, with notification access still off. */
+@Preview(showBackground = true, widthDp = 411, heightDp = 780)
+@Composable
+private fun DriveWarningWhileDrivingPreview() {
+    PitcrewTheme {
+        DriveScreen(
+            previewState(
+                OrbPhase.Confirming, Caption.Confirming, previewTurns,
+                confirmation = Confirmation("Rahul", "I'm ten minutes away, stuck behind a bus on the ring road, will call you when I park"),
+                warning = DriveWarning.NotificationAccessOff,
+            ),
             level = { 0f },
             actions = DriveActions.None,
         )

@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -132,6 +133,12 @@ fun PitcrewNavHost(container: AppContainer, modifier: Modifier = Modifier) {
             composable(SettingsPages.Licences) { LicencesRoute(onBack = navController::popBackStack) }
         }
     }
+}
+
+@Preview(showBackground = true, widthDp = 411)
+@Composable
+private fun BottomBarPreview() {
+    PitcrewTheme { PitcrewBottomBar(selected = Destination.Drive, onSelect = {}) }
 }
 
 @Composable

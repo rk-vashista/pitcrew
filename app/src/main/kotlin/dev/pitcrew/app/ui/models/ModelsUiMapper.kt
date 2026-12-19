@@ -1,6 +1,6 @@
 package dev.pitcrew.app.ui.models
 
-import dev.pitcrew.app.ui.format.formatLanguages
+import dev.pitcrew.app.ui.format.summarizeLanguages
 import dev.pitcrew.app.ui.format.formatPercent
 import dev.pitcrew.app.ui.format.formatProgress
 import dev.pitcrew.app.ui.format.formatRamMb
@@ -63,7 +63,7 @@ private fun ModelState.toItem(device: DeviceInfo) = ModelItem(
     details = ModelDetails(
         license = entry.license,
         licenseUrl = entry.licenseUrl,
-        languages = formatLanguages(entry.languages),
+        languages = summarizeLanguages(entry.languages),
         ramNeed = formatRamMb(entry.minRamMb),
     ),
 )

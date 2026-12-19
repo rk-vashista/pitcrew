@@ -5,12 +5,12 @@ import java.util.Locale
 private const val SHOWN_LANGUAGES = 3
 
 /**
- * Names the languages a model supports, for example "English" or "English, German, French and 4 more".
- * A model with no listed language works in any, such as a voice detector.
+ * The languages a model supports, as names ready to join. An empty [names] means the model works in any
+ * language, such as a voice detector. [more] counts the languages left out after the first three.
  */
-fun formatLanguages(tags: List<String>): String {
-    if (tags.isEmpty()) return "Any language"
+data class LanguageSummary(val names: List<String>, val more: Int)
+
+fun summarizeLanguages(tags: List<String>): LanguageSummary {
     val names = tags.map { Locale.forLanguageTag(it).getDisplayName(Locale.ENGLISH).ifEmpty { it } }.distinct()
-    val shown = names.take(SHOWN_LANGUAGES).joinToString(", ")
-    return if (names.size > SHOWN_LANGUAGES) "$shown and ${names.size - SHOWN_LANGUAGES} more" else shown
+    return LanguageSummary(names.take(SHOWN_LANGUAGES), (names.size - SHOWN_LANGUAGES).coerceAtLeast(0))
 }
