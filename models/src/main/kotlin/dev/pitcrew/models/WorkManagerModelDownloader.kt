@@ -1,5 +1,6 @@
 package dev.pitcrew.models
 
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -9,6 +10,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +20,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
+
+private const val RETRY_BACKOFF_SECONDS = 30L
 
 /**
  * A [ModelDownloader] that runs each install as unique, expedited WorkManager work.
@@ -36,6 +40,7 @@ internal class WorkManagerModelDownloader(
         val request = OneTimeWorkRequestBuilder<ModelInstallWorker>()
             .setInputData(workDataOf(ModelInstallWorker.KEY_ENTRY to Json.encodeToString(ModelEntry.serializer(), entry)))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
         workManager.enqueueUniqueWork(workName(entry.id), ExistingWorkPolicy.KEEP, request)

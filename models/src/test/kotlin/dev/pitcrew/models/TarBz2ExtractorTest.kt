@@ -1,6 +1,7 @@
 package dev.pitcrew.models
 
 import java.io.File
+import java.io.IOException
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.archivers.tar.TarConstants
 import org.junit.Assert.assertEquals
@@ -85,6 +86,28 @@ class TarBz2ExtractorTest {
             assertThrows(ArchiveException::class.java) { TarBz2Extractor.extractInto(archive, dir) }
         }
 
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `corrupt archives are reported as archive errors, not io errors`() {
+        val dir = modelDir()
+        val good = tarBz2 { file("voice/voice.onnx", "x".repeat(20_000)) }
+        val damaged = listOf(
+            "not bzip2 at all".toByteArray(),
+            ByteArray(0),
+            good.copyOf(good.size / 2),
+            good.copyOf().also { for (i in 20 until it.size - 10 step 7) it[i] = (it[i] + 1).toByte() },
+        )
+
+        damaged.forEach { bytes ->
+            val archive = temp.newFile().apply { writeBytes(bytes) }
+
+            val error = assertThrows(IOException::class.java) { TarBz2Extractor.extractInto(archive, dir) }
+
+            assertTrue("${error.javaClass}", error is ArchiveException)
+            assertTrue("unpacked" in error.toUserMessage())
+        }
         assertTrue(dir.listFiles().orEmpty().isEmpty())
     }
 }

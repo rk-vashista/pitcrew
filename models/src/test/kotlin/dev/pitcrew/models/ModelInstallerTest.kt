@@ -109,4 +109,19 @@ class ModelInstallerTest {
         assertEquals(requestsSoFar + 1, server.requests.size)
         assertEquals(setOf("w.bin", "t.txt", ".installed"), store.modelDir("retry").list().orEmpty().toSet())
     }
+
+    @Test
+    fun `a downloaded archive that cannot be unpacked says so and is not retried`() {
+        val garbage = "definitely not a bz2 archive".repeat(100).toByteArray()
+        val server = FileServer(mapOf("/bad.tar.bz2" to garbage)).also { server = it }
+        val entry = entry("bad", modelFile("bad.tar.bz2", server.url("/bad.tar.bz2"), garbage, ArchiveType.TAR_BZ2))
+
+        val error = assertThrows(IOException::class.java) { installer.install(entry) {} }
+
+        assertTrue(error is ArchiveException)
+        assertEquals("The downloaded model could not be unpacked.", error.toUserMessage())
+        assertTrue(error.toOutcome(runAttemptCount = 0, hasNetwork = true) is InstallOutcome.Fail)
+        assertEquals(1, server.requests.size)
+        assertNull(store.installedSizeBytes("bad"))
+    }
 }
