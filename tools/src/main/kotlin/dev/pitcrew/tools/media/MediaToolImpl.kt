@@ -9,6 +9,7 @@ import android.media.session.PlaybackState
 import android.os.Bundle
 import android.view.KeyEvent
 import dev.pitcrew.core.tools.FailureReason
+import dev.pitcrew.core.tools.MediaKeyGate
 import dev.pitcrew.core.tools.MediaTool
 import dev.pitcrew.core.tools.NowPlaying
 import dev.pitcrew.core.tools.Requirement
@@ -55,7 +56,7 @@ internal class MediaToolImpl(private val context: Context, private val hasAccess
     private fun Int?.isPlaying() = MediaActions.isPlaying(this)
 
     private val commander = MediaCommander(
-        sessions = { controllers().orEmpty().map { ControllerPort(it, NotificationParser.labelOf(app, it.packageName)) } },
+        sessions = { controllers().orEmpty().map { ControllerPort(it, NotificationParser.labelOf(app, it.packageName), audio) } },
         ownPackage = app.packageName,
     )
 
@@ -101,8 +102,10 @@ internal class MediaToolImpl(private val context: Context, private val hasAccess
     /** Sends play to the system and checks that some session started playing within the verification time. */
     private suspend fun wakeLastPlayer(): ToolResult {
         try {
-            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
-            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+            MediaKeyGate.withoutOwner {
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+            }
         } catch (e: RuntimeException) {
             return notFound()
         }
@@ -135,7 +138,7 @@ internal class MediaToolImpl(private val context: Context, private val hasAccess
 }
 
 /** [MediaSessionPort] over a real `MediaController`. */
-internal class ControllerPort(private val controller: MediaController, override val label: String) : MediaSessionPort {
+internal class ControllerPort(private val controller: MediaController, override val label: String, private val audio: AudioManager) : MediaSessionPort {
     override val packageName: String get() = controller.packageName
 
     override fun snapshot(): PlaybackSnapshot? {
@@ -168,5 +171,12 @@ internal class ControllerPort(private val controller: MediaController, override 
         val down = controller.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         controller.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
         return down
+    }
+
+    override fun sendSystemKey(keyCode: Int): Boolean = MediaKeyGate.withoutOwner {
+        // Pitcrew's own session is stood down for the length of the call, or it would be the receiver and eat the key.
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        true
     }
 }

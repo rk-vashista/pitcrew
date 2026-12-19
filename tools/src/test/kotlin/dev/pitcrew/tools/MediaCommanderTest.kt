@@ -48,6 +48,11 @@ class MediaCommanderTest {
             react("key:$keyCode")
             return keyAccepted
         }
+        override fun sendSystemKey(keyCode: Int): Boolean {
+            calls += "system:$keyCode"
+            react("system:$keyCode")
+            return true
+        }
     }
 
     private fun commander(vararg ports: MediaSessionPort) = MediaCommander({ ports.toList() }, own)
@@ -148,8 +153,42 @@ class MediaCommanderTest {
         val result = commander(app).execute(MediaCommand.PAUSE)
 
         assertEquals(ToolResult.Failure(FailureReason.FAILED, "Apple Music didn't respond."), result)
+        assertEquals(listOf("transport:PAUSE", "key:${KeyEvent.KEYCODE_MEDIA_PAUSE}", "system:${KeyEvent.KEYCODE_MEDIA_PAUSE}"), app.calls)
+        assertTrue("three windows of about 1.5 s: $currentTime", currentTime in 4_400L..4_800L)
+    }
+
+    @Test
+    fun theSystemKeyIsTheLastResortWhenTheSessionTakesNeitherCallNorKey() = runTest {
+        val app = FakePort("a.b", "Apple Music", snapshot(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_PAUSE)) { call ->
+            if (call.startsWith("system:")) current = snapshot(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PAUSE)
+        }
+        assertEquals(ToolResult.Success, commander(app).execute(MediaCommand.PAUSE))
+        assertEquals(listOf("transport:PAUSE", "key:${KeyEvent.KEYCODE_MEDIA_PAUSE}", "system:${KeyEvent.KEYCODE_MEDIA_PAUSE}"), app.calls)
+    }
+
+    @Test
+    fun anAppThatNeededTheKeyGetsItFirstNextTime() = runTest {
+        val actions = PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY
+        val app = FakePort("com.apple.android.music", "Apple Music", snapshot(PlaybackState.STATE_PLAYING, actions)) { call ->
+            if (call.startsWith("key:")) current = snapshot(if (call == "key:${KeyEvent.KEYCODE_MEDIA_PAUSE}") PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING, actions)
+        }
+        val commander = commander(app)
+        assertEquals(ToolResult.Success, commander.execute(MediaCommand.PAUSE))
         assertEquals(listOf("transport:PAUSE", "key:${KeyEvent.KEYCODE_MEDIA_PAUSE}"), app.calls)
-        assertTrue("two windows of about 1.5 s: $currentTime", currentTime in 2_900L..3_300L)
+
+        app.calls.clear()
+        val before = currentTime
+        assertEquals(ToolResult.Success, commander.execute(MediaCommand.PLAY))
+
+        assertEquals("the transport call is skipped now", listOf("key:${KeyEvent.KEYCODE_MEDIA_PLAY}"), app.calls)
+        assertTrue("and it did not wait for it first", currentTime - before < 1_000)
+    }
+
+    @Test
+    fun aToggleIsNeverFollowedByASystemKey() {
+        assertEquals(null, MediaActions.escalation(MediaCommand.PAUSE, Plan.Key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)))
+        assertEquals(Plan.SystemKey(KeyEvent.KEYCODE_MEDIA_PAUSE), MediaActions.escalation(MediaCommand.PAUSE, Plan.Key(KeyEvent.KEYCODE_MEDIA_PAUSE)))
+        assertEquals(null, MediaActions.escalation(MediaCommand.PAUSE, Plan.SystemKey(KeyEvent.KEYCODE_MEDIA_PAUSE)))
     }
 
     @Test
@@ -165,6 +204,7 @@ class MediaCommanderTest {
     fun escalationIsOnlyAfterATransportCall() {
         val toggle = Plan.Key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         assertEquals(null, MediaActions.escalation(MediaCommand.PAUSE, toggle))
+        assertEquals(null, MediaActions.escalation(MediaCommand.PAUSE, Plan.AlreadyDone))
         assertEquals(Plan.Key(KeyEvent.KEYCODE_MEDIA_PAUSE), MediaActions.escalation(MediaCommand.PAUSE, Plan.Transport(TransportCall.PAUSE)))
         assertEquals(Plan.Key(KeyEvent.KEYCODE_MEDIA_PAUSE), MediaActions.escalation(MediaCommand.PAUSE, Plan.Transport(TransportCall.STOP)))
         assertEquals(Plan.Key(KeyEvent.KEYCODE_MEDIA_PLAY), MediaActions.escalation(MediaCommand.PLAY, Plan.Transport(TransportCall.PLAY)))
@@ -289,7 +329,7 @@ class MediaCommanderTest {
     fun nextThatChangesNothingIsNotRespondingEvenThoughItKeepsPlaying() = runTest {
         val app = FakePort("a.b", "Spotify", snapshot(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_SKIP_TO_NEXT))
         assertEquals(ToolResult.Failure(FailureReason.FAILED, "Spotify didn't respond."), commander(app).execute(MediaCommand.NEXT))
-        assertEquals(listOf("transport:NEXT", "key:${KeyEvent.KEYCODE_MEDIA_NEXT}"), app.calls)
+        assertEquals(listOf("transport:NEXT", "key:${KeyEvent.KEYCODE_MEDIA_NEXT}", "system:${KeyEvent.KEYCODE_MEDIA_NEXT}"), app.calls)
     }
 
     @Test

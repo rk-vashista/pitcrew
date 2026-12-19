@@ -43,6 +43,12 @@ internal interface MediaSessionPort {
 
     /** Sends a media key to this session only. False when the session did not take it. */
     fun sendKey(keyCode: Int): Boolean
+
+    /**
+     * Sends a media key to the system, which hands it to whichever session last played. For an app whose
+     * session ignores both transport calls and keys sent to it. False when the system refused.
+     */
+    fun sendSystemKey(keyCode: Int): Boolean
 }
 
 /** How one command will be carried out, chosen from what the session says it can do. */
@@ -51,6 +57,9 @@ internal sealed interface Plan {
 
     /** A media key sent to the session, for apps that advertise play/pause but no separate pause. */
     data class Key(val keyCode: Int) : Plan
+
+    /** A media key sent through the system, the way a headset button would. The last resort. */
+    data class SystemKey(val keyCode: Int) : Plan
 
     /** There is nothing to do: pausing what is not playing, or playing what already is. */
     data object AlreadyDone : Plan
@@ -111,15 +120,19 @@ internal object MediaActions {
      * by another, and play/pause is never sent twice.
      */
     fun escalation(command: MediaCommand, tried: Plan): Plan? {
-        if (tried !is Plan.Transport) return null
-        return Plan.Key(
-            when (command) {
-                MediaCommand.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
-                MediaCommand.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
-                MediaCommand.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
-                MediaCommand.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-            },
-        )
+        val code = when (command) {
+            MediaCommand.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            MediaCommand.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
+            MediaCommand.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+            MediaCommand.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        }
+        return when {
+            tried is Plan.Transport -> Plan.Key(code)
+            // Keys sent to the session came to nothing; the system route reaches the session another way.
+            // A play/pause toggle is excluded: sending it again by another route could undo a late success.
+            tried is Plan.Key && tried.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> Plan.SystemKey(code)
+            else -> null
+        }
     }
 
     /** Whether [after] shows that [command] took effect, given what the session said [before]. */
@@ -152,6 +165,9 @@ internal class MediaCommander(
     private val verifyMillis: Long = VERIFY_MILLIS,
     private val pollMillis: Long = POLL_MILLIS,
 ) {
+    /** Apps whose transport calls were ignored while a key worked: they get the key first from then on. */
+    private val keyFirst = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     suspend fun execute(command: MediaCommand): ToolResult {
         val all = sessions()
         val snapshots = all.map { it.snapshot() }
@@ -169,10 +185,15 @@ internal class MediaCommander(
         }
 
         var attempt: Plan? = plan
+        if (plan is Plan.Transport && session.packageName in keyFirst) {
+            attempt = MediaActions.escalation(command, plan)
+            PitcrewLog.i(PitcrewLog.MEDIA, "${session.packageName} ignores transport calls, using the key straight away")
+        }
         while (attempt != null) {
             if (!send(session, attempt)) return didNotRespond(session)
             if (confirmed(session, command, before)) {
                 PitcrewLog.i(PitcrewLog.MEDIA, "${command.name} confirmed (${attempt::class.simpleName})")
+                if (plan is Plan.Transport && attempt !is Plan.Transport) keyFirst += session.packageName
                 return ToolResult.Success
             }
             PitcrewLog.w(PitcrewLog.MEDIA, "${command.name} on ${session.packageName} had no effect within $verifyMillis ms (${attempt::class.simpleName})")
@@ -185,6 +206,7 @@ internal class MediaCommander(
     private fun send(session: MediaSessionPort, plan: Plan): Boolean = when (plan) {
         is Plan.Transport -> attempt { session.send(plan.call) }
         is Plan.Key -> attempt { check(session.sendKey(plan.keyCode)) { "the session did not take the key" } }
+        is Plan.SystemKey -> attempt { check(session.sendSystemKey(plan.keyCode)) { "the system did not take the key" } }
         else -> false
     }
 
