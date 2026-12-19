@@ -230,6 +230,7 @@ internal class DrivingLifecycle(
         warmJob = warmScope.launch {
             try {
                 host.warmUp()
+                PitcrewLog.i(TAG, "model warm-up finished")
             } catch (e: CancellationException) {
                 PitcrewLog.i(TAG, "model warm-up cancelled")
                 throw e
