@@ -13,6 +13,7 @@ import dev.pitcrew.core.intent.RulesIntentRouter
 import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.driving.DrivingDependencies
 import dev.pitcrew.driving.engine.AndroidModelLoader
+import dev.pitcrew.driving.engine.DebugUtteranceStore
 import dev.pitcrew.driving.engine.DelegatingSpeaker
 import dev.pitcrew.driving.engine.MicLease
 import dev.pitcrew.driving.engine.SharedMicCapturer
@@ -63,6 +64,7 @@ internal class DrivingControllerImpl(
     private val thinkers = LlamaThinkerHost(context, deps.models)
     private val cues = ToneCues(context)
     private val notifications = SessionNotifications(context)
+    private val debugUtterances = DebugUtteranceStore(context)
 
     private val rules = RulesIntentRouter()
     private val sessionImpl: DrivingAssistantSession = DrivingAssistantSession(
@@ -78,6 +80,7 @@ internal class DrivingControllerImpl(
             capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }),
             loader = loader,
             cues = cues,
+            utterances = debugUtterances,
         ),
         clock = object : SessionClock {
             override fun elapsedMillis(): Long = SystemClock.elapsedRealtime()
@@ -153,6 +156,9 @@ internal class DrivingControllerImpl(
 
     /** The concrete session, for the debug hooks and device tests. */
     internal val sessionForDebug: DrivingAssistantSession get() = sessionImpl
+
+    /** The utterances kept for the debug hooks. */
+    internal val utterancesForDebug: DebugUtteranceStore get() = debugUtterances
 
     override val active: StateFlow<Boolean> get() = lifecycle.active
 

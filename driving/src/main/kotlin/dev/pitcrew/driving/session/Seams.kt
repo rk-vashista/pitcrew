@@ -23,13 +23,34 @@ internal interface SessionClock {
     fun wallMillis(): Long
 }
 
+/**
+ * How one capture listens.
+ *
+ * @property silenceSeconds how long the speaker must be quiet after speaking for the capture to end.
+ *   A command needs room for short pauses between words; a yes or no does not.
+ * @property preRollSeconds audio from just before the capture started to include. Only safe right after
+ *   the wake word, when nothing of Pitcrew's own was playing: anywhere else the microphone holds its voice.
+ */
+internal data class CaptureOptions(val silenceSeconds: Float, val preRollSeconds: Float = 0f) {
+    companion object {
+        /** A spoken command: a pause of a second ends it, shorter pauses between words do not. */
+        val Command = CaptureOptions(silenceSeconds = 1.1f)
+
+        /** The wake word was just heard, so the first word of the command may already be under way. */
+        val AfterWakeWord = CaptureOptions(silenceSeconds = 1.1f, preRollSeconds = 0.3f)
+
+        /** "Yes", "no", "read it": short answers that should not wait a full second to finish. */
+        val Answer = CaptureOptions(silenceSeconds = 0.7f)
+    }
+}
+
 /** Opens the shared microphone for one utterance. */
 internal interface Capturer {
     /**
      * Starts recording at once and returns. [noSpeechTimeoutSeconds] is how long to wait for the
      * user to start talking, or null for the default.
      */
-    fun begin(scope: CoroutineScope, noSpeechTimeoutSeconds: Float?): CaptureHandle
+    fun begin(scope: CoroutineScope, noSpeechTimeoutSeconds: Float?, options: CaptureOptions = CaptureOptions.Command): CaptureHandle
 }
 
 /** One capture in progress. */
@@ -84,6 +105,19 @@ internal interface ModelLoader {
     val canSpeak: Boolean
 }
 
+/**
+ * Keeps what was captured, for judging speech recognition. Only the debug build does anything; the
+ * session calls it for every capture, with the transcript of what the user said.
+ */
+internal fun interface UtteranceSink {
+    /** [transcript] is empty when nothing was recognized. */
+    fun record(pcm: FloatArray, transcript: String)
+
+    companion object {
+        val None = UtteranceSink { _, _ -> }
+    }
+}
+
 /** Everything the session needs besides settings, tools and a scope. */
 internal class SessionEngines(
     val transcriber: Transcriber,
@@ -96,6 +130,7 @@ internal class SessionEngines(
     val capturer: Capturer,
     val loader: ModelLoader,
     val cues: Cues = Cues.None,
+    val utterances: UtteranceSink = UtteranceSink.None,
 )
 
 /** Where the session reports non-private diagnostics. Never given message text. */

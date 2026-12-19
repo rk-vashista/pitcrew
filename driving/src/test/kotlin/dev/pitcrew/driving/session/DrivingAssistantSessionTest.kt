@@ -738,13 +738,80 @@ class DrivingAssistantSessionTest {
     }
 
     @Test
-    fun noSpeechHeardLeavesNoTurnBehind() = runTest {
+    fun noSpeechHeardLeavesNoUserTurnButSaysSo() = runTest {
         val h = harness(this)
         h.begin(driving = false)
         h.session.pushToTalkDown()
         h.elapse(8_000)
-        assertTrue(h.transcript.isEmpty())
+        assertTrue("nothing was said, so there is no user turn", h.transcript.none { it.role == TurnRole.USER })
+        assertEquals("the user is told, not left in silence", listOf(Phrases.NOT_UNDERSTOOD), h.speaker.spoken)
         assertEquals(AssistantState.Idle, h.state)
+    }
+
+    @Test
+    fun aWakeWordThatHeardNothingSaysItDidNotCatchThat() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.session.onWake()
+        h.elapse(8_000)
+        assertEquals(listOf(Phrases.NOT_UNDERSTOOD), h.speaker.spoken)
+    }
+
+    @Test
+    fun aFollowUpNobodyAnswersStaysQuiet() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.messages.unreadList += message()
+        h.messages.incomingFlow.emit(message())
+        h.elapse(15_000)
+        // The message was read, the follow-up window heard nothing, and nothing more was said.
+        assertEquals(listOf("Rahul on WhatsApp says: where are you?"), h.speaker.spoken)
+    }
+
+    @Test
+    fun onlyTheWakeWordCapturePullsInAudioFromBeforeItStarted() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.capturer.hear("pause")
+        h.capturer.hear("pause")
+        h.capturer.hear("pause")
+
+        h.session.onWake()
+        h.elapse(6_000)
+        h.session.onTalk()
+        h.elapse(6_000)
+        h.session.pushToTalkDown()
+        h.elapse(100)
+        h.session.pushToTalkUp()
+        h.elapse(6_000)
+
+        assertEquals(CaptureOptions.AfterWakeWord, h.capturer.options[0])
+        assertEquals("the talk button can interrupt speech, so its microphone holds Pitcrew's voice", CaptureOptions.Command, h.capturer.options[1])
+        assertEquals(CaptureOptions.Command, h.capturer.options[2])
+        assertTrue(h.capturer.options.drop(1).all { it.preRollSeconds == 0f })
+    }
+
+    @Test
+    fun aFollowUpNeverPullsInPreRollAndAnAnswerEndsSooner() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.capturer.hear("Reply, I'm ten minutes away.")
+        h.capturer.hear("Yes")
+        h.messages.unreadList += message()
+
+        h.messages.incomingFlow.emit(message())
+        h.elapse(15_000)
+
+        // After the message was read: a command (the reply). After "Send it?": a short answer.
+        assertEquals(listOf(CaptureOptions.Command, CaptureOptions.Answer), h.capturer.options)
+        assertTrue(h.capturer.options.all { it.preRollSeconds == 0f })
+        assertTrue(CaptureOptions.Answer.silenceSeconds < CaptureOptions.Command.silenceSeconds)
+    }
+
+    @Test
+    fun aCommandKeepsRoomForShortPausesBetweenWords() {
+        assertTrue(CaptureOptions.Command.silenceSeconds in 1.0f..1.2f)
+        assertTrue(CaptureOptions.AfterWakeWord.preRollSeconds in 0.3f..0.5f)
     }
 
     @Test

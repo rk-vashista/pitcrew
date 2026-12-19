@@ -5,14 +5,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
+import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.driving.drivingControllerOrNull
 import dev.pitcrew.driving.engine.TestHooks
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-private const val TAG = "PitcrewDebug"
+private const val TAG = PitcrewLog.DEBUG
 
 /**
  * Debug-only control from adb. None of this exists in a release build.
@@ -24,7 +24,9 @@ private const val TAG = "PitcrewDebug"
  * adb shell am broadcast -a dev.pitcrew.debug.WAKE                                        # as if "Hey Pitcrew" was heard
  * adb shell am broadcast -a dev.pitcrew.debug.WAV --es path /sdcard/Android/data/<package>/files/cmd.wav
  * adb shell am broadcast -a dev.pitcrew.debug.STATUS                                      # state to logcat, tag PitcrewDebug
+ * adb shell am broadcast -a dev.pitcrew.debug.TRANSCRIPTS                                 # the last 5 things you said, to logcat
  * adb shell am broadcast -a dev.pitcrew.debug.STOP
+ * adb pull /sdcard/Android/data/<package>/files/debug-utterances                          # the WAVs and transcripts behind TRANSCRIPTS
  * ```
  *
  * Add `-p <package>` to a broadcast if Android reports it was not delivered. `WAV` loads a 16 kHz mono 16-bit
@@ -36,38 +38,44 @@ public class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val controller = drivingControllerOrNull()
         if (controller == null) {
-            Log.w(TAG, "no driving controller yet: the app must create it in Application.onCreate")
+            PitcrewLog.w(TAG, "no driving controller yet: the app must create it in Application.onCreate")
             return
         }
         val session = controller.sessionForDebug
         when (intent.action) {
             "dev.pitcrew.debug.SAY" -> {
                 val text = intent.getStringExtra("text").orEmpty()
-                Log.d(TAG, "say: ${text.length} characters")
+                PitcrewLog.d(TAG, "say: ${text.length} characters")
                 session.submitText(text)
             }
             "dev.pitcrew.debug.WAKE" -> {
-                Log.d(TAG, "simulated wake word, acceptsWake=${session.acceptsWake}")
+                PitcrewLog.d(TAG, "simulated wake word, acceptsWake=${session.acceptsWake}")
                 session.onWake()
             }
             "dev.pitcrew.debug.WAV" -> {
                 val file = File(intent.getStringExtra("path").orEmpty())
                 val pcm = runCatching { readWav(file) }.getOrNull()
                 if (pcm == null) {
-                    Log.w(TAG, "could not read a 16 kHz mono 16-bit WAV from the given path")
+                    PitcrewLog.w(TAG, "could not read a 16 kHz mono 16-bit WAV from the given path")
                 } else {
                     TestHooks.nextUtterance = pcm
-                    Log.d(TAG, "next utterance loaded: ${pcm.size / 16_000f} s")
+                    PitcrewLog.d(TAG, "next utterance loaded: ${pcm.size / 16_000f} s")
                 }
             }
             "dev.pitcrew.debug.STATUS" -> {
                 val crew = session.crewStatus.value
-                Log.d(
+                PitcrewLog.d(
                     TAG,
                     "status: active=${controller.active.value} state=${session.state.value::class.simpleName} " +
                         "listener=${crew.listener.state} thinker=${crew.thinker.state} voice=${crew.voice.state} " +
                         "turns=${session.transcript.value.size} timing=${session.lastTiming}",
                 )
+            }
+            "dev.pitcrew.debug.TRANSCRIPTS" -> {
+                // Only what the user said into the microphone; the session's own transcript also holds other people's messages.
+                val saved = controller.utterancesForDebug.latest()
+                PitcrewLog.i(TAG, "${saved.size} saved utterances, newest first")
+                saved.forEachIndexed { i, (file, text) -> PitcrewLog.i(TAG, "utterance ${i + 1}: ${file.name} -> \"$text\"") }
             }
             "dev.pitcrew.debug.STOP" -> controller.stopDriving()
         }
@@ -99,7 +107,7 @@ public class DebugStartActivity : Activity() {
             "stop" -> controller?.stopDriving()
             else -> controller?.startDriving()
         }
-        Log.d(TAG, "debug start activity: mode=${intent.getStringExtra("mode") ?: "start"} controller=${controller != null}")
+        PitcrewLog.d(TAG, "debug start activity: mode=${intent.getStringExtra("mode") ?: "start"} controller=${controller != null}")
         finish()
     }
 }

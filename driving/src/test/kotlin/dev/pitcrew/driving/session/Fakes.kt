@@ -52,6 +52,7 @@ internal class FakeCapturer : Capturer {
 
     val queue = ArrayDeque<Item>()
     val noSpeechTimeouts = mutableListOf<Float?>()
+    val options = mutableListOf<CaptureOptions>()
     val texts = mutableMapOf<Float, String>()
     private var nextId = 1f
 
@@ -60,8 +61,9 @@ internal class FakeCapturer : Capturer {
 
     val begins: Int get() = noSpeechTimeouts.size
 
-    override fun begin(scope: CoroutineScope, noSpeechTimeoutSeconds: Float?): CaptureHandle {
+    override fun begin(scope: CoroutineScope, noSpeechTimeoutSeconds: Float?, options: CaptureOptions): CaptureHandle {
         noSpeechTimeouts += noSpeechTimeoutSeconds
+        this.options += options
         val item = queue.removeFirstOrNull() ?: Item.Silence
         val release = CompletableDeferred<Unit>()
         val level = MutableStateFlow(0f)
