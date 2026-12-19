@@ -34,7 +34,6 @@ fun LicencesScreen(notices: List<NoticeBlock>?, onBack: () -> Unit, modifier: Mo
             }
         }
         item { SectionTitle(stringResource(R.string.licences_credits_title)) }
-        item { Credit(stringResource(R.string.licences_credit_clip_title), stringResource(R.string.licences_credit_clip_body)) }
         item { Credit(stringResource(R.string.licences_credit_icons_title), stringResource(R.string.licences_credit_icons_body)) }
         item { SectionTitle(stringResource(R.string.licences_notices_title)) }
         if (notices == null) {

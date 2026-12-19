@@ -47,4 +47,14 @@ class NoticesParserTest {
         assertTrue(blocks.filterIsInstance<NoticeBlock.Entry>().size > 10)
         assertTrue(blocks.filterIsInstance<NoticeBlock.Entry>().any { it.title.contains("llama.cpp") })
     }
+
+    @Test
+    fun `the real notices file credits the benchmark clip under CC BY 4_0`() {
+        val clip = parseNotices(File("../THIRD_PARTY_NOTICES.md").readText())
+            .filterIsInstance<NoticeBlock.Entry>()
+            .single { it.title.contains("sample.wav") }
+
+        assertEquals("CC BY 4.0", clip.fields.first { it.first == "Licence" }.second)
+        assertTrue(clip.fields.any { it.second.contains("LibriSpeech") && it.second.contains("not been confirmed") })
+    }
 }

@@ -34,6 +34,12 @@ The sherpa-onnx and piper-phonemize AARs are fetched from JitPack. Their SHA-256
 
 Test-only dependencies (JUnit, MockWebServer, AndroidX Test) are not shipped in the APK.
 
+## Bundled media
+
+| Component | Licence | Origin | What it is used for |
+|---|---|---|---|
+| Benchmark clip (`app/src/main/assets/benchmark/sample.wav`) | CC BY 4.0 | The 6.6-second speech sample is the test clip shipped with the sherpa-onnx model packages (Apache-2.0). Its transcript matches LibriSpeech read-aloud material (Panayotov et al., CC BY 4.0). The exact source has not been confirmed. | Timing the listener on the Benchmark screen. |
+
 ## Models
 
 Pitcrew does not bundle any model. Models are downloaded by the user from the Models screen, and each
