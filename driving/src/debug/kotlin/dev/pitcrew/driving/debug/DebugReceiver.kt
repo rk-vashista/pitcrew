@@ -1,0 +1,105 @@
+package dev.pitcrew.driving.debug
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.util.Log
+import dev.pitcrew.driving.drivingControllerOrNull
+import dev.pitcrew.driving.engine.TestHooks
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+private const val TAG = "PitcrewDebug"
+
+/**
+ * Debug-only control from adb. None of this exists in a release build.
+ *
+ * ```
+ * adb shell am start -n <package>/dev.pitcrew.driving.debug.DebugStartActivity            # start driving mode
+ * adb shell am start -n <package>/dev.pitcrew.driving.debug.DebugStartActivity --es mode stop
+ * adb shell am broadcast -a dev.pitcrew.debug.SAY --es text "read my messages"            # same as speaking it
+ * adb shell am broadcast -a dev.pitcrew.debug.WAKE                                        # as if "Hey Pitcrew" was heard
+ * adb shell am broadcast -a dev.pitcrew.debug.WAV --es path /sdcard/Android/data/<package>/files/cmd.wav
+ * adb shell am broadcast -a dev.pitcrew.debug.STATUS                                      # state to logcat, tag PitcrewDebug
+ * adb shell am broadcast -a dev.pitcrew.debug.STOP
+ * ```
+ *
+ * Add `-p <package>` to a broadcast if Android reports it was not delivered. `WAV` loads a 16 kHz mono 16-bit
+ * file as the next utterance (the next listen, from the wake word, a talk press or a follow-up, uses it
+ * instead of the microphone); follow it with `WAKE`.
+ * The log shows lengths and states only, never what was said.
+ */
+public class DebugReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val controller = drivingControllerOrNull()
+        if (controller == null) {
+            Log.w(TAG, "no driving controller yet: the app must create it in Application.onCreate")
+            return
+        }
+        val session = controller.sessionForDebug
+        when (intent.action) {
+            "dev.pitcrew.debug.SAY" -> {
+                val text = intent.getStringExtra("text").orEmpty()
+                Log.d(TAG, "say: ${text.length} characters")
+                session.submitText(text)
+            }
+            "dev.pitcrew.debug.WAKE" -> {
+                Log.d(TAG, "simulated wake word, acceptsWake=${session.acceptsWake}")
+                session.onWake()
+            }
+            "dev.pitcrew.debug.WAV" -> {
+                val file = File(intent.getStringExtra("path").orEmpty())
+                val pcm = runCatching { readWav(file) }.getOrNull()
+                if (pcm == null) {
+                    Log.w(TAG, "could not read a 16 kHz mono 16-bit WAV from the given path")
+                } else {
+                    TestHooks.nextUtterance = pcm
+                    Log.d(TAG, "next utterance loaded: ${pcm.size / 16_000f} s")
+                }
+            }
+            "dev.pitcrew.debug.STATUS" -> {
+                val crew = session.crewStatus.value
+                Log.d(
+                    TAG,
+                    "status: active=${controller.active.value} state=${session.state.value::class.simpleName} " +
+                        "listener=${crew.listener.state} thinker=${crew.thinker.state} voice=${crew.voice.state} " +
+                        "turns=${session.transcript.value.size} timing=${session.lastTiming}",
+                )
+            }
+            "dev.pitcrew.debug.STOP" -> controller.stopDriving()
+        }
+    }
+
+    private fun readWav(file: File): FloatArray {
+        val bytes = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        require(bytes.getInt(24) == 16_000 && bytes.getShort(22).toInt() == 1 && bytes.getShort(34).toInt() == 16) { "format" }
+        var pos = 12
+        while (pos + 8 <= bytes.limit()) {
+            val id = String(bytes.array(), pos, 4)
+            val len = bytes.getInt(pos + 4)
+            if (id == "data") {
+                val n = minOf(len, bytes.limit() - pos - 8) / 2
+                return FloatArray(n) { bytes.getShort(pos + 8 + it * 2) / 32768f }
+            }
+            pos += 8 + len + (len and 1)
+        }
+        error("no data chunk")
+    }
+}
+
+/** Starts or stops driving mode from adb, from a visible (if invisible-looking) activity. */
+public class DebugStartActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val controller = drivingControllerOrNull()
+        when (intent.getStringExtra("mode")) {
+            "stop" -> controller?.stopDriving()
+            else -> controller?.startDriving()
+        }
+        Log.d(TAG, "debug start activity: mode=${intent.getStringExtra("mode") ?: "start"} controller=${controller != null}")
+        finish()
+    }
+}

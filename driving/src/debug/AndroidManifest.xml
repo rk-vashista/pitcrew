@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Debug builds only: drive Pitcrew from adb. See DebugReceiver for the commands. -->
+        <receiver
+            android:name="dev.pitcrew.driving.debug.DebugReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.pitcrew.debug.SAY" />
+                <action android:name="dev.pitcrew.debug.WAKE" />
+                <action android:name="dev.pitcrew.debug.WAV" />
+                <action android:name="dev.pitcrew.debug.STATUS" />
+                <action android:name="dev.pitcrew.debug.STOP" />
+            </intent-filter>
+        </receiver>
+
+        <!-- A visible activity, so a session can be started from adb: Android refuses a microphone service from the background. -->
+        <activity
+            android:name="dev.pitcrew.driving.debug.DebugStartActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

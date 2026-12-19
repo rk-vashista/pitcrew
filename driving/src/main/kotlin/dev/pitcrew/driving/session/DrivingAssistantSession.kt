@@ -166,6 +166,21 @@ internal class DrivingAssistantSession(
         }
     }
 
+    /** Shows [message] as the session state, for failures outside a turn such as a missing permission. */
+    fun reportError(message: String, recoverable: Boolean) {
+        scope.launch { _state.value = AssistantState.Error(message, recoverable) }
+    }
+
+    /** Clears an [reportError] or turn error once the cause is gone. */
+    fun clearError() {
+        scope.launch { if (_state.value is AssistantState.Error) _state.value = restingState() }
+    }
+
+    /** Publishes a crew status change that happened outside [start], such as a voice reload. */
+    fun publishCrew(status: CrewStatus) {
+        _crew.value = status
+    }
+
     /** Refreshes [crewStatus] from what is installed, without loading. */
     suspend fun refreshCrew() {
         if (!started) _crew.value = engines.loader.describe()
