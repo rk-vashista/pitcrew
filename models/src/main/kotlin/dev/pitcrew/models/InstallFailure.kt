@@ -13,5 +13,5 @@ internal fun IOException.toUserMessage(): String = when {
     else -> "No network connection. Check it and try again; the download will resume."
 }
 
-private fun IOException.isOutOfStorage(): Boolean =
+internal fun IOException.isOutOfStorage(): Boolean =
     this is FetchException.OutOfStorage || message.orEmpty().let { NO_SPACE in it || "ENOSPC" in it }

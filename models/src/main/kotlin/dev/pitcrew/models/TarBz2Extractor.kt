@@ -3,6 +3,9 @@ package dev.pitcrew.models
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.nio.channels.ClosedChannelException
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -45,6 +48,21 @@ internal object TarBz2Extractor {
     }
 
     private fun extract(archive: File, root: Path) {
+        try {
+            unpack(archive, root)
+        } catch (e: ArchiveException) {
+            throw e
+        } catch (e: IOException) {
+            // Failing to write (full disk, permissions, interruption) is not the archive's fault.
+            if (e is FileSystemException || e is InterruptedIOException || e is ClosedChannelException || e.isOutOfStorage()) throw e
+            throw ArchiveException("The archive is corrupt: ${e.message}", e)
+        } catch (e: RuntimeException) {
+            // Corrupt bzip2 and tar data can also surface as unchecked exceptions from the decoders.
+            throw ArchiveException("The archive is corrupt: ${e.message}", e)
+        }
+    }
+
+    private fun unpack(archive: File, root: Path) {
         TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(archive.inputStream()))).use { tar ->
             while (true) {
                 val entry = tar.nextEntry ?: break
