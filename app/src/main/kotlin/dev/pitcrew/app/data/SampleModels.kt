@@ -82,3 +82,14 @@ internal val SampleModelStates: List<ModelState> = listOf(
         isDefault = true,
     ),
 )
+
+/** The starter crew as the real manifest lists it (ids and download sizes), for previews and tests. */
+internal val SampleStarterStates: List<ModelState> = listOf(
+    available(sampleEntry("moonshine-tiny-en", ModelSlot.LISTENER, "Moonshine tiny (English)", "Faster, lower accuracy", "int8", 124 * MB, 400)),
+    available(sampleEntry("whisper-tiny-en", ModelSlot.LISTENER, "Whisper tiny (English)", "Tiny and fast. English only", "int8", 104 * MB, 400)),
+    available(sampleEntry("functiongemma-270m-it-q4km", ModelSlot.THINKER, "FunctionGemma 270M", "Tiny and fast. Built for commands", "Q4_K_M", 253 * MB, 600)),
+    available(sampleEntry("gemma-3-1b-it-q4km", ModelSlot.THINKER, "Gemma 3 1B", "Best quality for its size", "Q4_K_M", 806 * MB, 1_600)),
+    available(sampleEntry("piper-en-us-amy-medium", ModelSlot.VOICE, "Piper Amy (US English)", "Clear and friendly", "fp32", 67 * MB, 500)),
+    available(sampleEntry("silero-vad", ModelSlot.VAD, "Silero VAD", "Tiny and fast. Works in any language", "fp32", 644_000L, 200)),
+    available(sampleEntry("kws-zipformer-gigaspeech-3.3m-int8", ModelSlot.WAKE, "Zipformer KWS (English)", "Tiny keyword spotter for the wake phrase", "int8", 17_627_000L, 150)),
+)

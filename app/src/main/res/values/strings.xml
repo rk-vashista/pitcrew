@@ -40,4 +40,113 @@
     <string name="add_coming_soon">Coming soon</string>
     <string name="add_contribute">Add a model by pull request</string>
     <string name="contributing_url" translatable="false">https://github.com/rk-vashista/pitcrew/blob/main/CONTRIBUTING.md</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_step_count">Step %1$d of %2$d</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_not_now">Not now</string>
+    <string name="onboarding_allowed">Allowed</string>
+    <string name="onboarding_without_it">Without it</string>
+    <string name="onboarding_open_app_settings">Open app settings</string>
+
+    <string name="welcome_title">Your hands-free crew</string>
+    <string name="welcome_body">Pitcrew reads your messages aloud, replies when you say so, runs your music and answers calls, so your eyes stay on the road.</string>
+    <string name="welcome_promise_offline_title">Offline</string>
+    <string name="welcome_promise_offline_body">Listening, thinking and speaking all run on this phone.</string>
+    <string name="welcome_promise_open_title">Open source</string>
+    <string name="welcome_promise_open_body">Licensed GPL-3.0. Read every line on GitHub.</string>
+    <string name="welcome_promise_private_title">Nothing leaves your phone</string>
+    <string name="welcome_promise_private_body">No account and no analytics. The only network use is downloading models.</string>
+    <string name="welcome_get_started">Get started</string>
+
+    <string name="crew_step_title">Pick your crew</string>
+    <string name="crew_step_body">Pitcrew needs a few small models. They download once and then work with no connection.</string>
+    <string name="crew_step_listener_title">Listener</string>
+    <string name="crew_step_listener_hint">Moonshine is fastest. Whisper is the other proven choice.</string>
+    <string name="crew_step_recommended">Recommended</string>
+    <string name="crew_step_smarter_title">Smarter replies</string>
+    <string name="crew_step_smarter_body">Adds %1$s for open-ended questions. Needs about %2$s of RAM.</string>
+    <string name="crew_step_also_included">Also included</string>
+    <string name="crew_step_total">Download size</string>
+    <string name="crew_step_wifi">Use Wi-Fi if you can. Downloads resume if they are interrupted, and you can carry on while they run.</string>
+    <string name="crew_step_download">Download crew · %1$s</string>
+    <string name="crew_step_retry">Try again · %1$s</string>
+    <string name="crew_step_downloading">Downloading %1$d%% · %2$d of %3$d done</string>
+    <string name="crew_step_done">Crew ready. All models are installed.</string>
+    <string name="crew_step_failed_title">Download stopped</string>
+    <string name="crew_step_continue_background">Continue while downloading</string>
+    <string name="crew_step_installed">Installed</string>
+    <string name="crew_step_skip">Skip for now</string>
+
+    <string name="mic_title">Let Pitcrew hear you</string>
+    <string name="mic_reason">Pitcrew listens only while a driving session is on. Audio is processed on this phone and is never saved or sent.</string>
+    <string name="mic_without">Pitcrew cannot hear you at all.</string>
+    <string name="mic_allow">Allow microphone</string>
+
+    <string name="notifications_title">Show the driving notification</string>
+    <string name="notifications_reason">A notification tells you a session is running and lets you stop it. It also shows download progress.</string>
+    <string name="notifications_without">You will not see the session or download notifications. Pitcrew still works.</string>
+    <string name="notifications_allow">Allow notifications</string>
+
+    <string name="access_title">Read messages and control music</string>
+    <string name="access_reason">Notification access lets Pitcrew read incoming messages to you, reply from the notification, and pause or skip music in any player.</string>
+    <string name="access_without">Pitcrew cannot read or reply to messages, or control music.</string>
+    <string name="access_open">Open notification access</string>
+    <string name="access_blocked_title">Switch is greyed out?</string>
+    <string name="access_blocked_body">Android blocks this for apps installed outside the Play Store. Allow it once:</string>
+    <string name="access_blocked_step1">Open App info for Pitcrew.</string>
+    <string name="access_blocked_step2">Tap ⋮ at the top right, then Allow restricted settings.</string>
+    <string name="access_blocked_step3">Confirm with your fingerprint or PIN.</string>
+    <string name="access_blocked_step4">Come back here and open notification access again.</string>
+    <string name="access_open_app_info">Open App info</string>
+
+    <string name="calls_title">Answer calls and name callers</string>
+    <string name="calls_reason">Pitcrew announces a ringing call and answers or rejects it when you say so.</string>
+    <string name="calls_without">Calls are not announced or answered. Messages and music still work.</string>
+    <string name="calls_allow">Allow call access</string>
+    <string name="contacts_title">Contacts</string>
+    <string name="contacts_reason">Optional. Lets Pitcrew say who is calling instead of a number.</string>
+    <string name="contacts_allow">Allow contacts</string>
+
+    <string name="car_title">Your car</string>
+    <string name="car_reason">Optional. Pick the Bluetooth devices that count as your car, and Pitcrew offers to start driving when one connects.</string>
+    <string name="car_without">You start driving by hand or from the Quick Settings tile.</string>
+    <string name="car_allow">Allow Bluetooth</string>
+    <string name="car_pick">Choose your car</string>
+    <string name="car_none_paired">No paired devices. Pair your car in Bluetooth settings, then return here.</string>
+    <string name="cd_car_selected">%1$s is your car</string>
+
+    <string name="done_title">You are ready</string>
+    <string name="done_how_title">How it works</string>
+    <string name="done_how_start">Tap Start driving, then put the phone away.</string>
+    <string name="done_how_talk">Say “Hey Pitcrew”, press your headset button, or just answer when Pitcrew speaks.</string>
+    <string name="done_how_stop">Say “stop driving” when you arrive.</string>
+    <string name="done_examples_title">Try saying</string>
+    <string name="done_example_1">“Hey Pitcrew, read my messages”</string>
+    <string name="done_example_2">“Hey Pitcrew, next song”</string>
+    <string name="done_example_3">“Hey Pitcrew, answer”</string>
+    <string name="done_tile_title">Add the Quick Settings tile</string>
+    <string name="done_tile_body">Start driving from the notification shade without opening the app.</string>
+    <string name="done_tile_add">Add tile</string>
+    <string name="done_tile_added">Tile added</string>
+    <string name="done_tile_failed">Could not add the tile. Edit Quick Settings and drag Pitcrew in.</string>
+    <string name="done_checklist_title">Your setup</string>
+    <string name="done_checklist_set">Ready</string>
+    <string name="done_checklist_later">Set up later in Settings</string>
+    <string name="done_finish">Open Pitcrew</string>
+    <string name="tile_label">Pitcrew driving</string>
+
+    <!-- Permissions -->
+    <string name="permission_microphone">Microphone</string>
+    <string name="permission_notifications">Notifications</string>
+    <string name="permission_notification_access">Notification access</string>
+    <string name="permission_calls">Calls</string>
+    <string name="permission_contacts">Contacts</string>
+    <string name="permission_bluetooth">Bluetooth</string>
+
+    <!-- Crew slots -->
+    <string name="model_slot_thinker">Thinker</string>
+    <string name="model_slot_line">%1$s · %2$s</string>
 </resources>
