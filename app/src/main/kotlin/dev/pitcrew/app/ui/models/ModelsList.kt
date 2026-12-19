@@ -14,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import dev.pitcrew.app.ui.components.IconBadge
 import androidx.compose.ui.unit.dp
 import dev.pitcrew.app.R
 import dev.pitcrew.app.ui.theme.PitcrewTheme
@@ -65,17 +68,29 @@ fun ModelsList(state: ModelsUiState, actions: ModelActions, modifier: Modifier =
 
 @Composable
 private fun SlotHeader(slot: SlotUi, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.padding(top = 16.dp)) {
-        Text(
-            text = slot.slot.label,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            text = slot.slot.role,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        IconBadge(slot.slot.iconRes, size = 48.dp)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(slot.slot.titleRes),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(slot.slot.roleRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = slot.onDuty?.let { stringResource(R.string.slot_on_duty, it) } ?: stringResource(R.string.slot_nobody),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (slot.onDuty != null) MaterialTheme.colorScheme.primary else PitcrewTheme.colors.warning,
+            )
+        }
     }
 }
 

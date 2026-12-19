@@ -13,6 +13,7 @@ internal fun ModelCard(modifier: Modifier = Modifier, content: @Composable () ->
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column { content() }
     }

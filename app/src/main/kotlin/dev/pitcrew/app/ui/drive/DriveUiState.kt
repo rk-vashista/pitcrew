@@ -1,0 +1,62 @@
+package dev.pitcrew.app.ui.drive
+
+import androidx.compose.runtime.Immutable
+import dev.pitcrew.core.ModelSlot
+import dev.pitcrew.core.assistant.ActionKind
+import dev.pitcrew.core.assistant.TurnRole
+
+/**
+ * What the orb looks like. One shape and one colour per phase, always with a text caption, so
+ * colour is never the only signal.
+ */
+enum class OrbPhase { Off, Ready, Listening, Working, Speaking, Confirming, Error }
+
+/** The large line under the orb. Resolved to text in the UI; [Error] carries its own message. */
+enum class Caption { NotDriving, Loading, ReadyWakeWord, ReadyPushToTalk, Listening, Transcribing, Thinking, Speaking, Confirming, Error }
+
+/** The orb and its caption for one moment. */
+data class VoiceVisual(val orb: OrbPhase, val caption: Caption)
+
+/** How far a crew member is on its way to being usable, as the status chips show it. */
+enum class ChipStatus { Missing, Ready, Loading, Loaded, Failed }
+
+/** One status chip: a crew slot, its model and how ready it is. */
+@Immutable
+data class CrewChip(val slot: ModelSlot, val name: String?, val status: ChipStatus)
+
+/** The single most important problem to show above the orb, with a fix-it action. */
+enum class DriveWarning { MicrophoneOff, CrewMissing, NotificationAccessOff }
+
+/** A line of the live transcript. [text] is already cut to what fits. */
+@Immutable
+data class TurnLine(val id: Long, val role: TurnRole, val text: String, val action: ActionLine?)
+
+@Immutable
+data class ActionLine(val description: String, val kind: ActionKind)
+
+/** A reply waiting for "Send" or "Cancel". [text] is the exact message. */
+@Immutable
+data class Confirmation(val conversation: String, val text: String)
+
+/** Something went wrong. A recoverable error offers "Try again"; otherwise the user must fix something in Crew. */
+@Immutable
+data class DriveError(val message: String, val recoverable: Boolean)
+
+/** Everything the Drive screen shows. The microphone level is separate, because it changes 20 times a second. */
+@Immutable
+data class DriveUiState(
+    val active: Boolean = false,
+    val visual: VoiceVisual = VoiceVisual(OrbPhase.Off, Caption.NotDriving),
+    val turns: List<TurnLine> = emptyList(),
+    val confirmation: Confirmation? = null,
+    val error: DriveError? = null,
+    val crew: List<CrewChip> = emptyList(),
+    val warning: DriveWarning? = null,
+)
+
+/** The quick actions below the push-to-talk control, each sending a fixed phrase through the session. */
+enum class QuickAction(val utterance: String) {
+    ReadMessages("read my messages"),
+    PlayPause("play pause"),
+    Next("next song"),
+}

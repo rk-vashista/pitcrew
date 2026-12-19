@@ -1,9 +1,12 @@
 package dev.pitcrew.app.ui.models
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,15 +41,19 @@ fun InstalledModelRow(
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
 
-    ModelCard(modifier) {
+    ModelCard(modifier.animateContentSize()) {
+      Column(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp)) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.cd_show_details, item.name)) { expanded = !expanded },
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(text = item.name, style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = "${item.size} · ${item.quantization}",
@@ -83,6 +90,8 @@ fun InstalledModelRow(
                 }
             }
         }
+        if (expanded) ModelDetailsView(item, Modifier.padding(end = 12.dp, bottom = 8.dp))
+      }
     }
 
     if (confirmingDelete) {

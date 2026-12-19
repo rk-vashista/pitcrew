@@ -183,4 +183,30 @@ class ModelsUiMapperTest {
         assertEquals("10 GB", items.getValue("too-big").requiredRam)
         assertEquals("100 GB", items.getValue("huge").requiredRam)
     }
+
+    @Test
+    fun `rows carry licence, languages and the ram they need`() {
+        val state = buildModelsUiState(listOf(model("m", minRamMb = 1_600)), device)
+        val details = state.slot(ModelSlot.LISTENER).available.single().details
+
+        assertEquals("MIT", details.license)
+        assertNull(details.licenseUrl)
+        assertEquals(dev.pitcrew.app.ui.format.LanguageSummary(listOf("English"), 0), details.languages)
+        assertEquals("1.6 GB", details.ramNeed)
+    }
+
+    @Test
+    fun `a slot names the default that is on duty`() {
+        val state = buildModelsUiState(
+            listOf(
+                model("a", name = "Alpha", install = InstallState.Installed(1), isDefault = true),
+                model("b", name = "Beta", install = InstallState.Installed(1)),
+                model("c", ModelSlot.VOICE),
+            ),
+            device,
+        )
+
+        assertEquals("Alpha", state.slot(ModelSlot.LISTENER).onDuty)
+        assertNull(state.slot(ModelSlot.VOICE).onDuty)
+    }
 }

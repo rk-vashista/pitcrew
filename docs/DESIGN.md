@@ -53,6 +53,11 @@ that need visual-manual interaction should be done when parked.
 - `FloatingActionButtonMenu` stability: **guideline (unverified)**.
 - Wrap the app in `MaterialTheme` with a custom `ColorScheme` built from the tokens in section 8,
   because the teal accent is not part of any dynamic scheme.
+- **As built.** The app resolves `material3` **1.5.0** through Compose BOM 2026.12.00 and uses stable APIs only.
+  There is no `@OptIn` for an experimental API anywhere in `app/`. The screens use their own headers instead of
+  `TopAppBar`, so nothing needs `ExperimentalMaterial3Api`. `ButtonGroup`, `SplitButton`, `LoadingIndicator` and
+  the expressive theme are not used. The one deprecation is the value-based `Slider` overload, suppressed at a
+  single call site because the `SliderState` replacement could not be confirmed as stable (see section 11).
 
 ## 3. Reference patterns
 
@@ -106,6 +111,10 @@ Pitcrew needs:
 - On Android 13 and later, for sideloaded builds, unlocking restricted settings (App info > three-dot
   menu > Allow restricted settings).
 
+**As built, the order is** Welcome, Pick your crew (starter download), Microphone, Notifications, Notification
+access (with restricted-settings help), Calls and contacts, Your car, Done. Where this document and the product
+brief differ, the brief wins. Every step is skippable, re-reads its state on resume and never blocks.
+
 Pattern: **one permission per step.** Each step has a one-sentence reason, a "what you lose without
 it" line and a skip option. End with a checklist and a status chip per permission (granted, skipped,
 needs settings). Deep-link into each system screen where possible. For restricted settings, show a
@@ -121,20 +130,22 @@ Navigation is a **bottom bar with 4 destinations**: Drive, Crew, Benchmark, Sett
 one-time full-screen flow. About and Privacy live under Settings. A bottom bar beats a drawer because
 the car context needs a predictable thumb-zone target.
 
-1. **Onboarding.** Welcome (tagline, "Offline. Open source.") > Mic > Notification access > Calls >
-   Restricted settings (only if sideloaded and the system blocks access) > Crew pick (default models)
-   > Done. Each step has a title, one sentence of reason, a primary button and a text "Skip".
+1. **Onboarding.** Eight steps, see section 5 for the order. Each step has a title, one sentence of reason, a
+   "without it" line, a primary button and a text "Skip" ("Not now"). The restricted-settings help is part of the
+   notification access step, shown to everyone, because the system gives no way to tell whether the block applies.
 2. **Drive** (home). Section 7.
-3. **Crew.** Three cards: The listener (speech to text), The thinker (language model), The voice (text
-   to speech). Each shows the current model, its size and a "Swap" button. Empty: "No models
-   installed. Download a starter crew (~X MB)." Loading: determinate progress with size and ETA.
-   Error: "Download failed. Check storage, then retry."
-4. **Benchmark.** Runs a fixed set of 10 spoken prompts through the current crew and shows per-stage
-   latency (transcription, LLM first token, TTS first audio) in monospace numbers. Empty: "Run a
-   benchmark to see how fast your crew is on this phone." Button: "Run benchmark". One result card
-   per run.
-5. **Settings.** Session (auto-read messages, allowed apps), Voice (speech rate, earcons, haptics),
-   Permissions (status of each, with links back), Privacy (the list of network calls).
+3. **Crew.** Five sections, one per slot: the listener, the thinker, the voice, the voice detector and the wake
+   word. Each header says who is **on duty** (the default), and each model row expands to show licence (linked),
+   languages, memory and size. Download, progress, cancel, delete, set default and the RAM warning work as before.
+   An Add tab explains custom manifests (not supported yet). Error: "Download failed. Check storage, then retry."
+4. **Benchmark.** Runs only when the user taps. One installed model at a time, released after each: a listener
+   transcribes a bundled 6.6 s clip (real-time factor), a thinker answers a fixed prompt capped at 64 tokens
+   (prefill and decode tokens per second, load time), a voice reports load time. A run is refused above 40 °C
+   battery temperature. Results are small JSON files per model and device, shown with the device name and date.
+   Empty: "Run a benchmark to see how fast your crew is on this phone." Buttons: "Run all" and a per-model "Run".
+5. **Settings.** Every `PitcrewSettings` field with helper text, grouped as Listening, Messages, Voice and
+   thinking, Your car, then Permissions (status and a fix button each), Crew, and About, Privacy and Licences
+   pages. "Run setup again" resets only `onboardingComplete`.
 6. **About and Privacy.** Version, licences (GPL, Apache, model licences), source link, "What leaves
    your phone: nothing".
 
@@ -158,7 +169,14 @@ Portrait, one-handed, mounted. Top to bottom:
    region is the target, not only the button.
 6. **Quick actions row.** Three 64dp circular buttons, 24dp gaps: Read messages, Play/Pause, Next.
    Labels under the icons in 24sp are mandatory.
-7. **Session control.** A single 64dp pill at the top right: "Start drive" / "End drive".
+7. **Session control.** While driving, a 64dp "End drive" pill at the top right. Before driving, a full-width
+   80dp "Start driving" button in the place of the push-to-talk control. Starting asks for the microphone first.
+
+**As built.** The status chips are at least 64dp tall and two lines (slot, then model name in monospace), because a 32dp chip
+cannot be a touch target. The warning banner's fix button is 64dp too. Tapping a chip opens Crew. The orb takes whatever height is left, so on a 411 x 890 dp
+screen nothing scrolls; above font scale 1.3 the screen scrolls instead of clipping. Confirmation replaces the
+transcript with the exact message and two 72dp buttons. Quick-action labels are 24sp and short ("Texts",
+"Music", "Next"). The push-to-talk control also works by double tap for TalkBack, which toggles it.
 
 States:
 
@@ -257,10 +275,25 @@ rely on sound alone: haptics and text labels carry the same state.
   (unverified)**).
 - Each permission is explained before its system prompt, with a skip path.
 
+## 11. Gaps between this brief and the shipped settings
+
+`PitcrewSettings` has no field for these items from sections 5, 6, 9 and 10, so the app does not offer them.
+Adding any of them is a change to `core` and to the settings codec in `driving`:
+
+- Earcons on or off, and haptics on or off. Haptics on the push-to-talk press and on Send and Cancel are always on.
+- A per-app allow-list for announced messages.
+- A tap-to-toggle mode for push-to-talk. TalkBack users get a double-tap toggle without a setting.
+- A voice test-run in Benchmark. The runtime has no synthesise-without-playing call, so voices report load time only.
+
 ## Open items
 
-- Confirm `MaterialTheme.expressiveLightColorScheme` and `materialExpressTheme` against the 1.5.0 API.
+- `MaterialTheme.expressiveLightColorScheme` and `materialExpressTheme` were not used. The theme is a plain custom
+  `ColorScheme`, so they are no longer needed.
 - Confirm the NHTSA glance and task values from the primary NHTSA document.
 - Confirm the Android Auto reply-confirm wording ("Send it?") from a live Desktop Head Unit run if the
   exact wording matters.
-- Confirm the stability of `FloatingActionButtonMenu`.
+- `FloatingActionButtonMenu` is not used.
+- Check whether `SliderState` and `rememberSliderState` are stable in material3 1.5.0 and replace the deprecated
+  `Slider` overload in `SettingsRows.kt`.
+- Visual checks run on the JVM (`PreviewScreenshotTest`, set `PITCREW_SHOTS` to a directory). Device checks of
+  haptics, TalkBack, system dialogs and the light theme on hardware are still to do.
