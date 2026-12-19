@@ -1,6 +1,5 @@
 package dev.pitcrew.app.testing
 
-import dev.pitcrew.app.fake.FakeToolAvailability
 import dev.pitcrew.app.system.AppPermission
 import dev.pitcrew.app.system.BondedDevices
 import dev.pitcrew.app.system.PermissionChecker
@@ -8,6 +7,8 @@ import dev.pitcrew.app.system.PermissionsRepository
 import dev.pitcrew.core.settings.CarDevice
 import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.settings.SettingsStore
+import dev.pitcrew.core.tools.Requirement
+import dev.pitcrew.core.tools.ToolAvailability
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,3 +37,8 @@ class FakeBondedDevices(var devices: List<CarDevice> = emptyList()) : BondedDevi
 
 fun permissionsRepository(checker: FakePermissionChecker, scope: CoroutineScope) =
     PermissionsRepository(checker, FakeToolAvailability(), scope)
+
+/** A [ToolAvailability] that reports nothing missing unless a test says otherwise. */
+class FakeToolAvailability(missing: Set<Requirement> = emptySet()) : ToolAvailability {
+    override val missing: StateFlow<Set<Requirement>> = MutableStateFlow(missing)
+}

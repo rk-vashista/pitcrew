@@ -153,10 +153,9 @@ The `app` module is the only place that knows the concrete classes:
 3. `app` builds both once (a small container object held by the `Application`) and gives the UI an
    `AssistantSession` and a `ToolAvailability`.
 
-Until `driving` exists, the UI engineer writes a `FakeAssistantSession` in `app` that scripts
-state changes (a timer-driven turn, a confirmation, an error) and drives every screen from it. Until
-`tools` exists, the driving engineer writes fake tools in `driving/src/test`. Both fakes are
-disposable and are not part of `core`.
+`AppContainer` is built eagerly in `PitcrewApplication.onCreate`, so the driving controller exists before any
+activity, tile or receiver runs. Tests and `@Preview`s use fakes that live in `app/src/test` or build their UI
+state directly; the production path has none.
 
 ## Driving controller
 

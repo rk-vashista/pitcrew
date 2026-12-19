@@ -29,7 +29,8 @@ import sergio.sastre.composable.preview.scanner.core.preview.ComposablePreview
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35])
+// A plain Application: the real one wires WorkManager, the driving service and the tools, which previews do not need.
+@Config(sdk = [35], application = android.app.Application::class)
 class PreviewScreenshotTest(
     private val preview: ComposablePreview<AndroidPreviewInfo>,
     private val dark: Boolean,
@@ -45,7 +46,7 @@ class PreviewScreenshotTest(
         val width = if (info.widthDp > 0) info.widthDp else DEFAULT_WIDTH_DP
         val height = if (info.heightDp > 0) info.heightDp else DEFAULT_HEIGHT_DP
         RuntimeEnvironment.setQualifiers("+w${width}dp-h${height}dp-${if (dark) "night" else "notnight"}-xxhdpi")
-                // The orb animates forever, so the test clock must not wait for the UI to go idle.
+        // The orb animates forever, so the test clock must not wait for the UI to go idle.
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             Box(Modifier.background(if (dark) Color(0xFF0B0F12) else Color(0xFFF5F8F7))) { preview() }
