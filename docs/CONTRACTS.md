@@ -122,7 +122,13 @@ small, and none of them throws for expected problems:
   `PERMISSION_MISSING`, `NOT_FOUND`, `NOT_SUPPORTED` or `FAILED`. The session decides what to say.
 - `MessagesTool` has `unread()`, `reply(messageKey, text)` and `markRead(messageKey)`, plus an
   `incoming` flow for announcing new messages as they arrive. `IncomingMessage.canReply` is false when
-  the notification has no inline reply action.
+  the notification has no inline reply action. One `IncomingMessage` is one message: a notification that carries
+  three new messages emits three, oldest first, with the same `key`, and `unread()` lists one entry per message (not
+  one per notification, and not the thread's older history). `IncomingMessage.conversationId` (a defaulted field)
+  is the same for every message of one chat. `isShowing(key)` (default true) says whether a notification is still on
+  the shade, so a queued announcement can be dropped once the user has read it elsewhere. Only message
+  notifications from messaging apps reach any of this (see "Announcements" in `ARCHITECTURE.md`): promos,
+  ongoing and silent notifications, group summaries, one-time codes and "checking for new messages" placeholders do not.
 - `MediaTool` has `play`, `pause`, `next`, `previous`, `nowPlaying`, `isPlaying`, plus
   `playFromSearch(query)` for `Intent.MediaPlayQuery`.
 - `CallTool` has `ringing()`, `answer()` and `reject()`, plus a `ringingChanges` flow for announcing a
@@ -252,10 +258,14 @@ no media and the headset-button `MediaSession` does not need it), `DrivingTileSe
 ### Debug-only tools (debug builds, no effect on release)
 
 ```sh
-# Fake messages: Pitcrew posts its own MessagingStyle notification, with a working inline reply that
-# only shows "You: ..." and sends nothing anywhere. The channel is "Test messages".
-adb shell am broadcast -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es text "where are you?"
-#   optional: --es group Family   --ei id 2
+# Fake messages: Pitcrew posts its own MessagingStyle notifications (channel "Test messages", the only one of
+# Pitcrew's own that is announced), with a working inline reply that only shows "You: ..." and sends nothing.
+# Name the receiver with -n (an implicit broadcast may not reach a manifest receiver), and wrap the whole remote
+# command in single quotes so the device shell sees the double quotes (keep apostrophes out of the texts).
+adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es text "where are you?"'
+#   more: --es texts "a|b|c" (a burst, "|" separated)  --es senders "Mum|Priya" (who wrote each, repeats)
+#         --es group Family  --ei id 2  --es mode update|batch|separate  --ei gap 400  --ez append true  --ez clear true
+#   the exact commands for a burst, a group, a long message and a link with emoji are in ARCHITECTURE.md ("Device check").
 adb shell am start -n <package>/dev.pitcrew.driving.debug.DebugStartActivity [--es mode stop]
 adb shell am broadcast -a dev.pitcrew.debug.SAY --es text "read my messages"
 adb shell am broadcast -a dev.pitcrew.debug.WAKE         # as if "Hey Pitcrew" was heard
