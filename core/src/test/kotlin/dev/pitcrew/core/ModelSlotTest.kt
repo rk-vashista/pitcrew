@@ -1,0 +1,21 @@
+package dev.pitcrew.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class ModelSlotTest {
+    @Test
+    fun everySlotHasALabelAndRole() {
+        ModelSlot.entries.forEach { slot ->
+            assertFalse("$slot has no label", slot.label.isBlank())
+            assertFalse("$slot has no role", slot.role.isBlank())
+        }
+    }
+
+    @Test
+    fun listenerIsSpeechToText() {
+        assertEquals("The listener", ModelSlot.LISTENER.label)
+        assertEquals("Speech to text", ModelSlot.LISTENER.role)
+    }
+}
