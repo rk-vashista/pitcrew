@@ -37,4 +37,23 @@ class Gemma3InstrumentedTest {
             reasoner.release()
         }
     }
+
+    /** Not an assertion of speed: logs how thread count changes throughput, to pick LlamaConfig.threads. */
+    @Test
+    fun threadSweep() = runBlocking {
+        val messages = listOf(ChatMessage(Role.USER, "Explain how a car's brakes work."))
+        val options = GenerationOptions(maxTokens = 32, greedy = true)
+        for (threads in listOf(2, 3, 4, 5, 6)) {
+            val reasoner = LlamaReasoner(context, LlamaConfig(threads = threads))
+            try {
+                reasoner.load(modelDir("gemma-3-1b-it-q4km"))
+                reasoner.chatText(messages, options) // warm up: pages the weights in
+                reasoner.chatText(messages, options)
+                logStats("gemma3-1b threads=$threads", reasoner.lastStats!!)
+                assertTrue(reasoner.lastStats!!.generatedTokens > 0)
+            } finally {
+                reasoner.release()
+            }
+        }
+    }
 }

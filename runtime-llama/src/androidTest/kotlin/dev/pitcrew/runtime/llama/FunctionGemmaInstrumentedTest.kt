@@ -28,9 +28,9 @@ class FunctionGemmaInstrumentedTest {
     private lateinit var reasoner: LlamaReasoner
 
     @Before
-    fun load() = runBlocking {
+    fun load() {
         reasoner = LlamaReasoner(context)
-        reasoner.load(modelDir("functiongemma-270m-it-q4km"))
+        runBlocking { reasoner.load(modelDir("functiongemma-270m-it-q4km")) }
         Log.i(BENCH_TAG, "system_info: ${reasoner.systemInfo}")
     }
 

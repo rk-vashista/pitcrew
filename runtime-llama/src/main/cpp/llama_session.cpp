@@ -16,6 +16,9 @@ constexpr size_t kMaxErrorLength = 512;
 // ---- logging -------------------------------------------------------------------------------
 
 std::atomic<bool> g_verbose{false};
+// Set when the abort callback fires, so that the errors ggml logs for a deliberate abort are not
+// reported as failures.
+std::atomic<bool> g_abort_requested{false};
 std::mutex g_error_mutex;
 std::string g_last_error;                   // guarded by g_error_mutex
 ggml_log_level g_previous_level = GGML_LOG_LEVEL_NONE;  // guarded by g_error_mutex
@@ -33,6 +36,9 @@ int android_priority(ggml_log_level level) {
 void log_callback(ggml_log_level level, const char *text, void *) {
     std::lock_guard<std::mutex> lock(g_error_mutex);
     const ggml_log_level effective = level == GGML_LOG_LEVEL_CONT ? g_previous_level : level;
+    if (effective == GGML_LOG_LEVEL_ERROR && g_abort_requested.load(std::memory_order_relaxed)) {
+        return;
+    }
     if (level != GGML_LOG_LEVEL_CONT) {
         g_previous_level = level;
     }
@@ -141,7 +147,11 @@ namespace {
 bool abort_requested(void *data) {
     auto *active = static_cast<std::atomic<const std::atomic<bool> *> *>(data);
     const std::atomic<bool> *flag = active->load(std::memory_order_acquire);
-    return flag != nullptr && flag->load(std::memory_order_relaxed);
+    const bool abort = flag != nullptr && flag->load(std::memory_order_relaxed);
+    if (abort) {
+        g_abort_requested.store(true, std::memory_order_relaxed);
+    }
+    return abort;
 }
 
 }  // namespace
@@ -237,7 +247,10 @@ GenerationStats Session::generate(const std::string &prompt, bool add_special, b
         ActiveCancel(std::atomic<const std::atomic<bool> *> &s, const std::atomic<bool> *flag) : slot(s) {
             slot.store(flag, std::memory_order_release);
         }
-        ~ActiveCancel() { slot.store(nullptr, std::memory_order_release); }
+        ~ActiveCancel() {
+            slot.store(nullptr, std::memory_order_release);
+            g_abort_requested.store(false, std::memory_order_relaxed);
+        }
     } active(impl_->active_cancel, &cancel);
 
     GenerationStats stats;
