@@ -1,6 +1,9 @@
 package dev.pitcrew.models
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
@@ -20,6 +23,10 @@ private const val NOTIFICATION_INTERVAL_MS = 1000L
 /**
  * Runs the install of one model in the background; a thin adapter between WorkManager and
  * [ModelInstaller].
+ *
+ * Stalls and dropped connections are retried inside the install ([FileFetcher]). If that runs out
+ * the work asks WorkManager to try again later, with backoff and the network constraint, for a few
+ * runs before it reports a failure; see [toOutcome].
  *
  * Being stopped by the system (for example when the network drops) is not a failure: partial files
  * stay on disk and the next run resumes them. Discarding them is [WorkManagerModelDownloader.cancel]'s job.
@@ -56,11 +63,26 @@ internal class ModelInstallWorker(context: Context, params: WorkerParameters) : 
             graph.defaults.setIfAbsent(entry.slot, entry.id)
             Result.success()
         } catch (e: IOException) {
-            Result.failure(failureData(e.toUserMessage()))
+            // Class and message only: enough to tell a stall from a reset, nothing that identifies the user.
+            Log.w(TAG, "Install of ${entry.id} failed on run $runAttemptCount: ${e.javaClass.name}: ${e.message}")
+            when (val outcome = e.toOutcome(runAttemptCount, hasNetwork())) {
+                InstallOutcome.Retry -> Result.retry()
+                is InstallOutcome.Fail -> Result.failure(failureData(outcome.message))
+            }
         } finally {
             progress.cancel()
             notifications?.cancel()
         }
+    }
+
+    /** Whether the device has an active network that claims to reach the internet. Assumed so when unknown. */
+    private fun hasNetwork(): Boolean = try {
+        val manager = applicationContext.getSystemService(ConnectivityManager::class.java)
+        manager == null ||
+            manager.getNetworkCapabilities(manager.activeNetwork)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    } catch (e: SecurityException) {
+        true
     }
 
     private fun initialState() = InstallState.Downloading(0, entry.totalSizeBytes)
@@ -78,5 +100,6 @@ internal class ModelInstallWorker(context: Context, params: WorkerParameters) : 
 
     internal companion object {
         const val KEY_ENTRY = "entry"
+        const val TAG = "ModelInstall"
     }
 }
