@@ -68,6 +68,7 @@ internal class DrivingControllerImpl(
     private val lifecycle = Mutex()
 
     private val rules = RulesIntentRouter()
+    private val modelRouter = ModelIntentRouter(thinkers, deps.settings.settings, log = { Log.d(TAG, it) })
     private val sessionImpl = DrivingAssistantSession(
         scope = scope,
         settings = deps.settings.settings,
@@ -75,7 +76,7 @@ internal class DrivingControllerImpl(
         engines = SessionEngines(
             transcriber = transcriber,
             speaker = speaker,
-            router = CompositeIntentRouter(rules, ModelIntentRouter(thinkers, deps.settings.settings, log = { Log.d(TAG, it) })),
+            router = CompositeIntentRouter(rules, modelRouter),
             fastRouter = rules,
             chatter = ThinkerChatter(thinkers, deps.settings.settings),
             capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }),
@@ -150,6 +151,9 @@ internal class DrivingControllerImpl(
                 rt.start()
                 sessionImpl.setDrivingMode(true)
                 _active.value = true
+                // Load the router's model and read its tool declarations now, in the background, so the
+                // first fuzzy request is as fast as the later ones. Failing to do so costs nothing.
+                audioScope.launch { modelRouter.warmUp() }
             }
         }
     }

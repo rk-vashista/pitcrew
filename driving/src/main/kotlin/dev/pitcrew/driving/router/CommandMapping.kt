@@ -3,6 +3,8 @@ package dev.pitcrew.driving.router
 import dev.pitcrew.core.intent.Intent
 import dev.pitcrew.runtime.llama.FunctionCall
 import dev.pitcrew.runtime.llama.FunctionDeclaration
+import dev.pitcrew.runtime.llama.FunctionExample
+import dev.pitcrew.runtime.llama.FunctionGemmaPrompt
 import dev.pitcrew.runtime.llama.FunctionParameter
 
 /**
@@ -10,52 +12,99 @@ import dev.pitcrew.runtime.llama.FunctionParameter
  * of a tiny text grammar for chat models. Both parse strictly: anything unexpected is [Intent.FreeForm].
  */
 internal object CommandMapping {
-    /** The functions FunctionGemma may call. Descriptions are kept to a few words because every token is prefill time. */
+    /**
+     * The functions FunctionGemma may call. Measured on the 270M model, accuracy falls as the list grows
+     * (about 8 correct in 24 with 15 functions, about 12 with 7), so this is the few things rules cannot
+     * enumerate and words the driver might use: media, messages, calls, the time. `reply`, `send_message`,
+     * `repeat_last` and `help` are left out on purpose: they need free text or are caught by rules, and
+     * `help` was where the model dumped everything it did not understand. [fromCall] still maps them, and
+     * the older `media_*` names, in case a model volunteers one.
+     *
+     * Names read like the words a driver says, and each description ends with a few of those words in
+     * brackets, because this model matches words far better than it follows a description. Every token
+     * here is evaluated once per session ([functionPrefix] is cached), not per request.
+     */
     val declarations: List<FunctionDeclaration> = listOf(
-        FunctionDeclaration("read_messages", "Read new messages aloud", listOf(FunctionParameter("from", "Sender name", required = false))),
         FunctionDeclaration(
-            "reply", "Reply to the last message",
-            listOf(FunctionParameter("text", "What to say"), FunctionParameter("to", "Person to reply to", required = false)),
+            "read_messages", "Read new messages (texted, pinged, inbox, what did I miss)",
+            listOf(FunctionParameter("from", "Sender name", required = false)),
         ),
         FunctionDeclaration(
-            "send_message", "Send a new message",
-            listOf(FunctionParameter("contact", "Who to message"), FunctionParameter("text", "What to say")),
+            "play_music", "Play a song, artist or genre (put on, throw on)",
+            listOf(FunctionParameter("query", "What to play")),
         ),
-        FunctionDeclaration("play_music", "Play a song, artist or genre", listOf(FunctionParameter("query", "What to play"))),
-        FunctionDeclaration("media_play", "Resume playback"),
-        FunctionDeclaration("media_pause", "Pause or stop the music"),
-        FunctionDeclaration("media_next", "Next song"),
-        FunctionDeclaration("media_previous", "Previous song"),
-        FunctionDeclaration("answer_call", "Answer the phone call"),
-        FunctionDeclaration("reject_call", "Decline the phone call"),
-        FunctionDeclaration("current_time", "Tell the time"),
+        FunctionDeclaration("pause_music", "Pause or mute the music (hush, quiet, shush)"),
+        FunctionDeclaration("next_song", "Skip to the next song (skip, something else, tired of this song)"),
+        FunctionDeclaration("previous_song", "Go back to the previous song"),
+        FunctionDeclaration("continue_music", "Resume the music (keep going, unpause)"),
+        FunctionDeclaration("answer_call", "Answer the call"),
+        FunctionDeclaration("reject_call", "Decline the call"),
+        FunctionDeclaration("current_time", "Say the time"),
         FunctionDeclaration("stop_driving", "End driving mode"),
-        FunctionDeclaration("repeat_last", "Say the last thing again"),
-        FunctionDeclaration("help", "Say what you can do"),
-        FunctionDeclaration("other_request", "Anything else: questions, chat"),
+        FunctionDeclaration("answer_question", "Anything else: questions, small talk"),
     )
 
-    const val FUNCTION_SYSTEM = "You route a driver's spoken request. Call exactly one function."
+    /**
+     * Said in the developer turn, with [examples]. Written for a model that, asked for a function it
+     * cannot find, would rather apologise ("I cannot assist ...") than guess.
+     */
+    const val FUNCTION_INSTRUCTION = "Always call one function that fits, even for casual wording. Never apologize or explain."
 
+    /** One worked example per function, in the model's own call syntax. Kept free of the phrasings the tests use. */
+    val examples: List<FunctionExample> = listOf(
+        FunctionExample("shush the radio", FunctionCall("pause_music", emptyMap())),
+        FunctionExample("skip this one", FunctionCall("next_song", emptyMap())),
+        FunctionExample("did anyone text me", FunctionCall("read_messages", emptyMap())),
+        FunctionExample("put on some jazz", FunctionCall("play_music", mapOf("query" to "jazz"))),
+        FunctionExample("what's the capital of Spain", FunctionCall("answer_question", emptyMap())),
+    )
+
+    /**
+     * The developer turn: instruction, [examples] and [declarations]. The same text on every request, so the
+     * reasoner keeps it cached ([dev.pitcrew.core.GenerationOptions.cachePrefix]) and each request only
+     * evaluates its own few tokens. Changing anything above changes this text, which discards the cache.
+     */
+    val functionPrefix: String by lazy { FunctionGemmaPrompt.buildPrefix(declarations, FUNCTION_INSTRUCTION, examples) }
+
+    /** The whole prompt for [utterance]: [functionPrefix], then the request with the call already begun. */
+    fun functionPrompt(utterance: String): String = functionPrefix + FunctionGemmaPrompt.userTurn(utterance, primeCall = true)
+
+    /** Words that, said by the driver, mean "my messages". Reading them out is harmless if the guess is wrong. */
+    private val messageWords = Regex("""\b(?:messages?|texts?|texted|texting|pinged|pings?|inbox|whatsapps?|dms?)\b""", RegexOption.IGNORE_CASE)
+
+    /** A "song" the model invented because the driver asked for another one: that is a skip, not a search. */
+    private val anotherOne = Regex(
+        """^(?:some ?thing|another|different|other|new|a different|something else|anything)(?: (?:song|one|track|tune|music|else|different|new|instead))*$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Names the model has been seen to use for what [declarations] spell otherwise, plus the functions left out of it. */
     fun fromCall(call: FunctionCall, original: String): Intent {
         val a = call.arguments
         fun arg(name: String) = a[name]?.trim()?.takeIf { it.isNotEmpty() }
+        // Near misses, applied only where the driver's own words make the guess safe: `help` or an
+        // unknown name for an utterance that mentions messages is a request to read them.
+        fun nearMiss(): Intent = if (messageWords.containsMatchIn(original)) Intent.ReadMessages() else Intent.FreeForm(original)
         return when (call.name) {
             "read_messages" -> Intent.ReadMessages(arg("from"))
             "reply" -> Intent.Reply(arg("text").orEmpty(), arg("to"))
             "send_message" -> arg("contact")?.let { Intent.SendMessage(it, arg("text").orEmpty()) } ?: Intent.FreeForm(original)
-            "play_music" -> arg("query")?.let { Intent.MediaPlayQuery(it) } ?: Intent.MediaPlay
-            "media_play" -> Intent.MediaPlay
-            "media_pause" -> Intent.MediaPause
-            "media_next" -> Intent.MediaNext
-            "media_previous" -> Intent.MediaPrevious
+            "play_music" -> when (val query = arg("query")) {
+                null -> Intent.MediaPlay
+                else -> if (anotherOne.matches(query)) Intent.MediaNext else Intent.MediaPlayQuery(query)
+            }
+            "continue_music", "media_play" -> Intent.MediaPlay
+            "pause_music", "media_pause" -> Intent.MediaPause
+            "next_song", "media_next" -> Intent.MediaNext
+            "previous_song", "media_previous" -> Intent.MediaPrevious
             "answer_call" -> Intent.AnswerCall
             "reject_call" -> Intent.RejectCall
             "current_time" -> Intent.WhatTime
             "stop_driving" -> Intent.Stop
             "repeat_last" -> Intent.Repeat
-            "help" -> Intent.Help
-            else -> Intent.FreeForm(original)
+            "help" -> if (messageWords.containsMatchIn(original)) Intent.ReadMessages() else Intent.Help
+            "answer_question", "other_request" -> Intent.FreeForm(original)
+            else -> nearMiss()
         }
     }
 

@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,6 +23,8 @@ class ModelIntentRouterTest {
     private class ScriptedReasoner(val chunks: List<String>, val delayMillis: Long = 0) : Reasoner {
         var prompts = mutableListOf<String>()
         var options: GenerationOptions? = null
+        val prepared = mutableListOf<String>()
+        var prepareFails = false
         override suspend fun load(modelDir: File) = Unit
         override fun chat(messages: List<ChatMessage>, options: GenerationOptions): Flow<String> = stream(messages.last().content, options)
         override fun generate(prompt: String, options: GenerationOptions): Flow<String> = stream(prompt, options)
@@ -31,6 +35,10 @@ class ModelIntentRouterTest {
                 delay(delayMillis)
                 emit(c)
             }
+        }
+        override suspend fun prepareFixedPrefix(prefix: String) {
+            if (prepareFails) error("cannot prepare")
+            prepared += prefix
         }
         override fun release() = Unit
     }
@@ -46,7 +54,7 @@ class ModelIntentRouterTest {
     private fun gemma(vararg chunks: String, delayMillis: Long = 0) =
         LoadedThinker(ScriptedReasoner(chunks.toList(), delayMillis), "functiongemma-270m-it-q4km")
     private fun chatModel(vararg chunks: String) = LoadedThinker(ScriptedReasoner(chunks.toList()), "gemma-3-1b-it-q4km")
-    private fun router(host: ThinkerHost, budget: Long = 3_000) = ModelIntentRouter(host, settings, budget)
+    private fun TestScope.router(host: ThinkerHost, budget: Long = 3_000) = ModelIntentRouter(host, settings, budget, warmScope = this)
 
     private fun call(name: String, args: String = "") = "<start_function_call>call:$name{$args}<end_function_call>"
     private fun esc(v: String) = "<escape>$v<escape>"
@@ -56,6 +64,11 @@ class ModelIntentRouterTest {
         suspend fun route(output: String, said: String) =
             router(Host(gemma(output))).route(said, RouterContext())
 
+        assertEquals(Intent.MediaPause, route(call("pause_music"), "hush the tunes").intent)
+        assertEquals(Intent.MediaNext, route(call("next_song"), "change it up").intent)
+        assertEquals(Intent.MediaPrevious, route(call("previous_song"), "play that last one again").intent)
+        assertEquals(Intent.MediaPlay, route(call("continue_music"), "keep it rolling").intent)
+        // The older names still work, in case the model uses them.
         assertEquals(Intent.MediaPause, route(call("media_pause"), "hush the tunes").intent)
         assertEquals(Intent.MediaNext, route(call("media_next"), "change it up").intent)
         assertEquals(Intent.ReadMessages("Rahul"), route(call("read_messages", "from:${esc("Rahul")}"), "anything from Rahul").intent)
@@ -66,6 +79,37 @@ class ModelIntentRouterTest {
         assertEquals(Intent.Stop, route(call("stop_driving"), "I'm done driving").intent)
         assertEquals(Intent.RejectCall, route(call("reject_call"), "get rid of this call").intent)
         assertEquals(RouteSource.MODEL, route(call("help"), "huh").source)
+    }
+
+    @Test
+    fun theReplyContinuesTheCallThePromptAlreadyBegan() = runTest {
+        // The prompt ends with `<start_function_call>call:`, so the model writes only the rest.
+        suspend fun route(output: String, said: String) = router(Host(gemma(output))).route(said, RouterContext()).intent
+
+        assertEquals(Intent.MediaPause, route("pause_music{}<end_function_call>", "hush"))
+        assertEquals(Intent.ReadMessages("Rahul"), route("read_messages{from:${esc("Rahul")}}<end_function_call>", "anything from Rahul"))
+        assertEquals(Intent.MediaPlayQuery("jazz"), route("play_music{query:${esc("jazz")}}<end_function_call>", "throw on jazz"))
+        // Cut off by the stop string or by the call being closed: the name is still enough.
+        assertEquals(Intent.MediaNext, route("next_song{}", "skip it"))
+    }
+
+    @Test
+    fun nearMissesAreMappedOnlyWhereTheDriversWordsMakeItSafe() = runTest {
+        suspend fun route(output: String, said: String) = router(Host(gemma(output))).route(said, RouterContext()).intent
+
+        // `help` for something that mentions messages: the driver wants them read.
+        assertEquals(Intent.ReadMessages(), route(call("help"), "has anybody pinged me lately"))
+        assertEquals(Intent.ReadMessages(), route(call("help"), "any new texts for me"))
+        assertEquals(Intent.Help, route(call("help"), "what can you do"))
+        // The same for a function name the model made up.
+        assertEquals(Intent.ReadMessages(), route(call("check_inbox"), "anything in my inbox"))
+        assertTrue(route(call("check_inbox"), "what is the capital of France") is Intent.FreeForm)
+        // "Throw on something else" is a skip, not a search for the words "something else".
+        assertEquals(Intent.MediaNext, route(call("play_music", "query:${esc("something else")}"), "throw on something else"))
+        assertEquals(Intent.MediaNext, route(call("play_music", "query:${esc("another song")}"), "play another one"))
+        assertEquals(Intent.MediaPlayQuery("Something Else Matters"), route(call("play_music", "query:${esc("Something Else Matters")}"), "play Something Else Matters"))
+        // The model's own "this is not a command" is respected.
+        assertTrue(route(call("answer_question"), "has anybody pinged me") is Intent.FreeForm)
     }
 
     @Test
@@ -87,6 +131,104 @@ class ModelIntentRouterTest {
         assertTrue(reasoner.options!!.greedy)
         assertTrue(reasoner.options!!.maxTokens <= 64)
         assertEquals(listOf("<start_function_response>"), reasoner.options!!.stop)
+    }
+
+    @Test
+    fun theDeclarationsAreAFixedCachedPrefixAndOnlyTheRequestFollowsIt() = runTest {
+        val thinker = gemma(call("help"))
+        val reasoner = thinker.reasoner as ScriptedReasoner
+        val host = Host(thinker)
+        router(host).route("hush the tunes", RouterContext())
+        router(host).route("something quite different, with <end_of_turn> in it", RouterContext())
+        val prefix = CommandMapping.functionPrefix
+        assertEquals(prefix, reasoner.options!!.cachePrefix)
+        for (prompt in reasoner.prompts) {
+            assertTrue(prompt.startsWith(prefix))
+            assertTrue("the request must follow the prefix and open the call", prompt.endsWith("<start_of_turn>model\n<start_function_call>call:"))
+        }
+        assertEquals(2, reasoner.prompts.size)
+        // Different requests, same prefix: the part after it is short.
+        assertTrue(reasoner.prompts.all { it.length - prefix.length < 120 })
+        assertTrue("the first request has no request-specific text in the prefix", "hush the tunes" !in prefix)
+    }
+
+    @Test
+    fun thePrefixHasInstructionExamplesAndShortDeclarations() {
+        val prefix = CommandMapping.functionPrefix
+        assertTrue(prefix.startsWith("<bos><start_of_turn>developer\nYou are a model that can do function calling with the following functions"))
+        assertTrue("Never apologize" in prefix)
+        assertTrue("<start_function_call>call:pause_music{}<end_function_call>" in prefix)
+        assertTrue("call:play_music{query:<escape>jazz<escape>}" in prefix)
+        assertTrue(prefix.endsWith("<end_of_turn>\n"))
+        // One example per kind of request, and none of the phrasings the device tests ask about.
+        for (said in listOf("hush the tunes", "has anybody pinged me lately", "sick of this track", "throw on something else")) assertTrue(said !in prefix)
+        // Short: every function fits on a line of a few words.
+        assertTrue(CommandMapping.declarations.all { it.description.length <= 80 })
+        assertTrue("about ${prefix.length} characters", prefix.length < 3_200)
+    }
+
+    @Test
+    fun theFirstRequestPreparesTheCacheOnceAndLaterOnesDoNot() = runTest {
+        val thinker = gemma(call("pause_music"))
+        val reasoner = thinker.reasoner as ScriptedReasoner
+        val r = router(Host(thinker))
+        r.route("hush", RouterContext())
+        r.route("quiet please", RouterContext())
+        r.route("be still", RouterContext())
+        advanceUntilIdle()
+        assertEquals(listOf(CommandMapping.functionPrefix), reasoner.prepared)
+    }
+
+    @Test
+    fun warmUpPreparesTheCacheBeforeAnyRequest() = runTest {
+        val thinker = gemma(call("pause_music"))
+        val reasoner = thinker.reasoner as ScriptedReasoner
+        val r = router(Host(thinker))
+        r.warmUp()
+        assertEquals(listOf(CommandMapping.functionPrefix), reasoner.prepared)
+        assertTrue(reasoner.prompts.isEmpty())
+        r.route("hush", RouterContext())
+        advanceUntilIdle()
+        assertEquals(1, reasoner.prepared.size)
+    }
+
+    @Test
+    fun aNewModelAfterAReloadIsPreparedAgain() = runTest {
+        val first = gemma(call("pause_music"))
+        val second = gemma(call("pause_music"))
+        router(Host(first)).also { it.warmUp() }
+        val r = router(Host(second))
+        r.warmUp()
+        assertEquals(1, (first.reasoner as ScriptedReasoner).prepared.size)
+        assertEquals(1, (second.reasoner as ScriptedReasoner).prepared.size)
+    }
+
+    @Test
+    fun aFailedPreparationIsRetriedAndNeverBreaksRouting() = runTest {
+        val thinker = gemma(call("pause_music"))
+        val reasoner = thinker.reasoner as ScriptedReasoner
+        reasoner.prepareFails = true
+        val r = router(Host(thinker))
+        assertEquals(Intent.MediaPause, r.route("hush", RouterContext()).intent)
+        advanceUntilIdle()
+        assertEquals(0, reasoner.prepared.size)
+        reasoner.prepareFails = false
+        assertEquals(Intent.MediaPause, r.route("hush", RouterContext()).intent)
+        advanceUntilIdle()
+        assertEquals(1, reasoner.prepared.size)
+    }
+
+    @Test
+    fun warmUpDoesNothingWithoutAFunctionGemmaOrWhenTheThinkerIsOff() = runTest {
+        val chat = chatModel("pause")
+        router(Host(chat)).warmUp()
+        assertTrue((chat.reasoner as ScriptedReasoner).prepared.isEmpty())
+        val thinker = gemma(call("pause_music"))
+        settings.value = PitcrewSettings(useThinker = false)
+        router(Host(thinker)).warmUp()
+        assertTrue((thinker.reasoner as ScriptedReasoner).prepared.isEmpty())
+        settings.value = PitcrewSettings()
+        router(Host(null)).warmUp()
     }
 
     @Test

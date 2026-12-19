@@ -2,6 +2,7 @@ package dev.pitcrew.driving.router
 
 import dev.pitcrew.core.ChatMessage
 import dev.pitcrew.core.GenerationOptions
+import dev.pitcrew.core.Reasoner
 import dev.pitcrew.core.Role
 import dev.pitcrew.core.intent.Intent
 import dev.pitcrew.core.intent.IntentRouter
@@ -11,6 +12,11 @@ import dev.pitcrew.core.intent.RouterContext
 import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.runtime.llama.FunctionGemmaPrompt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.takeWhile
@@ -22,7 +28,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * grammar. If the model is slow, absent, switched off or confused, the answer is [Intent.FreeForm], so
  * the session can still say something useful.
  *
- * @param budgetMillis how long the model may take. FunctionGemma needs about two seconds on a Pixel 9a.
+ * @param budgetMillis how long the model may take once its declarations are cached, see [warmUp].
+ * @param warmScope where the cache is prepared, so that a request that gives up does not abandon it.
  * @param log receives timings only, never the utterance.
  */
 internal class ModelIntentRouter(
@@ -30,7 +37,13 @@ internal class ModelIntentRouter(
     private val settings: StateFlow<PitcrewSettings>,
     private val budgetMillis: Long = DEFAULT_BUDGET_MILLIS,
     private val log: (String) -> Unit = {},
+    private val warmScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : IntentRouter {
+    // The model whose cache is being or has been prepared, and that work. One thinker routes at a time.
+    // Guarded by itself.
+    private var preparedFor: Reasoner? = null
+    private var preparing: Job? = null
+
     override suspend fun route(utterance: String, context: RouterContext): RouteResult {
         val unknown = RouteResult(Intent.FreeForm(utterance.trim()), 0f, RouteSource.MODEL)
         if (!settings.value.useThinker) return unknown
@@ -54,16 +67,67 @@ internal class ModelIntentRouter(
     }
 
     private suspend fun viaFunctions(thinker: LoadedThinker, utterance: String): Intent {
-        val prompt = FunctionGemmaPrompt.build(
-            CommandMapping.declarations,
-            listOf(ChatMessage(Role.SYSTEM, CommandMapping.FUNCTION_SYSTEM), ChatMessage(Role.USER, utterance)),
-        )
+        ensurePrepared(thinker)
+        val prompt = CommandMapping.functionPrompt(utterance)
         val out = StringBuilder()
-        // Stop as soon as the first call is closed; the model would otherwise invent a response.
-        val options = GenerationOptions(maxTokens = 48, greedy = true, stop = FunctionGemmaPrompt.stopStrings)
+        // Greedy, and stopped as soon as the first call is closed; the model would otherwise invent a response.
+        val options = GenerationOptions(
+            maxTokens = 48, greedy = true, stop = FunctionGemmaPrompt.stopStrings, cachePrefix = CommandMapping.functionPrefix,
+        )
         thinker.reasoner.generate(prompt, options).collectUntil(out) { "<end_function_call>" in it }
-        val call = FunctionGemmaPrompt.parseCalls(out.toString()).firstOrNull() ?: return Intent.FreeForm(utterance.trim())
+        // The prompt already ends with the start of a call, so the output is the rest of it.
+        val text = out.toString().let { if (it.startsWith(FunctionGemmaPrompt.CALL_PRIMER)) it else FunctionGemmaPrompt.CALL_PRIMER + it }
+        val call = FunctionGemmaPrompt.parseCalls(text).firstOrNull() ?: return Intent.FreeForm(utterance.trim())
         return CommandMapping.fromCall(call, utterance.trim())
+    }
+
+    /**
+     * Reads the declarations into the model's cache once per loaded model, in the background, so that
+     * requests only evaluate their own words. A request that arrives meanwhile queues behind it in the
+     * model and then benefits; one that runs out of budget leaves the work to finish for the next.
+     */
+    private fun ensurePrepared(thinker: LoadedThinker): Job = synchronized(this) {
+        val reasoner = thinker.reasoner
+        preparing?.takeIf { preparedFor === reasoner }?.let { return it }
+        val job = warmScope.launch {
+            try {
+                reasoner.prepareFixedPrefix(CommandMapping.functionPrefix)
+            } catch (e: CancellationException) {
+                forgetPreparation(reasoner)
+                throw e
+            } catch (e: Exception) {
+                // Not prepared after all: the next request tries again.
+                forgetPreparation(reasoner)
+                log("preparing the model failed: ${e::class.simpleName}")
+            }
+        }
+        preparedFor = reasoner
+        preparing = job
+        job
+    }
+
+    private fun forgetPreparation(reasoner: Reasoner) = synchronized(this) {
+        if (preparedFor === reasoner) {
+            preparedFor = null
+            preparing = null
+        }
+    }
+
+    /**
+     * Loads the router's model and reads its fixed prompt part into the cache, ahead of the first
+     * request, which then needs neither. Call it once the session is up, off the main thread. It does
+     * nothing if the thinker is off, absent, or not FunctionGemma. Never throws.
+     */
+    suspend fun warmUp() {
+        if (!settings.value.useThinker) return
+        try {
+            val thinker = host.router()?.takeIf { it.isFunctionGemma } ?: return
+            ensurePrepared(thinker).join()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("warming up the model failed: ${e::class.simpleName}")
+        }
     }
 
     private suspend fun viaGrammar(thinker: LoadedThinker, utterance: String): Intent {
