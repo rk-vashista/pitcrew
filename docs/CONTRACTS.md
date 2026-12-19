@@ -21,7 +21,7 @@ Android), so the two sides of the next phase can build against it in parallel an
 
 | Package | Contents |
 |---|---|
-| `dev.pitcrew.core.assistant` | `AssistantSession`, `AssistantState`, `Turn`, `TurnRole`, `PendingAction`, `ActionSummary`, `ActionKind`, `CrewStatus`, `CrewMember`, `LoadState` |
+| `dev.pitcrew.core.assistant` | `AssistantSession`, `DrivingController`, `AssistantState`, `Turn`, `TurnRole`, `PendingAction`, `ActionSummary`, `ActionKind`, `CrewStatus`, `CrewMember`, `LoadState` |
 | `dev.pitcrew.core.intent` | `Intent`, `IntentRouter`, `RouteResult`, `RouteSource`, `RouterContext` |
 | `dev.pitcrew.core.settings` | `PitcrewSettings`, `MessageReadMode`, `CarDevice`, `SettingsStore` |
 | `dev.pitcrew.core.tools` | `Tool`, `Toolbox`, `ToolResult`, `FailureReason`, `Requirement`, `ToolAvailability`, `MessagesTool`, `IncomingMessage`, `MediaTool`, `NowPlaying`, `CallTool`, `IncomingCall` |
@@ -122,6 +122,31 @@ Until `driving` exists, the UI engineer writes a `FakeAssistantSession` in `app`
 state changes (a timer-driven turn, a confirmation, an error) and drives every screen from it. Until
 `tools` exists, the driving engineer writes fake tools in `driving/src/test`. Both fakes are
 disposable and are not part of `core`.
+
+## Driving controller
+
+`DrivingController` owns the driving session lifecycle, one per process. `session` is the live
+`AssistantSession` (usable for text and debug even when not driving), `active` is true while the foreground
+service, mic and wake word are running, and `startDriving()` / `stopDriving()` switch the mode.
+`startDriving()` must be called while the app is visible or from a user-initiated entry point
+(notification action, tile), because Android forbids starting the microphone from the background.
+
+`driving` provides `public fun drivingController(context: Context): DrivingController`. It is a process
+singleton: the notification action, the tile and the UI all get the same instance. It builds its own
+`ModelRepository`, `SettingsStore` and `Toolbox` from the app's instances through a small
+`DrivingDependencies` that `driving` defines. `app` gets the controller through `AppContainer`, which
+passes its own repository, store and toolbox in, and hands the UI `controller.session`.
+
+`ModelRepository` gives `driving` what it needs to load models: `modelDir(id)` returns the install
+directory only when the model is fully installed (null otherwise, `IllegalArgumentException` for an
+unknown id), and `defaultModel(slot)` returns the installed default for a slot, or null.
+
+Class names the UI needs for settings intents and onboarding checks:
+
+| Component | Class |
+|---|---|
+| Notification listener | `dev.pitcrew.tools.notifications.PitcrewNotificationListener` |
+| Quick Settings tile | `dev.pitcrew.driving.tile.DrivingTileService` |
 
 ## Settings
 
