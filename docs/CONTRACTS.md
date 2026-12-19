@@ -205,7 +205,16 @@ is off. A missing voice falls back to the phone's own text-to-speech (`name = "P
 
 `ModelRepository` gives `driving` what it needs to load models: `modelDir(id)` returns the install
 directory only when the model is fully installed (null otherwise, `IllegalArgumentException` for an
-unknown id), and `defaultModel(slot)` returns the installed default for a slot, or null.
+unknown id), and `defaultModel(slot)` returns the model the crew uses for a slot, or null when nothing of that slot is
+installed: the user's own choice while it is installed, otherwise the best installed model (`CrewModels.DEFAULT_LISTENER`
+first, then catalogue order). The slots are `LISTENER`, `THINKER`, `VOICE` and `VAD`; there is no wake slot. The wake
+phrase is heard by the listener entry `CrewModels.WAKE_DETECTOR` (Moonshine base), found by id.
+
+The wake phrase has its own small contract in `core`: `WakePhrase` (validation: 2 to 5 words, letters only, up to 20
+letters each; `normalize`, `problem`, `Suggestions`), `WakeMatcher(phrase, sensitivity).match(text)` (tolerant
+matching, returns the score and what followed the phrase) and `WakePhraseTester.test(phrase, sensitivity)` (one 4 s
+listen for "Test it": `Heard`, `NoSpeech`, `ModelMissing` or `Failed`). `driving` provides the tester through
+`wakePhraseTester(context)`.
 
 Class names the UI needs for settings intents and onboarding checks:
 
@@ -258,7 +267,7 @@ adb shell am broadcast -a dev.pitcrew.debug.FAKE_MESSAGE --es sender Rahul --es 
 #   optional: --es group Family   --ei id 2
 adb shell am start -n <package>/dev.pitcrew.driving.debug.DebugStartActivity [--es mode stop]
 adb shell am broadcast -a dev.pitcrew.debug.SAY --es text "read my messages"
-adb shell am broadcast -a dev.pitcrew.debug.WAKE         # as if "Hey Pitcrew" was heard
+adb shell am broadcast -a dev.pitcrew.debug.WAKE         # as if the wake phrase was heard
 adb shell am broadcast -a dev.pitcrew.debug.WAV --es path /sdcard/Android/data/<package>/files/cmd.wav   # next utterance
 adb shell am broadcast -a dev.pitcrew.debug.STATUS       # logcat tag PitcrewDebug
 ```
@@ -278,7 +287,10 @@ Ranges are checked when a `PitcrewSettings` is constructed, so an invalid value 
 one with a bad number throws `IllegalArgumentException` inside `update`, which then changes nothing. The
 ranges are exposed as `PitcrewSettings.SensitivityRange` (0 to 1), `SpeechRateRange` (0.7 to 1.5) and
 `FollowUpRange` (0 to 30 seconds, where 0 turns the follow-up window off), so sliders need no copy of
-them. Stored values that are out of range or unreadable are clamped or reset to the default on load.
+them. Stored values that are out of range or unreadable are clamped or reset to the default on load. `wakePhrase` is
+checked the same way: constructing a `PitcrewSettings` with an invalid phrase throws, and the codec tidies the spaces of a
+stored phrase and falls back to "Hey Pitcrew" when the key is missing (a store from before it existed) or the text is no
+longer valid. The Settings text field keeps its draft to itself and commits only a valid phrase.
 
 `driving` reads every field and reacts to changes while a session runs, so no restart is needed. The UI
 edits every field and renders the same flow. Only `driving` implements the store, and only `app` builds
@@ -286,8 +298,9 @@ it.
 
 | Field | Default | Meaning | `driving` uses it to |
 |---|---|---|---|
-| `wakeWordEnabled` | `true` | Listen for "Hey Pitcrew" | Run or stop the keyword spotter |
-| `wakeWordSensitivity` | `0.5` | 0 to 1, higher wakes more easily | Map to the keyword threshold |
+| `wakeWordEnabled` | `true` | Listen for the wake phrase | Run or stop the wake listener |
+| `wakePhrase` | `"Hey Pitcrew"` | What wakes Pitcrew: 2 to 5 words of letters, no digits or punctuation, single spaces | Build the `WakeMatcher`; the notification text names it |
+| `wakeWordSensitivity` | `0.5` | 0 to 1, higher wakes more easily | Map to the matcher threshold, 0.92 down to 0.65 |
 | `announceMessages` | `true` | Read incoming messages aloud | Subscribe to `MessagesTool.incoming` |
 | `readMessageBody` | `ALWAYS` | `ALWAYS`, `ASK_FIRST` (say the sender, ask "read it?"), `SENDER_ONLY` | Decide what an announcement says |
 | `followUpSeconds` | `6` | Listen window after Pitcrew speaks, 0 to 30 | Keep the mic open without a wake word |

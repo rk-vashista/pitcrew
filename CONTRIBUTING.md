@@ -62,9 +62,9 @@ its `models` array. No code changes are needed.
 |---|---|
 | `id` | Stable unique id, also the install directory name. Lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit, at most 64 characters. Never reuse or rename an id that has shipped. |
 | `slot` | The crew member it can fill: `listener` (speech to text), `thinker` (language model), `voice` (text to speech) or `vad` (voice activity detection). |
-| `name` | Display name, for example `Whisper base (English)`. Must not be blank. |
+| `name` | Display name, for example `Moonshine base (English)`. Must not be blank. |
 | `description` | One line shown in the list, for example `Best quality for its size`. Must not be blank. |
-| `family` | Model family, for example `whisper`, `gemma` or `piper`. |
+| `family` | Model family, for example `moonshine`, `gemma` or `piper`. |
 | `quantization` | Weight format as the publisher names it, for example `q4_k_m`, `int8` or `fp32`. |
 | `languages` | BCP 47 tags the model supports, for example `["en"]` or `["en-US"]`. Use `[]` for a model that is language-independent, such as a voice activity detector. |
 | `minRamMb` | Total device RAM, in MB, below which the app warns the user. Must be positive. See below. |
