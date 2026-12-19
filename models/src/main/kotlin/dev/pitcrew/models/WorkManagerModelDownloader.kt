@@ -38,7 +38,14 @@ internal class WorkManagerModelDownloader(
     override fun cancel(id: String) {
         val cancelled = workManager.cancelUniqueWork(workName(id))
         // Only once WorkManager has stopped the work is it safe to remove what it left behind.
-        cancelled.result.addListener({ store.discardIncomplete(id) }, Dispatchers.IO.asExecutor())
+        // Pruning drops the finished records, so a failed install does not show as failed forever.
+        cancelled.result.addListener(
+            {
+                store.discardIncomplete(id)
+                workManager.pruneWork()
+            },
+            Dispatchers.IO.asExecutor(),
+        )
     }
 
     override fun progress(id: String): Flow<InstallState> =
