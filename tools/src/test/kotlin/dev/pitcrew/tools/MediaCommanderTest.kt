@@ -185,6 +185,36 @@ class MediaCommanderTest {
     }
 
     @Test
+    fun anAppReachedOnlyBySystemKeyIsGoneToDirectlyNextTime() = runTest {
+        val actions = PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY
+        val app = FakePort("a.b", "Apple Music", snapshot(PlaybackState.STATE_PLAYING, actions)) { call ->
+            if (call.startsWith("system:")) {
+                current = snapshot(if (call == "system:${KeyEvent.KEYCODE_MEDIA_PAUSE}") PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING, actions)
+            }
+        }
+        val commander = commander(app)
+        assertEquals(ToolResult.Success, commander.execute(MediaCommand.PAUSE))
+        assertEquals(3, app.calls.size)
+
+        app.calls.clear()
+        val before = currentTime
+        assertEquals(ToolResult.Success, commander.execute(MediaCommand.PLAY))
+
+        assertEquals(listOf("system:${KeyEvent.KEYCODE_MEDIA_PLAY}"), app.calls)
+        assertTrue(currentTime - before < 1_000)
+    }
+
+    @Test
+    fun aSkipIsNotRepeatedWhenNoTrackCanShowItWorked() = runTest {
+        val app = FakePort("a.b", "Radio", snapshot(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_SKIP_TO_NEXT, track = null))
+
+        val result = commander(app).execute(MediaCommand.NEXT)
+
+        assertEquals(ToolResult.Failure(FailureReason.FAILED, "Radio didn't respond."), result)
+        assertEquals("one skip only: a second could not be told from the first arriving late", listOf("transport:NEXT"), app.calls)
+    }
+
+    @Test
     fun aToggleIsNeverFollowedByASystemKey() {
         assertEquals(null, MediaActions.escalation(MediaCommand.PAUSE, Plan.Key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)))
         assertEquals(Plan.SystemKey(KeyEvent.KEYCODE_MEDIA_PAUSE), MediaActions.escalation(MediaCommand.PAUSE, Plan.Key(KeyEvent.KEYCODE_MEDIA_PAUSE)))
@@ -327,7 +357,7 @@ class MediaCommanderTest {
 
     @Test
     fun nextThatChangesNothingIsNotRespondingEvenThoughItKeepsPlaying() = runTest {
-        val app = FakePort("a.b", "Spotify", snapshot(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_SKIP_TO_NEXT))
+        val app = FakePort("a.b", "Spotify", snapshot(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_SKIP_TO_NEXT, track = "song-1"))
         assertEquals(ToolResult.Failure(FailureReason.FAILED, "Spotify didn't respond."), commander(app).execute(MediaCommand.NEXT))
         assertEquals(listOf("transport:NEXT", "key:${KeyEvent.KEYCODE_MEDIA_NEXT}", "system:${KeyEvent.KEYCODE_MEDIA_NEXT}"), app.calls)
     }

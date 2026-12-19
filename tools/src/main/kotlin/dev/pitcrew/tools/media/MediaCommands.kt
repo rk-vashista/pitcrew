@@ -116,10 +116,14 @@ internal object MediaActions {
      * Some apps ignore the transport controls of a third-party controller, even for an action they advertise
      * (Apple Music did, on the device this was tuned on), yet accept the media key a headset would send. The key
      * is the one that says the same thing: KEYCODE_MEDIA_PAUSE and KEYCODE_MEDIA_PLAY never toggle, so a late
-     * success of the first call cannot be undone by the second. A plan that was already a key is never followed
+     * success of the first call cannot be undone by the second. A skip is repeated only when the session
+     * names its track, so that a change can be seen. A plan that was already a key is never followed
      * by another, and play/pause is never sent twice.
      */
-    fun escalation(command: MediaCommand, tried: Plan): Plan? {
+    fun escalation(command: MediaCommand, tried: Plan, before: PlaybackSnapshot? = null): Plan? {
+        // A skip is not idempotent. With no track to compare, a second one could not be told from the first
+        // arriving late, and one request might skip three songs.
+        if ((command == MediaCommand.NEXT || command == MediaCommand.PREVIOUS) && before != null && before.track == null) return null
         val code = when (command) {
             MediaCommand.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
             MediaCommand.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
@@ -165,8 +169,8 @@ internal class MediaCommander(
     private val verifyMillis: Long = VERIFY_MILLIS,
     private val pollMillis: Long = POLL_MILLIS,
 ) {
-    /** Apps whose transport calls were ignored while a key worked: they get the key first from then on. */
-    private val keyFirst = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** The route that worked for an app the first call did not reach, so the next command goes straight to it. */
+    private val learned = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     suspend fun execute(command: MediaCommand): ToolResult {
         val all = sessions()
@@ -185,19 +189,21 @@ internal class MediaCommander(
         }
 
         var attempt: Plan? = plan
-        if (plan is Plan.Transport && session.packageName in keyFirst) {
-            attempt = MediaActions.escalation(command, plan)
-            PitcrewLog.i(PitcrewLog.MEDIA, "${session.packageName} ignores transport calls, using the key straight away")
-        }
+        // Start where this app was last reached: steps are transport (0), key (1), system key (2).
+        val skip = if (plan is Plan.Transport) learned[session.packageName] ?: 0 else 0
+        repeat(skip) { attempt = attempt?.let { MediaActions.escalation(command, it, before) } }
+        if (skip > 0) PitcrewLog.i(PitcrewLog.MEDIA, "${session.packageName} ignored the earlier routes, starting at step $skip")
+        var step = skip
         while (attempt != null) {
             if (!send(session, attempt)) return didNotRespond(session)
             if (confirmed(session, command, before)) {
                 PitcrewLog.i(PitcrewLog.MEDIA, "${command.name} confirmed (${attempt::class.simpleName})")
-                if (plan is Plan.Transport && attempt !is Plan.Transport) keyFirst += session.packageName
+                if (plan is Plan.Transport && step > 0) learned[session.packageName] = step
                 return ToolResult.Success
             }
             PitcrewLog.w(PitcrewLog.MEDIA, "${command.name} on ${session.packageName} had no effect within $verifyMillis ms (${attempt::class.simpleName})")
-            attempt = MediaActions.escalation(command, attempt)
+            attempt = MediaActions.escalation(command, attempt, before)
+            step++
         }
         return didNotRespond(session)
     }
