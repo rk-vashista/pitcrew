@@ -182,8 +182,7 @@ Debug builds only. These post Pitcrew's own test notifications (channel "Test me
 speech says "Rahul on Pitcrew ..."); no other app's notification is touched. They need notification access and
 `POST_NOTIFICATIONS` granted to the debug build, `announceMessages` on and `readMessageBody` ALWAYS (the default). Start
 driving first. Every command is one line: the remote command is in single quotes, so there are no apostrophes in the
-texts, and `-n` names the receiver. `F` below stands for
-`am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE`.
+texts, and `-n` names the receiver.
 
 ```sh
 adb shell am start -n dev.pitcrew.app/dev.pitcrew.driving.debug.DebugStartActivity     # start driving mode
