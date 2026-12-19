@@ -140,7 +140,8 @@ the car context needs a predictable thumb-zone target.
    An Add tab explains custom manifests (not supported yet). Error: "Download failed. Check storage, then retry."
 4. **Benchmark.** Runs only when the user taps. One installed model at a time, released after each: a listener
    transcribes a bundled 6.6 s clip (real-time factor), a thinker answers a fixed prompt capped at 64 tokens
-   (prefill and decode tokens per second, load time), a voice reports load time. A run is refused above 40 °C
+   (prefill and decode tokens per second, load time), a voice synthesises a fixed sentence twice, the second time
+   timed, without playing it (real-time factor, load time). A run is refused above 40 °C
    battery temperature. Results are small JSON files per model and device, shown with the device name and date.
    Empty: "Run a benchmark to see how fast your crew is on this phone." Buttons: "Run all" and a per-model "Run".
 5. **Settings.** Every `PitcrewSettings` field with helper text, grouped as Listening, Messages, Voice and
@@ -175,7 +176,10 @@ Portrait, one-handed, mounted. Top to bottom:
 **As built.** The status chips are at least 64dp tall and two lines (slot, then model name in monospace), because a 32dp chip
 cannot be a touch target. The warning banner's fix button is 64dp too. Tapping a chip opens Crew. The orb takes whatever height is left, so on a 411 x 890 dp
 screen nothing scrolls; above font scale 1.3 the screen scrolls instead of clipping. Confirmation replaces the
-transcript with the exact message and two 72dp buttons. Quick-action labels are 24sp and short ("Texts",
+transcript with the exact message and two 72dp buttons; the card's header ("Send to Rahul?") carries the question,
+so the caption under the orb is a state, "Waiting for your OK", and does not repeat it. The chips keep model names to one
+line with an ellipsis (a trailing "(English)" is dropped), top-aligned, all the same height. The Music quick action says
+"pause music" when something is playing and "play music" otherwise. Quick-action labels are 24sp and short ("Texts",
 "Music", "Next"). The push-to-talk control also works by double tap for TalkBack, which toggles it.
 
 States:
@@ -283,7 +287,6 @@ Adding any of them is a change to `core` and to the settings codec in `driving`:
 - Earcons on or off, and haptics on or off. Haptics on the push-to-talk press and on Send and Cancel are always on.
 - A per-app allow-list for announced messages.
 - A tap-to-toggle mode for push-to-talk. TalkBack users get a double-tap toggle without a setting.
-- A voice test-run in Benchmark. The runtime has no synthesise-without-playing call, so voices report load time only.
 
 ## Open items
 

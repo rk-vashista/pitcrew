@@ -27,7 +27,7 @@ the language model and the voice all run locally, and the only network use is do
 | `runtime-llama` | Android library, C++ | `core` | done | `LlamaReasoner` on llama.cpp over JNI, plus the FunctionGemma prompt builder. |
 | `tools` | Android library | `core` | done, device checks pending | `PitcrewNotificationListener`, `MessagesTool` (inline reply through `RemoteInput`), `MediaTool` (active media sessions), `CallTool` (`TelephonyCallback`, `TelecomManager`), `ToolAvailability`, and `createToolbox(context)`. Debug builds add a fake-message receiver. |
 | `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | done, device checks pending | `DrivingAssistantSession` (state machine, confirmation, follow-ups), `ModelIntentRouter`, `DrivingService`, the tile, the car receiver, the headset button and `drivingController(...)`. Receives the tools as a `Toolbox`. |
-| `app` | Android application | everything above | partial | Models screen exists. Drive, Crew, Benchmark, Settings and onboarding are to come (see `DESIGN.md`). |
+| `app` | Android application | everything above | done, device checks pending | Onboarding, Drive, Crew, Benchmark, Settings, About, Privacy and Licences (see `DESIGN.md`). `AppContainer` is built in `PitcrewApplication.onCreate`, which creates the driving controller before any activity, tile or receiver runs. |
 
 Rules: `core` has no Android dependency. Runtime modules know nothing about each other. `tools` knows
 nothing about `driving`. Only `app` wires concrete classes together. See `CONTRACTS.md`.
