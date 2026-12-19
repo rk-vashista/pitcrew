@@ -53,6 +53,7 @@ fun InstalledModelRow(
                     style = PitcrewTheme.mono,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                item.requiredRam?.let { RamWarning(it) }
             }
             if (item.isDefault) DefaultBadge()
             Box {

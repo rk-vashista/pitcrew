@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,6 +55,7 @@ fun AvailableModelRow(
                 TrailingAction(item, onDownload, onCancel, onRetry)
             }
             Column(modifier = Modifier.padding(end = 12.dp)) {
+                item.requiredRam?.let { RamWarning(it) }
                 StatusDetails(item)
             }
         }
@@ -87,8 +87,7 @@ private fun TrailingAction(
 @Composable
 private fun StatusDetails(item: ModelItem) {
     when (val status = item.status) {
-        ModelStatus.Available -> item.requiredRam?.let { RamWarning(it) }
-        ModelStatus.Installed -> Unit
+        ModelStatus.Available, ModelStatus.Installed -> Unit
         ModelStatus.Queued -> StatusText(stringResource(R.string.status_queued))
         is ModelStatus.Downloading -> {
             LinearProgressIndicator(
@@ -132,27 +131,6 @@ private fun StatusText(text: String) {
 private fun IndeterminateStatus(text: String) {
     StatusText(text)
     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-}
-
-@Composable
-private fun RamWarning(requiredRam: String) {
-    Row(
-        modifier = Modifier.padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_warning),
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.tertiary,
-        )
-        Text(
-            text = stringResource(R.string.ram_warning, requiredRam),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.tertiary,
-        )
-    }
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF0A0B0D)
