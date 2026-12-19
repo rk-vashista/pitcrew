@@ -28,6 +28,11 @@ class DriveMapperTest {
     }
 
     @Test
+    fun `a failed start shows as an error even when not driving`() {
+        assertEquals(VoiceVisual(OrbPhase.Error, Caption.Error), voiceVisualOf(false, SessionPhase.Failed(DriveError("No mic", false)), false, true))
+    }
+
+    @Test
     fun `each session phase has its own orb and caption`() {
         fun visual(phase: SessionPhase) = voiceVisualOf(true, phase, crewLoading = false, wakeWordEnabled = true)
         assertEquals(VoiceVisual(OrbPhase.Ready, Caption.ReadyWakeWord), visual(idle))

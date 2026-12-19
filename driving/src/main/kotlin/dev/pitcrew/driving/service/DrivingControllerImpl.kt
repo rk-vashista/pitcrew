@@ -1,17 +1,16 @@
 package dev.pitcrew.driving.service
 
 import android.Manifest
-import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
-import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.pitcrew.core.assistant.AssistantSession
 import dev.pitcrew.core.assistant.DrivingController
 import dev.pitcrew.core.intent.CompositeIntentRouter
 import dev.pitcrew.core.intent.RulesIntentRouter
+import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.driving.DrivingDependencies
 import dev.pitcrew.driving.engine.AndroidModelLoader
 import dev.pitcrew.driving.engine.DelegatingSpeaker
@@ -34,12 +33,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Owns the session and its lifecycle. [startDriving] asks Android for the foreground service; the
@@ -65,17 +63,16 @@ internal class DrivingControllerImpl(
     private val thinkers = LlamaThinkerHost(context, deps.models)
     private val cues = ToneCues(context)
     private val notifications = SessionNotifications(context)
-    private val lifecycle = Mutex()
 
     private val rules = RulesIntentRouter()
-    private val sessionImpl = DrivingAssistantSession(
+    private val sessionImpl: DrivingAssistantSession = DrivingAssistantSession(
         scope = scope,
         settings = deps.settings.settings,
         tools = deps.tools,
         engines = SessionEngines(
             transcriber = transcriber,
             speaker = speaker,
-            router = CompositeIntentRouter(rules, ModelIntentRouter(thinkers, deps.settings.settings, log = { Log.d(TAG, it) })),
+            router = CompositeIntentRouter(rules, ModelIntentRouter(thinkers, deps.settings.settings, log = { PitcrewLog.d(TAG, it) })),
             fastRouter = rules,
             chatter = ThinkerChatter(thinkers, deps.settings.settings),
             capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }),
@@ -86,20 +83,70 @@ internal class DrivingControllerImpl(
             override fun elapsedMillis(): Long = SystemClock.elapsedRealtime()
             override fun wallMillis(): Long = System.currentTimeMillis()
         },
-        log = SessionLog { Log.d(TAG, it) },
+        log = SessionLog { PitcrewLog.d(PitcrewLog.SESSION, it) },
         onStopDriving = { stopDriving() },
     )
-
-    private val _active = MutableStateFlow(false)
-    private var runtime: DrivingRuntime? = null
 
     /** Latest notification text, so the service can show it the moment it becomes foreground. */
     @Volatile
     var statusText: String = "Starting"
         private set
 
+    private val host: LifecycleHost = object : LifecycleHost {
+        override fun microphoneGranted(): Boolean =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+        override fun requestService(): String? = try {
+            ContextCompat.startForegroundService(context, Intent(context, DrivingService::class.java).setAction(DrivingService.ACTION_START))
+            null
+        } catch (e: SecurityException) {
+            PitcrewLog.w(TAG, "foreground service refused", e)
+            StartDecision.MIC_DENIED
+        } catch (e: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException: called with the app in the background and no user action behind it.
+            PitcrewLog.w(TAG, "foreground service not allowed", e)
+            "Open Pitcrew to start driving mode."
+        }
+
+        override fun stopService() {
+            context.stopService(Intent(context, DrivingService::class.java))
+        }
+
+        override fun createRuntime(onFailure: (String, Boolean) -> Unit, onDegraded: (String) -> Unit): RuntimeHandle = DrivingRuntime(
+            context, scope, sessionImpl, deps.settings.settings, deps.models, mic, lease, loader, cues,
+            notifier = { text ->
+                statusText = text
+                notifications.update(text)
+            },
+            onFailure = onFailure,
+            onDegraded = onDegraded,
+        )
+
+        override fun releaseMicrophone() = lease.releaseAll()
+
+        override suspend fun cleanUp() {
+            withContext(Dispatchers.Default) {
+                thinkers.release()
+                File(context.cacheDir, "kws").deleteRecursively()
+            }
+        }
+    }
+
+    private val control: SessionControl = object : SessionControl {
+        override suspend fun start() = sessionImpl.start()
+        override suspend fun shutDown() = sessionImpl.shutDown()
+        override fun setDrivingMode(on: Boolean) = sessionImpl.setDrivingMode(on)
+        override fun reportError(message: String, recoverable: Boolean) = sessionImpl.reportError(message, recoverable)
+        override fun clearError() = sessionImpl.clearError()
+    }
+
+    private val lifecycle: DrivingLifecycle = DrivingLifecycle(scope, host, control)
+
     init {
         scope.launch { sessionImpl.refreshCrew() }
+        scope.launch {
+            sessionImpl.state.map { it::class.simpleName }.distinctUntilChanged().collect { PitcrewLog.i(PitcrewLog.SESSION, "state -> $it") }
+        }
     }
 
     override val session: AssistantSession get() = sessionImpl
@@ -107,71 +154,20 @@ internal class DrivingControllerImpl(
     /** The concrete session, for the debug hooks and device tests. */
     internal val sessionForDebug: DrivingAssistantSession get() = sessionImpl
 
-    override val active: StateFlow<Boolean> = _active.asStateFlow()
+    override val active: StateFlow<Boolean> get() = lifecycle.active
 
-    override fun startDriving() {
-        if (_active.value) return
-        val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        StartDecision.refusal(micGranted, alreadyActive = false)?.let {
-            sessionImpl.reportError(it, recoverable = false)
-            return
-        }
-        sessionImpl.clearError()
-        try {
-            ContextCompat.startForegroundService(context, Intent(context, DrivingService::class.java).setAction(DrivingService.ACTION_START))
-        } catch (e: IllegalStateException) {
-            // ForegroundServiceStartNotAllowedException: called with the app in the background and no user action behind it.
-            Log.w(TAG, "foreground service refused: ${e::class.simpleName}")
-            sessionImpl.reportError("Open Pitcrew to start driving mode.", recoverable = true)
-        } catch (e: SecurityException) {
-            sessionImpl.reportError(StartDecision.MIC_DENIED, recoverable = false)
-        }
-    }
+    override fun startDriving(): Unit = lifecycle.startDriving()
 
-    override fun stopDriving() {
-        scope.launch { shutDown() }
-        context.stopService(Intent(context, DrivingService::class.java))
-    }
+    override fun stopDriving(): Unit = lifecycle.stopDriving()
 
-    /** The service is foreground: load everything and go live. */
-    fun onServiceStarted() {
-        scope.launch {
-            lifecycle.withLock {
-                if (runtime != null) return@withLock
-                val rt = DrivingRuntime(
-                    context, scope, audioScope, sessionImpl, deps.settings.settings, deps.models, mic, lease, loader, cues,
-                    notifier = { text ->
-                        statusText = text
-                        notifications.update(text)
-                    },
-                )
-                runtime = rt
-                sessionImpl.start()
-                rt.start()
-                sessionImpl.setDrivingMode(true)
-                _active.value = true
-            }
-        }
-    }
+    /** The service [token] is foreground: load everything and go live. */
+    fun onServiceStarted(token: Any) = lifecycle.onServiceStarted(token)
 
-    /** The service was destroyed, by [stopDriving] or by the system. Tear down whatever is left. */
-    fun onServiceDestroyed() {
-        scope.launch { shutDown() }
-    }
+    /** The service [token] was destroyed, by [stopDriving] or by the system. Tear down whatever is left. */
+    fun onServiceDestroyed(token: Any) = lifecycle.onServiceDestroyed(token)
 
-    private suspend fun shutDown() {
-        lifecycle.withLock {
-            val rt = runtime
-            runtime = null
-            _active.value = false
-            sessionImpl.setDrivingMode(false)
-            rt?.stop()
-            lease.releaseAll()
-            sessionImpl.shutDown()
-            thinkers.release()
-            File(context.cacheDir, "kws").deleteRecursively()
-        }
-    }
+    /** The service could not become foreground, so the user should hear why. */
+    fun onServiceRefused(message: String, recoverable: Boolean) = lifecycle.onServiceRefused(message, recoverable)
 
     fun settingsNow() = deps.settings.settings.value
 
