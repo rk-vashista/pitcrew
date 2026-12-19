@@ -53,7 +53,9 @@ public sealed interface ToolResult {
      * The action was not carried out.
      *
      * @property reason the category, for choosing what to tell the user.
-     * @property message short explanation, safe to log. Not meant to be spoken as is.
+     * @property message short explanation, safe to log. Not meant to be spoken as is, except for a [MediaTool]
+     *   failure of reason [FailureReason.FAILED] or [FailureReason.NOT_SUPPORTED], which names the app and is
+     *   written as a sentence for the user ("Apple Music didn't respond.").
      */
     public data class Failure(val reason: FailureReason, val message: String) : ToolResult
 }

@@ -502,6 +502,43 @@ class DrivingAssistantSessionTest {
         assertTrue(h.speaker.spoken.last().contains("notification access"))
     }
 
+    @Test
+    fun anAppThatDidNotRespondIsNamedAndNothingIsClaimedDone() = runTest {
+        val h = harness(this)
+        h.begin(driving = false)
+        h.media.result = ToolResult.Failure(FailureReason.FAILED, "Apple Music didn't respond.")
+
+        h.session.submitText("pause the music")
+        h.elapse(3_000)
+
+        assertEquals(listOf("Apple Music didn't respond."), h.speaker.spoken)
+        assertTrue("no 'Paused.' summary for something that did not happen", h.transcript.none { it.action?.kind == ActionKind.MEDIA })
+    }
+
+    @Test
+    fun anAppThatCannotDoItSaysWhichOne() = runTest {
+        val h = harness(this)
+        h.begin(driving = false)
+        h.media.result = ToolResult.Failure(FailureReason.NOT_SUPPORTED, "Radio can't pause.")
+
+        h.session.submitText("pause")
+        h.elapse(3_000)
+
+        assertEquals("Radio can't pause.", h.speaker.spoken.last())
+    }
+
+    @Test
+    fun aSuccessfulPauseStillSaysPaused() = runTest {
+        val h = harness(this)
+        h.begin(driving = false)
+
+        h.session.submitText("pause")
+        h.elapse(3_000)
+
+        assertEquals("Paused.", h.speaker.spoken.last())
+        assertEquals(ActionKind.MEDIA, h.transcript.last().action?.kind)
+    }
+
     // ---------------------------------------------------------------- calls
 
     @Test

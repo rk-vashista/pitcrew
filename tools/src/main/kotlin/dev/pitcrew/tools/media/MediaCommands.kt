@@ -1,0 +1,186 @@
+package dev.pitcrew.tools.media
+
+import android.media.session.PlaybackState
+import android.view.KeyEvent
+import dev.pitcrew.core.log.PitcrewLog
+import dev.pitcrew.core.tools.FailureReason
+import dev.pitcrew.core.tools.ToolResult
+import kotlinx.coroutines.delay
+
+/** What the user asked a media session to do. */
+internal enum class MediaCommand(val verb: String) {
+    PLAY("play"),
+    PAUSE("pause"),
+    NEXT("skip"),
+    PREVIOUS("go back"),
+}
+
+/** A call on a session's transport controls. */
+internal enum class TransportCall { PLAY, PAUSE, STOP, NEXT, PREVIOUS }
+
+/**
+ * What a session reports right now.
+ *
+ * @property state a `PlaybackState.STATE_*` value.
+ * @property actions the `PlaybackState.ACTION_*` bits the app says it handles. Read at command time: an app
+ *   changes them as it plays, pauses or stops.
+ * @property positionMillis the position the app last reported.
+ * @property track something that changes when the track does, or null when the app gives nothing.
+ */
+internal data class PlaybackSnapshot(val state: Int, val actions: Long, val positionMillis: Long = 0, val track: String? = null)
+
+/** One media session, as far as the commander needs it. The Android version wraps a `MediaController`. */
+internal interface MediaSessionPort {
+    val packageName: String
+
+    /** The app's name as the user knows it. */
+    val label: String
+
+    /** A fresh read of the session, or null when it has no playback state. */
+    fun snapshot(): PlaybackSnapshot?
+
+    fun send(call: TransportCall)
+
+    /** Sends a media key to this session only. False when the session did not take it. */
+    fun sendKey(keyCode: Int): Boolean
+}
+
+/** How one command will be carried out, chosen from what the session says it can do. */
+internal sealed interface Plan {
+    data class Transport(val call: TransportCall) : Plan
+
+    /** A media key sent to the session, for apps that advertise play/pause but no separate pause. */
+    data class Key(val keyCode: Int) : Plan
+
+    /** There is nothing to do: pausing what is not playing, or playing what already is. */
+    data object AlreadyDone : Plan
+
+    data object Unsupported : Plan
+}
+
+/** The choice of command and the check that it worked. Pure, so it is tested without Android. */
+internal object MediaActions {
+    fun isPlaying(state: Int?): Boolean = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
+
+    /**
+     * Picks the call for [command] from the actions the session advertises: the dedicated action if there is
+     * one, otherwise play/pause as a media key on that session, otherwise stop (for pause only).
+     *
+     * Play/pause is a toggle, so it is used only when the session's state says it will do the right thing: to
+     * pause something that is playing, to play something that is not. A session that advertises nothing at
+     * all is given the plain call, since some apps never fill the field in.
+     */
+    fun plan(command: MediaCommand, session: PlaybackSnapshot): Plan {
+        val has = { action: Long -> session.actions and action != 0L }
+        val advertisesNothing = session.actions == 0L
+        val playing = isPlaying(session.state)
+        return when (command) {
+            MediaCommand.PAUSE -> when {
+                !playing -> Plan.AlreadyDone
+                has(PlaybackState.ACTION_PAUSE) -> Plan.Transport(TransportCall.PAUSE)
+                has(PlaybackState.ACTION_PLAY_PAUSE) -> Plan.Key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                has(PlaybackState.ACTION_STOP) -> Plan.Transport(TransportCall.STOP)
+                advertisesNothing -> Plan.Transport(TransportCall.PAUSE)
+                else -> Plan.Unsupported
+            }
+            MediaCommand.PLAY -> when {
+                playing -> Plan.AlreadyDone
+                has(PlaybackState.ACTION_PLAY) -> Plan.Transport(TransportCall.PLAY)
+                has(PlaybackState.ACTION_PLAY_PAUSE) -> Plan.Key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                advertisesNothing -> Plan.Transport(TransportCall.PLAY)
+                else -> Plan.Unsupported
+            }
+            MediaCommand.NEXT -> when {
+                has(PlaybackState.ACTION_SKIP_TO_NEXT) || advertisesNothing -> Plan.Transport(TransportCall.NEXT)
+                else -> Plan.Key(KeyEvent.KEYCODE_MEDIA_NEXT)
+            }
+            MediaCommand.PREVIOUS -> when {
+                has(PlaybackState.ACTION_SKIP_TO_PREVIOUS) || advertisesNothing -> Plan.Transport(TransportCall.PREVIOUS)
+                else -> Plan.Key(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            }
+        }
+    }
+
+    /** Whether [after] shows that [command] took effect, given what the session said [before]. */
+    fun worked(command: MediaCommand, before: PlaybackSnapshot, after: PlaybackSnapshot): Boolean = when (command) {
+        MediaCommand.PAUSE -> !isPlaying(after.state)
+        MediaCommand.PLAY -> isPlaying(after.state) || after.state == PlaybackState.STATE_CONNECTING
+        // Playback carries on after a skip, so look for the track changing, the app saying it is skipping, or the position starting over.
+        MediaCommand.NEXT -> trackChanged(before, after) || after.state == PlaybackState.STATE_SKIPPING_TO_NEXT ||
+            after.positionMillis + RESTART_MILLIS < before.positionMillis
+        MediaCommand.PREVIOUS -> trackChanged(before, after) || after.state == PlaybackState.STATE_SKIPPING_TO_PREVIOUS ||
+            after.positionMillis + RESTART_MILLIS < before.positionMillis
+    }
+
+    private fun trackChanged(before: PlaybackSnapshot, after: PlaybackSnapshot) = before.track != null && after.track != null && before.track != after.track
+
+    private const val RESTART_MILLIS = 1_000L
+}
+
+/**
+ * Sends a command to the right session, then checks that it happened. A session that takes the call and does
+ * nothing is reported as not responding, so the assistant never says "Paused." over music that is still playing.
+ *
+ * @param sessions the sessions to choose from, most important first. Read again for every command.
+ * @param ownPackage Pitcrew's own session, which exists only to receive the headset button and is never controlled.
+ * @param verifyMillis how long to wait for the change, polling every [pollMillis].
+ */
+internal class MediaCommander(
+    private val sessions: () -> List<MediaSessionPort>,
+    private val ownPackage: String,
+    private val verifyMillis: Long = VERIFY_MILLIS,
+    private val pollMillis: Long = POLL_MILLIS,
+) {
+    suspend fun execute(command: MediaCommand): ToolResult {
+        val all = sessions()
+        val snapshots = all.map { it.snapshot() }
+        val infos = all.mapIndexed { i, s -> SessionInfo(s.packageName, MediaActions.isPlaying(snapshots[i]?.state), hasState = snapshots[i] != null) }
+        val index = MediaSelection.pick(infos, ownPackage) ?: return noSession(command)
+        val session = all[index]
+        val before = snapshots[index] ?: PlaybackSnapshot(PlaybackState.STATE_NONE, 0)
+        val plan = MediaActions.plan(command, before)
+        PitcrewLog.i(PitcrewLog.MEDIA, "${command.name} on ${session.packageName}: state ${before.state}, actions ${before.actions}, plan ${plan::class.simpleName}")
+
+        when (plan) {
+            Plan.AlreadyDone -> return if (command == MediaCommand.PLAY) ToolResult.Success else ToolResult.Failure(FailureReason.NOT_FOUND, NOTHING_PLAYING)
+            Plan.Unsupported -> return ToolResult.Failure(FailureReason.NOT_SUPPORTED, "${session.label} can't ${command.verb}.")
+            is Plan.Transport -> if (!attempt { session.send(plan.call) }) return didNotRespond(session)
+            is Plan.Key -> if (!attempt { check(session.sendKey(plan.keyCode)) }) return didNotRespond(session)
+        }
+
+        var waited = 0L
+        while (waited < verifyMillis) {
+            delay(pollMillis)
+            waited += pollMillis
+            val after = try {
+                session.snapshot()
+            } catch (_: RuntimeException) {
+                null
+            } ?: continue
+            if (MediaActions.worked(command, before, after)) {
+                PitcrewLog.i(PitcrewLog.MEDIA, "${command.name} confirmed after $waited ms")
+                return ToolResult.Success
+            }
+        }
+        PitcrewLog.w(PitcrewLog.MEDIA, "${command.name} on ${session.packageName} had no effect within $verifyMillis ms (plan ${plan::class.simpleName})")
+        return didNotRespond(session)
+    }
+
+    private fun noSession(command: MediaCommand): ToolResult = ToolResult.Failure(FailureReason.NOT_FOUND, if (command == MediaCommand.PLAY) "There is nothing to play." else NOTHING_PLAYING)
+
+    private fun didNotRespond(session: MediaSessionPort) = ToolResult.Failure(FailureReason.FAILED, "${session.label} didn't respond.")
+
+    private inline fun attempt(block: () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: RuntimeException) {
+        PitcrewLog.w(PitcrewLog.MEDIA, "the media app refused the call", e)
+        false
+    }
+
+    companion object {
+        const val VERIFY_MILLIS = 1_500L
+        const val POLL_MILLIS = 100L
+        const val NOTHING_PLAYING = "Nothing is playing."
+    }
+}
