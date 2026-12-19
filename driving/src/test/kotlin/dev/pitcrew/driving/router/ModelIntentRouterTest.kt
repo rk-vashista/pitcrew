@@ -9,7 +9,12 @@ import dev.pitcrew.core.intent.RouterContext
 import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.tools.IncomingCall
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -26,6 +31,8 @@ class ModelIntentRouterTest {
         var options: GenerationOptions? = null
         val prepared = mutableListOf<String>()
         var prepareFails = false
+        var prepareHangs = false
+        var prepareCancelled = false
         override suspend fun load(modelDir: File) = Unit
         override fun chat(messages: List<ChatMessage>, options: GenerationOptions): Flow<String> = stream(messages.last().content, options)
         override fun generate(prompt: String, options: GenerationOptions): Flow<String> = stream(prompt, options)
@@ -39,6 +46,14 @@ class ModelIntentRouterTest {
         }
         override suspend fun prepareFixedPrefix(prefix: String) {
             if (prepareFails) error("cannot prepare")
+            if (prepareHangs) {
+                try {
+                    awaitCancellation()
+                } catch (e: CancellationException) {
+                    prepareCancelled = true
+                    throw e
+                }
+            }
             prepared += prefix
         }
         override fun release() = Unit
@@ -222,6 +237,27 @@ class ModelIntentRouterTest {
         assertEquals(listOf(CommandMapping.functionPrefix), reasoner.prepared)
         assertTrue(reasoner.prompts.isEmpty())
         r.route("hush", RouterContext())
+        advanceUntilIdle()
+        assertEquals(1, reasoner.prepared.size)
+    }
+
+    @Test
+    fun cancellingTheWarmUpStopsThePreparationToo() = runTest {
+        val thinker = gemma(call("pause_music"))
+        val reasoner = thinker.reasoner as ScriptedReasoner
+        reasoner.prepareHangs = true
+        val r = router(Host(thinker))
+
+        val warming = launch { r.warmUp() }
+        advanceUntilIdle()
+        assertTrue("the preparation is under way", warming.isActive)
+        warming.cancelAndJoin()
+        advanceUntilIdle()
+
+        assertTrue("it does not outlive the session that asked for it", reasoner.prepareCancelled)
+        // The next request starts the preparation afresh instead of waiting on the cancelled one.
+        reasoner.prepareHangs = false
+        assertEquals(Intent.MediaPause, r.route("hush", RouterContext()).intent)
         advanceUntilIdle()
         assertEquals(1, reasoner.prepared.size)
     }

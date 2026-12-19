@@ -291,6 +291,9 @@ other `Reasoner`s are unaffected). `LlamaReasoner` implements it:
 - A cancelled prefill keeps the chunks (512 tokens) that were completed. One chunk covers a 500-token
   prefix, so an aborted first read is lost: `ModelIntentRouter` reads the prefix in the background
   (`warmUp()` at session start, and again after a request that timed out) instead of inside the budget.
+  `DrivingLifecycle` runs the warm-up once the session is live, on its own scope. A stop cancels it
+  straight after the microphone is released, waits for it at most one teardown bound, and only then frees
+  the model, which also makes a native call that ignored the cancellation return.
 - Numerics: reading the prefix and then the request splits the prompt in two batches where an uncached
   call evaluates it in one, which changes floating-point rounding slightly, and this model's borderline greedy
   choices flip with it (12 of 77 phrasings in a host run). With the split in the same place for both, the
