@@ -1,5 +1,6 @@
 package dev.pitcrew.models
 
+import dev.pitcrew.core.ModelSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Combines the manifest, what is on disk, the downloader's progress and the chosen defaults. */
 internal class DefaultModelRepository(
@@ -59,6 +61,16 @@ internal class DefaultModelRepository(
         if (withContext(Dispatchers.IO) { store.installedSizeBytes(id) } == null) return
         defaults.set(entry.slot, id)
         localChanges.update { it + 1 }
+    }
+
+    override suspend fun modelDir(id: String): File? {
+        entryOf(id)
+        return withContext(Dispatchers.IO) { if (store.installedSizeBytes(id) != null) store.modelDir(id) else null }
+    }
+
+    override suspend fun defaultModel(slot: ModelSlot): ModelEntry? = withContext(Dispatchers.IO) {
+        val id = defaults.get(slot) ?: return@withContext null
+        manifest.models.firstOrNull { it.id == id && it.slot == slot && store.installedSizeBytes(id) != null }
     }
 
     private fun stateOf(entry: ModelEntry): Flow<ModelState> = downloader.progress(entry.id).map { install ->

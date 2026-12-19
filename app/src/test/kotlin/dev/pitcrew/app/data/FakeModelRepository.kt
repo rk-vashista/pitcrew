@@ -1,9 +1,12 @@
 package dev.pitcrew.app.data
 
+import dev.pitcrew.core.ModelSlot
 import dev.pitcrew.models.DeviceInfo
 import dev.pitcrew.models.InstallState
+import dev.pitcrew.models.ModelEntry
 import dev.pitcrew.models.ModelRepository
 import dev.pitcrew.models.ModelState
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +101,13 @@ internal class FakeModelRepository(
             }
         }
     }
+
+    override suspend fun modelDir(id: String): File? =
+        if (requireKnown(id).install is InstallState.Installed) File("/fake/models/$id") else null
+
+    override suspend fun defaultModel(slot: ModelSlot): ModelEntry? = states.value
+        .firstOrNull { it.entry.slot == slot && it.isDefault && it.install is InstallState.Installed }
+        ?.entry
 
     private fun requireKnown(id: String): ModelState =
         requireNotNull(states.value.firstOrNull { it.entry.id == id }) { "Unknown model: $id" }

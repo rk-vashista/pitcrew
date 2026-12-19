@@ -113,6 +113,7 @@ class DefaultModelRepositoryTest {
         assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.cancel("nope") } }
         assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.delete("nope") } }
         assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.setDefault("nope") } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.modelDir("nope") } }
         assertTrue(downloader.enqueued.isEmpty() && downloader.cancelled.isEmpty())
     }
 
@@ -187,5 +188,34 @@ class DefaultModelRepositoryTest {
         }
 
         assertEquals(listOf(DeviceInfo(8_000, 1_000), DeviceInfo(8_000, 400)), readings)
+    }
+
+    @Test
+    fun `modelDir is null until the model is fully installed`() = runBlocking {
+        assertEquals(null, repository.modelDir("ears"))
+
+        store.modelDir("ears").mkdirs()
+        java.io.File(store.modelDir("ears"), "a.bin").writeText("x")
+        assertEquals(null, repository.modelDir("ears"))
+
+        store.markInstalled("ears")
+        assertEquals(store.modelDir("ears"), repository.modelDir("ears"))
+    }
+
+    @Test
+    fun `defaultModel returns the installed default for the slot only`() = runBlocking {
+        assertEquals(null, repository.defaultModel(ModelSlot.LISTENER))
+
+        install("ears")
+        install("brain")
+        assertEquals(null, repository.defaultModel(ModelSlot.LISTENER))
+
+        repository.setDefault("ears")
+        assertEquals(ears, repository.defaultModel(ModelSlot.LISTENER))
+        assertEquals(null, repository.defaultModel(ModelSlot.THINKER))
+
+        // A default whose files have gone is not reported.
+        store.delete("ears")
+        assertEquals(null, repository.defaultModel(ModelSlot.LISTENER))
     }
 }

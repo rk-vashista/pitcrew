@@ -1,6 +1,8 @@
 package dev.pitcrew.models
 
+import dev.pitcrew.core.ModelSlot
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 
 /**
  * The single entry point the UI uses to browse and manage models.
@@ -29,4 +31,13 @@ public interface ModelRepository {
 
     /** Makes the installed model [id] the default for its slot, replacing the previous default. */
     public suspend fun setDefault(id: String)
+
+    /**
+     * The install directory of the model [id], or null unless it is fully installed (a partial or
+     * in-progress install has no usable directory). Throws [IllegalArgumentException] for an unknown id.
+     */
+    public suspend fun modelDir(id: String): File?
+
+    /** The installed default model for [slot], or null if none is chosen or the chosen one is not installed. */
+    public suspend fun defaultModel(slot: ModelSlot): ModelEntry?
 }
