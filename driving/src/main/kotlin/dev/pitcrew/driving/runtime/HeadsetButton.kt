@@ -54,6 +54,15 @@ internal class HeadsetButton(context: Context, private val onTalk: () -> Unit) {
         session.release()
     }
 
+    /** Stops being the media-button receiver for a moment, so a key sent to the system reaches the music app. */
+    fun standDown() {
+        session.isActive = false
+    }
+
+    fun resume() {
+        session.isActive = true
+    }
+
     companion object {
         fun isTalkKey(code: Int) = code == KeyEvent.KEYCODE_HEADSETHOOK || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_VOICE_ASSIST

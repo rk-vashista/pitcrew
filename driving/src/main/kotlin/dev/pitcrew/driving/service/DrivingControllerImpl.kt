@@ -14,6 +14,7 @@ import dev.pitcrew.core.intent.RulesIntentRouter
 import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.driving.DrivingDependencies
 import dev.pitcrew.driving.engine.AndroidModelLoader
+import dev.pitcrew.driving.engine.CarAudioRoute
 import dev.pitcrew.driving.engine.DebugUtteranceStore
 import dev.pitcrew.driving.engine.DelegatingSpeaker
 import dev.pitcrew.driving.engine.MicLease
@@ -59,6 +60,7 @@ internal class DrivingControllerImpl(
 
     private val mic = SharedMic()
     private val lease = MicLease(mic, audioScope)
+    private val carRoute = CarAudioRoute(context) { deps.settings.settings.value.carDevices.map { it.address }.toSet() }
     private val speaker = DelegatingSpeaker()
     private val transcriber = SherpaTranscriber()
     private val loader = AndroidModelLoader(context, deps.models, deps.settings.settings, transcriber, speaker)
@@ -78,7 +80,7 @@ internal class DrivingControllerImpl(
             router = CompositeIntentRouter(rules, ModelIntentRouter(thinkers, deps.settings.settings, log = { PitcrewLog.d(TAG, it) })),
             fastRouter = rules,
             chatter = ThinkerChatter(thinkers, deps.settings.settings),
-            capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }),
+            capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }, route = carRoute),
             loader = loader,
             cues = cues,
             utterances = debugUtterances,
@@ -126,7 +128,10 @@ internal class DrivingControllerImpl(
             onDegraded = onDegraded,
         )
 
-        override fun releaseMicrophone() = lease.releaseAll()
+        override fun releaseMicrophone() {
+            lease.releaseAll()
+            carRoute.releaseAll() // the capture that held the car microphone may never finish
+        }
 
         override suspend fun cleanUp() {
             withContext(Dispatchers.Default) {

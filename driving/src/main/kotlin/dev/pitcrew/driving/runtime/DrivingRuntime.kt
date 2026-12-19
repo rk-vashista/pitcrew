@@ -4,8 +4,8 @@ import android.content.Context
 import dev.pitcrew.core.ModelSlot
 import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.core.settings.PitcrewSettings
+import dev.pitcrew.core.tools.MediaKeyGate
 import dev.pitcrew.driving.engine.AndroidModelLoader
-import dev.pitcrew.driving.engine.CarAudioRoute
 import dev.pitcrew.driving.engine.MicLease
 import dev.pitcrew.driving.engine.ToneCues
 import dev.pitcrew.driving.service.RuntimeHandle
@@ -32,7 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Everything that exists only while a driving session runs: the open microphone, the wake word
- * spotter, the headset button, the car's audio route and the notification text. [stop] releases all of
+ * spotter, the headset button and the notification text. The car's microphone is not here: it is taken for one capture at a time. [stop] releases all of
  * it, so a stopped session leaves nothing recording.
  *
  * @param onFailure the runtime cannot continue (the microphone died); the lifecycle tears everything down.
@@ -53,7 +53,6 @@ internal class DrivingRuntime(
     private val onFailure: (message: String, recoverable: Boolean) -> Unit,
     private val onDegraded: (message: String) -> Unit,
 ) : RuntimeHandle {
-    private val route = CarAudioRoute(context)
     private var headset: HeadsetButton? = null
     private var jobs: List<Job> = emptyList()
 
@@ -68,10 +67,14 @@ internal class DrivingRuntime(
         private set
 
     override suspend fun start() {
-        route.apply(settings.value.carDevices.map { it.address }.toSet())
         lease.acquire()
         headset = try {
-            HeadsetButton(context) { session.onTalk() }
+            HeadsetButton(context) { session.onTalk() }.also { button ->
+                MediaKeyGate.owner = object : MediaKeyGate.Owner {
+                    override fun standDown() = button.standDown()
+                    override fun resume() = button.resume()
+                }
+            }
         } catch (e: Throwable) {
             PitcrewLog.w(TAG, "the headset button is unavailable", e)
             onDegraded("The headset button is not available. Use the Talk button.")
@@ -92,12 +95,6 @@ internal class DrivingRuntime(
                         failure !is SecurityException,
                     )
                 }
-            }
-        }
-        started += scope.launch {
-            settings.map { it.carDevices.map { d -> d.address }.toSet() }.distinctUntilChanged().drop(1).collect {
-                route.clear()
-                route.apply(it)
             }
         }
         started += scope.launch {
@@ -175,6 +172,7 @@ internal class DrivingRuntime(
                 PitcrewLog.e(TAG, "runtime jobs did not end in time; continuing the shutdown")
             }
         } finally {
+            MediaKeyGate.owner = null
             try {
                 headset?.release()
             } catch (e: Throwable) {
@@ -182,7 +180,6 @@ internal class DrivingRuntime(
             }
             headset = null
             lease.releaseAll()
-            route.clear()
             cues.release()
             PitcrewLog.i(TAG, "runtime stopped")
         }
