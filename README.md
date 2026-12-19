@@ -34,4 +34,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), including how to add a model.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+GNU General Public License v3.0 or later (GPL-3.0-or-later). See [LICENSE](LICENSE).
+
+The Piper voices Pitcrew speaks with need piper-phonemize and espeak-ng, which are GPL-3.0, so the app as a whole is distributed under the GPL. Bundled components and their licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Models you download carry their own licences.

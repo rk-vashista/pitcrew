@@ -38,8 +38,8 @@ returns zero samples. Two ways to give it phonemes were measured on a Pixel 9a:
 `SherpaSpeaker` uses piper-phonemize and points it at the voice's own `espeak-ng-data`, so the manifest
 needs no extra file. A voice with a `lexicon*.txt` and no `espeak-ng-data` still works.
 
-**Licence: piper-phonemize is GPL-3.0** (it embeds espeak-ng, also GPL-3.0). Pitcrew is Apache-2.0,
-so shipping this library in a release needs a decision. To drop it, delete `PiperPhonemizer.kt`, the
+**Licence: piper-phonemize is GPL-3.0-or-later** (it embeds espeak-ng, also GPL-3.0-or-later). Pitcrew is
+GPL-3.0-or-later for this reason. To drop the GPL dependency, delete `PiperPhonemizer.kt`, the
 `piper.phonemize` dependency and the JitPack group, and install `lexicon-en-us.txt` (6 MB, from the
 sherpa-onnx `tts-models` release) in each Piper voice; `SherpaSpeaker` already uses a lexicon when a
 voice has no `espeak-ng-data`. The cost is that words missing from the lexicon, such as names, are skipped.

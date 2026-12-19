@@ -9,6 +9,12 @@ You need:
 - JDK 21
 - The Android SDK with platform `android-37.1` (`compileSdk` 37.1) installed
 
+llama.cpp is a Git submodule, so fetch it first (a shallow clone is enough):
+
+```sh
+git submodule update --init --depth 1
+```
+
 ```sh
 ./gradlew assembleDebug        # build the app
 ./gradlew test                 # unit tests for every module
@@ -36,6 +42,15 @@ Planned modules, not created yet:
 | `driving/` | Driving-mode service, triggers and confirmation flows. |
 | `tools/` | Small adapters for media, notifications and calls. |
 | `benchmark/` | Tokens per second, speech-to-text real-time factor, per-device results. |
+
+## Licence of contributions
+
+Pitcrew is licensed under the GNU General Public License v3.0 or later (see [LICENSE](LICENSE)).
+By submitting a contribution you agree that it is licensed under GPL-3.0-or-later. Do not submit
+code you do not have the right to license that way, and do not copy code from projects whose
+licence is incompatible with the GPL. If you add a dependency or bundle a file, add it to
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with its licence, checked against the upstream
+LICENSE file at the version you pin.
 
 ## Code style
 
