@@ -1,10 +1,8 @@
 package dev.pitcrew.models
 
 import java.io.File
-import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.archivers.tar.TarConstants
-import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -17,28 +15,8 @@ class TarBz2ExtractorTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private fun archive(build: TarArchiveOutputStream.() -> Unit): File {
-        val file = temp.newFile()
-        TarArchiveOutputStream(BZip2CompressorOutputStream(file.outputStream())).use(build)
-        return file
-    }
-
-    private fun TarArchiveOutputStream.dir(name: String) {
-        putArchiveEntry(TarArchiveEntry("$name/"))
-        closeArchiveEntry()
-    }
-
-    private fun TarArchiveOutputStream.file(name: String, content: String) {
-        val bytes = content.toByteArray()
-        putArchiveEntry(TarArchiveEntry(name, true).apply { size = bytes.size.toLong() })
-        write(bytes)
-        closeArchiveEntry()
-    }
-
-    private fun TarArchiveOutputStream.link(name: String, target: String, type: Byte) {
-        putArchiveEntry(TarArchiveEntry(name, type).apply { linkName = target })
-        closeArchiveEntry()
-    }
+    private fun archive(build: TarArchiveOutputStream.() -> Unit): File =
+        temp.newFile().apply { writeBytes(tarBz2(build)) }
 
     private fun modelDir() = temp.newFolder("model")
 
