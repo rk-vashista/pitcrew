@@ -3,6 +3,7 @@ package dev.pitcrew.driving.settings
 import dev.pitcrew.core.settings.CarDevice
 import dev.pitcrew.core.settings.MessageReadMode
 import dev.pitcrew.core.settings.PitcrewSettings
+import dev.pitcrew.core.wake.WakePhrase
 
 /**
  * Converts [PitcrewSettings] to and from a flat map of preference values. It is plain Kotlin, so the
@@ -14,6 +15,7 @@ import dev.pitcrew.core.settings.PitcrewSettings
 internal object SettingsCodec {
     const val WAKE_ENABLED = "wake_word_enabled"
     const val WAKE_SENSITIVITY = "wake_word_sensitivity"
+    const val WAKE_PHRASE = "wake_phrase"
     const val ANNOUNCE_MESSAGES = "announce_messages"
     const val READ_MESSAGE_BODY = "read_message_body"
     const val FOLLOW_UP_SECONDS = "follow_up_seconds"
@@ -32,6 +34,7 @@ internal object SettingsCodec {
     fun encode(settings: PitcrewSettings): Map<String, Any> = mapOf(
         WAKE_ENABLED to settings.wakeWordEnabled,
         WAKE_SENSITIVITY to settings.wakeWordSensitivity,
+        WAKE_PHRASE to settings.wakePhrase,
         ANNOUNCE_MESSAGES to settings.announceMessages,
         READ_MESSAGE_BODY to settings.readMessageBody.name,
         FOLLOW_UP_SECONDS to settings.followUpSeconds,
@@ -52,6 +55,9 @@ internal object SettingsCodec {
             wakeWordSensitivity = values.float(
                 WAKE_SENSITIVITY, defaults.wakeWordSensitivity, PitcrewSettings.SensitivityRange,
             ),
+            // Installs from before the wake phrase existed have no key; a stored phrase that no longer validates is dropped.
+            wakePhrase = (values[WAKE_PHRASE] as? String)?.let(WakePhrase::normalize)?.takeIf(WakePhrase::isValid)
+                ?: defaults.wakePhrase,
             announceMessages = values.boolean(ANNOUNCE_MESSAGES, defaults.announceMessages),
             readMessageBody = MessageReadMode.entries.firstOrNull { it.name == values[READ_MESSAGE_BODY] }
                 ?: defaults.readMessageBody,

@@ -1,5 +1,7 @@
 package dev.pitcrew.core.settings
 
+import dev.pitcrew.core.wake.WakePhrase
+
 /**
  * Everything the user can change in Settings. The UI edits it through a [SettingsStore] and the driving
  * session reads it from the same store, so both sides stay in step.
@@ -9,9 +11,11 @@ package dev.pitcrew.core.settings
  * fails, and the stored settings stay as they were. The valid ranges are exposed as
  * [SensitivityRange], [SpeechRateRange] and [FollowUpRange] for sliders and steppers.
  *
- * @property wakeWordEnabled listen for "Hey Pitcrew" during a session.
- * @property wakeWordSensitivity from 0 to 1. Higher triggers more easily, with more false wakes. Driving
- * maps it to the keyword spotter threshold.
+ * @property wakeWordEnabled listen for the wake phrase during a session.
+ * @property wakePhrase what the user says to wake Pitcrew: 2 to 5 words of letters only, see [WakePhrase].
+ * "Hey Pitcrew" by default. Matching is tolerant of how the speech model spells it.
+ * @property wakeWordSensitivity from 0 to 1. Higher triggers more easily, with more false wakes. It sets
+ * the acceptance threshold of the phrase matcher, see `WakeMatcher.thresholdFor`.
  * @property announceMessages read incoming messages aloud during a session.
  * @property readMessageBody how much of an announced message is read.
  * @property followUpSeconds how long Pitcrew keeps listening after it speaks, so a reply needs no wake
@@ -27,6 +31,7 @@ package dev.pitcrew.core.settings
 public data class PitcrewSettings(
     val wakeWordEnabled: Boolean = true,
     val wakeWordSensitivity: Float = 0.5f,
+    val wakePhrase: String = WakePhrase.DEFAULT,
     val announceMessages: Boolean = true,
     val readMessageBody: MessageReadMode = MessageReadMode.ALWAYS,
     val followUpSeconds: Int = 6,
@@ -41,6 +46,9 @@ public data class PitcrewSettings(
     init {
         require(wakeWordSensitivity in SensitivityRange) {
             "wakeWordSensitivity must be in $SensitivityRange but was $wakeWordSensitivity"
+        }
+        require(WakePhrase.isValid(wakePhrase)) {
+            "wakePhrase must be ${WakePhrase.MIN_WORDS} to ${WakePhrase.MAX_WORDS} words of letters only but was \"$wakePhrase\""
         }
         require(followUpSeconds in FollowUpRange) {
             "followUpSeconds must be in $FollowUpRange but was $followUpSeconds"

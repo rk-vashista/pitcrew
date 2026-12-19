@@ -12,6 +12,7 @@ class SettingsCodecTest {
     private val everyFieldChanged = PitcrewSettings(
         wakeWordEnabled = false,
         wakeWordSensitivity = 0.8f,
+        wakePhrase = "OK Crew",
         announceMessages = false,
         readMessageBody = MessageReadMode.SENDER_ONLY,
         followUpSeconds = 12,
@@ -36,7 +37,7 @@ class SettingsCodecTest {
 
     @Test
     fun encodesEveryFieldUnderItsOwnKey() {
-        assertEquals(12, SettingsCodec.encode(PitcrewSettings()).size)
+        assertEquals(13, SettingsCodec.encode(PitcrewSettings()).size)
     }
 
     @Test
@@ -56,6 +57,30 @@ class SettingsCodecTest {
         )
 
         assertEquals(PitcrewSettings(), decoded)
+    }
+
+    @Test
+    fun settingsStoredBeforeTheWakePhraseExistedGetTheDefaultPhrase() {
+        val old = SettingsCodec.encode(PitcrewSettings(wakeWordSensitivity = 0.7f, onboardingComplete = true)) - SettingsCodec.WAKE_PHRASE
+
+        val decoded = SettingsCodec.decode(old)
+
+        assertEquals("Hey Pitcrew", decoded.wakePhrase)
+        assertEquals(0.7f, decoded.wakeWordSensitivity, 0f)
+        assertEquals(true, decoded.onboardingComplete)
+    }
+
+    @Test
+    fun invalidStoredWakePhrasesFallBackToTheDefault() {
+        listOf("Pitcrew", "Hey Pitcrew 2", "one two three four five six", "", "   ").forEach { stored ->
+            assertEquals(stored, "Hey Pitcrew", SettingsCodec.decode(mapOf(SettingsCodec.WAKE_PHRASE to stored)).wakePhrase)
+        }
+        assertEquals("Hey Pitcrew", SettingsCodec.decode(mapOf(SettingsCodec.WAKE_PHRASE to 7)).wakePhrase)
+    }
+
+    @Test
+    fun aStoredWakePhraseWithExtraSpacesIsTidied() {
+        assertEquals("Hey Copilot", SettingsCodec.decode(mapOf(SettingsCodec.WAKE_PHRASE to "  Hey   Copilot ")).wakePhrase)
     }
 
     @Test
