@@ -7,9 +7,11 @@ import dev.pitcrew.models.InstallState
 import dev.pitcrew.models.ModelRepository
 import dev.pitcrew.runtime.llama.LlamaConfig
 import dev.pitcrew.runtime.llama.LlamaReasoner
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** A loaded model and what it is. */
 internal class LoadedThinker(val reasoner: Reasoner, val id: String) {
@@ -38,7 +40,10 @@ internal class LlamaThinkerHost(
     private val create: () -> Reasoner = { LlamaReasoner(context.applicationContext, LlamaConfig(contextSize = 1024)) },
 ) : ThinkerHost {
     private val lock = Mutex()
-    private val loaded = HashMap<String, LoadedThinker>()
+    private val loaded = java.util.concurrent.ConcurrentHashMap<String, LoadedThinker>()
+
+    @Volatile
+    private var generation = 0
 
     private suspend fun choice(): ThinkerChoice {
         val installed = repository.models.first()
@@ -53,16 +58,36 @@ internal class LlamaThinkerHost(
 
     override suspend fun chat(): LoadedThinker? = choice().chat?.let { load(it) }
 
-    private suspend fun load(model: ThinkerModel): LoadedThinker? = lock.withLock {
-        loaded[model.id]?.let { return it }
-        val dir = repository.modelDir(model.id) ?: return null
-        val reasoner = create()
-        reasoner.load(dir)
-        LoadedThinker(reasoner, model.id).also { loaded[model.id] = it }
+    /**
+     * Loads once, under the lock. The load itself is not cancellable: if the user presses Talk or a
+     * budget runs out halfway, the model still finishes loading and is kept for next time, instead of
+     * being dropped with its native memory unreleased.
+     */
+    private suspend fun load(model: ThinkerModel): LoadedThinker? = withContext(NonCancellable) {
+        lock.withLock {
+            loaded[model.id]?.let { return@withLock it }
+            val dir = repository.modelDir(model.id) ?: return@withLock null
+            val startedIn = generation
+            val reasoner = create()
+            try {
+                reasoner.load(dir)
+            } catch (e: Throwable) {
+                reasoner.release()
+                throw e
+            }
+            if (startedIn != generation) {
+                // release() ran while we loaded: the session is over, do not keep a model nobody will free.
+                reasoner.release()
+                return@withLock null
+            }
+            LoadedThinker(reasoner, model.id).also { loaded[model.id] = it }
+        }
     }
 
     override fun release() {
-        val all = synchronized(this) { loaded.values.toList().also { loaded.clear() } }
+        generation++
+        val all = loaded.values.toList()
+        loaded.clear()
         all.forEach { it.reasoner.release() }
     }
 }

@@ -136,6 +136,9 @@ small, and none of them throws for expected problems:
 same. A reply is sent only after a `PendingAction.SendReply` the user confirmed, and `MessagesTool.reply` is
 called from exactly one place in the session. The draft is discarded, never sent, when the user says no,
 says something unclear twice, gives a clear new command, presses Cancel, or does not answer for 20 s.
+A follow-up utterance that is only the last words of Pitcrew's own question ("send it", "read it",
+"answer") is ignored, because a car speaker's tail can reach the microphone just after the question and
+the bare verb would otherwise count as a yes. So a driver confirms with "yes"; "no", "cancel" and "decline" work as usual.
 While a reply waits for yes or no the state stays `AwaitingConfirmation` (so the prompt and its two buttons
 stay on screen) even while the microphone listens for the answer. A reply with no text ("reply") asks
 "What should I say?" and takes the next utterance as the text; "cancel" or "never mind" abandons it.

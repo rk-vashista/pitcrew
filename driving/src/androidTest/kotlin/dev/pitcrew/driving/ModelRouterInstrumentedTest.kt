@@ -26,7 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * FunctionGemma 270M routing three phrasings the rules do not know. The raw model output is logged
+ * FunctionGemma 270M routing phrasings the rules do not know, at the production 3 s budget with all 15 declarations (so a prompt that is too slow shows up as FreeForm here, not only in the field). The raw model output is logged
  * (tag `PitcrewRouter`) so the numbers in the docs can be checked. Needs `functiongemma-270m-it-q4km`
  * pushed to the test app.
  */
@@ -50,7 +50,7 @@ class ModelRouterInstrumentedTest {
             override suspend fun canChat() = false
             override fun release() = Unit
         }
-        router = ModelIntentRouter(host, MutableStateFlow(PitcrewSettings()), budgetMillis = 8_000, log = { Log.i(TAG, it) })
+        router = ModelIntentRouter(host, MutableStateFlow(PitcrewSettings()), budgetMillis = ModelIntentRouter.DEFAULT_BUDGET_MILLIS, log = { Log.i(TAG, it) })
     }
 
     @After
@@ -74,7 +74,7 @@ class ModelRouterInstrumentedTest {
     fun fuzzyPausePhrasing() {
         val (intent, millis) = route("could you hush the tunes for a minute")
         assertEquals(Intent.MediaPause, intent)
-        assertTrue("took $millis ms", millis < 8_000)
+        assertTrue("took $millis ms, over the production budget", millis < ModelIntentRouter.DEFAULT_BUDGET_MILLIS + 500)
     }
 
     @Test

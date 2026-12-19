@@ -56,8 +56,9 @@ public class FakeMessageReceiver : BroadcastReceiver() {
                 style.setConversationTitle(group).setGroupConversation(true)
             }
             val now = System.currentTimeMillis()
-            for ((who, said) in previous) {
-                style.addMessage(said, now - 1000, if (who == "You") me else them)
+            // Strictly increasing timestamps, oldest first, so the newest message is unambiguous.
+            previous.forEachIndexed { i, (who, said) ->
+                style.addMessage(said, now - (previous.size - i) * 1000L, if (who == "You") me else them)
             }
             if (text.isNotEmpty()) style.addMessage(text, now, them)
 

@@ -200,8 +200,16 @@ class RulesIntentRouterTest {
         Intent.Stop, plain,
         "stop driving mode", "Stop driving.", "stop driving", "end driving mode", "exit driving mode", "turn off driving mode",
         "quit driving mode", "please stop driving mode", "stop the session", "end session", "shut down pitcrew", "stop pitcrew",
-        "I'm home", "I'm parked", "I've arrived", "that's all", "we're done", "goodbye Pitcrew", "can you stop driving mode",
+        "I'm done driving", "goodbye Pitcrew", "can you stop driving mode",
     )
+
+    @Test
+    fun thingsSaidInConversationDoNotEndTheSession() {
+        // Natural replies to "where are you?" must never be taken as a command to stop.
+        for (phrase in listOf("I'm home", "I'm here", "I'm there", "I'm parked", "I've arrived", "we're done", "that's all", "I'm done")) {
+            assertFallsThrough(phrase)
+        }
+    }
 
     @Test
     fun bareStopIsNotStopDriving() {

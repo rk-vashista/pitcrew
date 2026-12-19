@@ -240,7 +240,7 @@ class DrivingAssistantSessionTest {
         h.begin()
         h.capturer.hear("reply")
         h.capturer.hear("I'll be there at five.")
-        h.capturer.hear("send it")
+        h.capturer.hear("yes")
         h.messages.unreadList += message()
         h.messages.incomingFlow.emit(message())
         h.elapse(20_000)
@@ -276,6 +276,72 @@ class DrivingAssistantSessionTest {
 
         assertTrue(h.speaker.spoken.last().startsWith("I can't reply to Rahul on Signal"))
         assertTrue(h.messages.replies.isEmpty())
+    }
+
+    @Test
+    fun theTailOfPitcrewsOwnQuestionIsNotAnAnswer() = runTest {
+        val h = harness(this)
+        h.begin()
+        // The microphone hears the end of "Send it?" coming back from the car speaker.
+        h.capturer.hear("reply on my way")
+        h.capturer.hear("Send it?")
+        h.messages.unreadList += message()
+        h.messages.incomingFlow.emit(message())
+        h.elapse(20_000)
+
+        assertTrue(h.messages.replies.isEmpty())
+        assertTrue(h.speaker.spoken.contains("Say yes to send it, or no to cancel."))
+    }
+
+    @Test
+    fun aRealYesStillSendsAfterAnEchoWasIgnored() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.capturer.hear("reply on my way")
+        h.capturer.hear("send it")
+        h.capturer.hear("yes")
+        h.messages.unreadList += message()
+        h.messages.incomingFlow.emit(message())
+        h.elapse(20_000)
+
+        assertEquals(listOf("k1" to "on my way"), h.messages.replies)
+    }
+
+    @Test
+    fun theTailOfTheCallQuestionDoesNotAnswerTheCall() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.capturer.hear("answer")
+        val call = IncomingCall("1", "Rahul")
+        h.calls.ringing = call
+        h.calls.changes.emit(call)
+        h.elapse(8_000)
+
+        assertTrue("the echo of 'Answer?' answered a call", h.calls.actions.isEmpty())
+    }
+
+    @Test
+    fun theTailOfTheReadQuestionDoesNotReadTheMessage() = runTest {
+        val h = harness(this, PitcrewSettings(readMessageBody = MessageReadMode.ASK_FIRST))
+        h.begin()
+        h.capturer.hear("read it")
+        h.messages.unreadList += message()
+        h.messages.incomingFlow.emit(message())
+        h.elapse(10_000)
+
+        assertEquals(listOf("Message from Rahul on WhatsApp. Read it?"), h.speaker.spoken)
+    }
+
+    @Test
+    fun aStartErrorIsShownAndClearedAndTheSessionStaysUsable() = runTest {
+        val h = harness(this)
+        h.begin(driving = false)
+        h.session.reportError("Pitcrew needs the microphone. Allow it in settings.", recoverable = false)
+        h.elapse(10)
+        assertEquals(AssistantState.Error("Pitcrew needs the microphone. Allow it in settings.", false), h.state)
+        h.session.clearError()
+        h.elapse(10)
+        assertEquals(AssistantState.Idle, h.state)
     }
 
     // ---------------------------------------------------------------- reading modes
@@ -442,7 +508,7 @@ class DrivingAssistantSessionTest {
     fun aRingingCallIsAnnouncedAndAnsweredByVoice() = runTest {
         val h = harness(this)
         h.begin()
-        h.capturer.hear("answer")
+        h.capturer.hear("yes")
         val call = IncomingCall("+4915112345", "Rahul")
         h.calls.ringing = call
         h.calls.changes.emit(call)

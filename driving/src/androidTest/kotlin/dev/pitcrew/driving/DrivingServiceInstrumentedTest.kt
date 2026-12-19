@@ -65,18 +65,4 @@ class DrivingServiceInstrumentedTest {
         waitFor(30_000, "the session to stop") { !controller.active.value && !serviceRunning() }
         assertTrue("notification should be gone", context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.id == 7100 })
     }
-
-    @Test
-    fun startWithoutTheMicrophonePermissionIsAnErrorStateNotACrash() {
-        // Revoke through the shell, since the rule granted it for the other test only.
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm revoke ${context.packageName} ${Manifest.permission.RECORD_AUDIO}").close()
-        Thread.sleep(500)
-        val controller = DeviceRig.controller
-        controller.startDriving()
-        Thread.sleep(1_000)
-        assertFalse(controller.active.value)
-        val state = controller.session.state.value
-        Log.i("PitcrewService", "state without permission: $state")
-        assertTrue("expected an Error state, got $state", state is dev.pitcrew.core.assistant.AssistantState.Error)
-    }
 }

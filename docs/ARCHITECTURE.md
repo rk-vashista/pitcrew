@@ -164,6 +164,12 @@ What this means for the design (estimates derived from the numbers above, not me
   fits it (transcription about 0.25 s, then a tool call and the first audio). The FunctionGemma fallback,
   at about 2 s, does not, so speak a short acknowledgement while it works and keep the rule set broad.
 
+Where the numbers come from, once measured: the session's `lastTiming.captureEndToSpeakMillis` runs from the
+end of the capture to the moment the voice is asked to speak. It leaves out the 0.7 s of silence the VAD waits
+for before it ends a capture, and Piper's time to the first audible sample, so the user-felt delay is about
+that plus both. The caller's number and name come from the phone app's call notification (the title), which
+needs notification access; `TelephonyCallback` only says the phone is ringing.
+
 ### Not measured yet
 
 The phone was not attached while the driving phase was built, so these are written and compile but have not

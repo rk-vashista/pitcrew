@@ -359,7 +359,7 @@ internal class DrivingAssistantSession(
         val routeStart = clock.elapsedMillis()
         openTiming(userSpokeAt, transcribeMillis)
 
-        val handled = awaiting?.let { handleAwaiting(it, text) } ?: false
+        val handled = awaiting?.let { handleAwaiting(it, text, source) } ?: false
         if (handled) return
 
         val context = routerContext()
@@ -391,7 +391,23 @@ internal class DrivingAssistantSession(
     }
 
     /** Returns true when [text] answered the open question and nothing more is needed. */
-    private suspend fun handleAwaiting(pending: Awaiting, text: String): Boolean {
+    private suspend fun handleAwaiting(pending: Awaiting, text: String, source: Source?): Boolean {
+        // Pitcrew's own question ends in "Send it?", "Read it?" or "Answer?". Over a car speaker its tail can still
+        // be in the air when the follow-up microphone opens, and the bare verb would read as a yes. Ignore an
+        // utterance that is only the question's own last words, heard straight after it.
+        if (source == Source.FOLLOW_UP && echoesQuestion(text) && Confirmation.parse(text, verbOf(pending)) == Confirmation.YES) {
+            log.log("ignored an echo of the question")
+            if (pending is Awaiting.Confirm) {
+                if (pending.attempts >= 1) {
+                    clearAwaiting()
+                    say(Phrases.NOT_SENT)
+                } else {
+                    awaiting = pending.copy(attempts = pending.attempts + 1)
+                    say(Phrases.ASK_YES_NO, expectAnswer = true)
+                }
+            }
+            return true
+        }
         when (pending) {
             is Awaiting.Confirm -> {
                 when (Confirmation.parse(text, "send")) {
@@ -449,6 +465,24 @@ internal class DrivingAssistantSession(
             }
         }
     }
+
+    private fun verbOf(pending: Awaiting): String = when (pending) {
+        is Awaiting.Confirm -> "send"
+        is Awaiting.ReadOffer -> "read"
+        Awaiting.CallOffer -> "answer"
+        is Awaiting.ReplyText -> "send"
+    }
+
+    /** True when [text] is just the last few words of what Pitcrew most recently said. */
+    private fun echoesQuestion(text: String): Boolean {
+        val heard = words(text)
+        val said = words(lastSpoken ?: return false)
+        if (heard.isEmpty() || heard.size > MAX_ECHO_WORDS || heard.size > said.size) return false
+        return said.takeLast(heard.size) == heard
+    }
+
+    private fun words(text: String): List<String> =
+        text.lowercase().replace(Regex("""[^a-z0-9' ]"""), " ").split(' ').filter { it.isNotEmpty() }
 
     private fun isCancelWord(text: String): Boolean {
         val n = text.lowercase().replace(Regex("""[^a-z' ]"""), " ").trim().replace(Regex("""\s+"""), " ")
@@ -829,5 +863,6 @@ internal class DrivingAssistantSession(
         const val CONFIRM_TIMEOUT_MILLIS = 20_000L
         const val SETTLE_MILLIS = 250L
         const val CONFIDENT = 0.7f
+        const val MAX_ECHO_WORDS = 3
     }
 }

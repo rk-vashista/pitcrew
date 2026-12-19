@@ -111,8 +111,9 @@ internal class DrivingControllerImpl(
 
     override fun startDriving() {
         if (_active.value) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            sessionImpl.reportError("Pitcrew needs the microphone. Allow it in settings.", recoverable = false)
+        val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        StartDecision.refusal(micGranted, alreadyActive = false)?.let {
+            sessionImpl.reportError(it, recoverable = false)
             return
         }
         sessionImpl.clearError()
@@ -123,7 +124,7 @@ internal class DrivingControllerImpl(
             Log.w(TAG, "foreground service refused: ${e::class.simpleName}")
             sessionImpl.reportError("Open Pitcrew to start driving mode.", recoverable = true)
         } catch (e: SecurityException) {
-            sessionImpl.reportError("Pitcrew needs the microphone. Allow it in settings.", recoverable = false)
+            sessionImpl.reportError(StartDecision.MIC_DENIED, recoverable = false)
         }
     }
 

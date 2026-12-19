@@ -95,6 +95,16 @@ class NotificationParserInstrumentedTest {
     }
 
     @Test
+    fun equalTimestampsLetTheLaterMessageWin() {
+        val style = NotificationCompat.MessagingStyle(me)
+            .addMessage("where are you?", 1_000L, person("Rahul")).addMessage("ten minutes", 1_000L, me)
+        assertTrue(parse(builder().setStyle(style).addAction(replyAction()).build())!!.fromSelf)
+        val other = NotificationCompat.MessagingStyle(me)
+            .addMessage("ten minutes", 1_000L, me).addMessage("where are you?", 1_000L, person("Rahul"))
+        assertFalse(parse(builder().setStyle(other).addAction(replyAction()).build())!!.fromSelf)
+    }
+
+    @Test
     fun theReplyActionIsFoundWithAndWithoutTheSemanticFlag() {
         val style = NotificationCompat.MessagingStyle(me).addMessage("hi", 1L, person("Rahul"))
         assertTrue(parse(builder().setStyle(style).addAction(replyAction(semantic = false)).build())!!.message.canReply)

@@ -12,6 +12,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * [Capturer] over the shared microphone. The microphone is already open during a session, so a capture
@@ -42,10 +45,16 @@ internal class SharedMicCapturer(
             if (released.compareAndSet(false, true)) lease.release()
         }
         val session: UtteranceSession = UtteranceCapture(vadModel(), config).startFrom(scope, mic, startToneSeconds)
+        // A microphone that never opens, or stops, would leave the capture waiting for frames forever.
+        val watcher = scope.launch {
+            mic.failure.filterNotNull().first()
+            session.finish()
+        }
         return object : CaptureHandle {
             override val level: StateFlow<Float> = session.level
             override fun finish() = session.finish()
             override fun cancel() {
+                watcher.cancel()
                 session.cancel()
                 release()
             }
@@ -53,8 +62,11 @@ internal class SharedMicCapturer(
             override suspend fun await(): Captured {
                 try {
                     val utterance = session.await()
+                    // Surface the failure as an error state instead of an empty, silent turn.
+                    mic.failure.value?.let { throw it }
                     return Captured(utterance.pcm, utterance.speechDetected)
                 } finally {
+                    watcher.cancel()
                     release()
                 }
             }

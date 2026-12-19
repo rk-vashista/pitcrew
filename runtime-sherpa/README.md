@@ -8,7 +8,9 @@ On-device speech for Pitcrew, built on [sherpa-onnx](https://github.com/k2-fsa/s
 | `SherpaSpeaker` | `Speaker` for Piper voices, with ducking audio focus and streaming playback |
 | `SystemSpeaker` | `Speaker` fallback that uses Android's `TextToSpeech` |
 | `MicRecorder` | 16 kHz mono microphone frames as a `Flow<FloatArray>`, plus an RMS `level` |
-| `UtteranceCapture` | Push-to-talk capture that ends on release or on silence (Silero VAD) and returns trimmed PCM |
+| `UtteranceCapture` | Push-to-talk capture that ends on release or on silence (Silero VAD) and returns trimmed PCM. `startFrom` reads a `SharedMic` instead of opening the microphone |
+| `SharedMic` | One `AudioRecord` published as a hot flow of frames, so the wake word spotter and the capture share it |
+| `SherpaKeywordSpotter` | Wake word detection on the zipformer KWS model: `accept(frame)`, `detect(frames)`, `detections`, `reset()`. `KeywordSettings.forSensitivity` maps 0..1 to the threshold and boost; `WakeKeyword.PITCREW` lists "hey pitcrew", "hey pit crew", "okay pitcrew", "okay pit crew" |
 
 ## How the native libraries get in
 
@@ -79,6 +81,15 @@ runtime-sherpa/scripts/push-test-models.sh ~/pitcrew-test-models
 adb shell am instrument -w dev.pitcrew.runtime.sherpa.test/androidx.test.runner.AndroidJUnitRunner
 adb logcat -d -s PitcrewBench:I      # load times and real-time factors
 ```
+
+`KeywordSpotterTest` needs the `kws-zipformer-gigaspeech-3.3m-int8` directory too (the fetch and push scripts
+include it). Its positive samples are the Piper voice saying the phrase, resampled to 16 kHz, because there is
+no recording of a person; it checks the plumbing, not real-world recall. The negatives are the sherpa test
+recordings (about 33 s of read speech) at the default sensitivity and must produce zero detections. It logs
+real-time factor and process CPU to `PitcrewBench`.
+
+`SherpaSpeaker.synthesize`, `SherpaSpeaker.Pcm` (with `at16k()`) and `playbackVolume` are public so other
+modules' device tests can make test audio and play silently.
 
 Run it through `am instrument` rather than `connectedAndroidTest`: Gradle uninstalls the test APK
 afterwards, which should delete the pushed models (not tested). Nothing in the tests is audible.

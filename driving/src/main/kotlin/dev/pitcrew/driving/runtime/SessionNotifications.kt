@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import dev.pitcrew.driving.R
 import dev.pitcrew.driving.service.DrivingService
+import dev.pitcrew.driving.tile.DrivingTrampolineActivity
 
 /** Builds the two notifications Pitcrew posts: the persistent session one and the "start driving mode" prompt. */
 internal class SessionNotifications(context: Context) {
@@ -60,11 +61,16 @@ internal class SessionNotifications(context: Context) {
         }
     }
 
-    /** "Start driving mode", posted when a saved car connects. The action starts the service: a notification tap may start the microphone. */
+    /**
+     * "Start driving mode", posted when a saved car connects. Tapping it opens the transparent
+     * trampoline activity, which checks the microphone permission and the controller before it starts
+     * the service. Starting the service directly from the notification would crash the app when
+     * either is missing, because a service started as a foreground service must become one.
+     */
     fun postStartPrompt() {
         ensureChannels()
-        val start = PendingIntent.getForegroundService(
-            app, 3, Intent(app, DrivingService::class.java).setAction(DrivingService.ACTION_START),
+        val start = PendingIntent.getActivity(
+            app, 3, Intent(app, DrivingTrampolineActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(app, PROMPT_CHANNEL)

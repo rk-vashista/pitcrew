@@ -75,7 +75,8 @@ internal class NotificationParser(
 
     private fun fromStyle(style: NotificationCompat.MessagingStyle, extras: Bundle, postTime: Long): Extracted {
         val messages = style.messages
-        val last = messages.maxByOrNull { it.timestamp } ?: messages.last()
+        // Equal timestamps happen (an app stamps a batch alike), so the later position wins a tie.
+        val last = messages.withIndex().maxWithOrNull(compareBy({ it.value.timestamp }, { it.index }))!!.value
         val user = style.user
         val fromSelf = last.person?.let { person ->
             person.key != null && person.key == user.key || person.key == null && person.name == user.name

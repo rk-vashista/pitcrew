@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.pitcrew.driving.drivingControllerOrNull
+import dev.pitcrew.driving.runtime.SessionNotifications
 
 /**
  * The foreground service that keeps a driving session alive with the screen off. Its type is
@@ -26,55 +27,50 @@ public class DrivingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val controller = drivingControllerOrNull()
         val action = intent?.action ?: ACTION_START
+        // Whoever started us with startForegroundService expects a foreground service within seconds, or
+        // Android kills the app. So become one first, whatever else is wrong, and stop afterwards.
+        val text = controller?.statusText ?: "Open Pitcrew to finish setup"
+        if (!becomeForeground(text)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (controller == null) {
-            // Android started us in a fresh process and the app never created the controller. Nothing can run.
             Log.w(TAG, "no driving controller: create it in Application.onCreate")
-            stopSelfSafely()
+            stopSelf()
             return START_NOT_STICKY
         }
         when (action) {
             ACTION_STOP -> {
-                // A foreground service started with startForegroundService must still call startForeground before it stops.
-                promote(controller)
                 controller.stopDriving()
                 stopSelf()
             }
-            ACTION_TALK -> {
-                promote(controller)
-                controller.talk()
-            }
-            else -> {
-                if (promote(controller)) controller.onServiceStarted() else stopSelf()
-            }
+            ACTION_TALK -> controller.talk()
+            else -> controller.onServiceStarted()
         }
         return START_NOT_STICKY
     }
 
-    /** Becomes a foreground service. Returns false if the microphone permission is missing, which Android would punish with a crash. */
-    private fun promote(controller: DrivingControllerImpl): Boolean {
+    /**
+     * Becomes a foreground service of type microphone. False if the microphone permission is missing
+     * (Android throws without it), which only happens for a stale notification action: every start the
+     * app makes checks the permission first.
+     */
+    private fun becomeForeground(text: String): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "RECORD_AUDIO missing, not starting")
-            stopSelfSafely()
             return false
         }
         return try {
-            ServiceCompat.startForeground(
-                this, NOTIFICATION_ID, controller.notificationFor(controller.statusText), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-            )
+            val notification = SessionNotifications(this).session(text)
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             true
         } catch (e: SecurityException) {
             Log.w(TAG, "foreground start refused: ${e::class.simpleName}")
-            stopSelfSafely()
             false
         } catch (e: IllegalStateException) {
             Log.w(TAG, "foreground start not allowed: ${e::class.simpleName}")
-            stopSelfSafely()
             false
         }
-    }
-
-    private fun stopSelfSafely() {
-        stopSelf()
     }
 
     override fun onDestroy() {
