@@ -9,11 +9,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # llama.cpp is a shallow submodule. The checkout action fetches it at depth 1.
+          submodules: true
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
+
+      # The hosted image has the SDK and its licences, but not necessarily the exact NDK and CMake
+      # that runtime-llama pins. Install them explicitly instead of relying on AGP auto-download.
+      - name: Install NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "ndk;28.2.13676358" "cmake;3.31.6"
 
       - uses: gradle/actions/setup-gradle@v4
 
