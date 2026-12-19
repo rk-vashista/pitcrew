@@ -28,6 +28,10 @@ Requires JDK 21 and the Android SDK (platform 37.1).
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Run `./gradlew test` for the unit tests.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), including how to add a model.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
