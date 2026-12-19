@@ -35,6 +35,23 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Packaging settings that a library cannot apply to the final APK.
+    packaging {
+        jniLibs {
+            // ggml discovers its CPU backend variants (libggml-cpu-android_*.so) by scanning
+            // nativeLibraryDir, so the libraries must be extracted to disk at install time.
+            useLegacyPackaging = true
+            // Unused C and C++ API wrappers inside the sherpa-onnx AAR (about 8 MB).
+            excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+        }
+    }
+
+    androidResources {
+        // piper-phonemize bundles espeak-ng-data as assets, but each voice ships its own copy.
+        // The first entry drops it; the rest is the AGP default ignore list.
+        ignoreAssetsPattern = "!espeak-ng-data:!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
 }
 
 kotlin {
@@ -46,6 +63,8 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(project(":models"))
+    implementation(project(":runtime-sherpa"))
+    implementation(project(":runtime-llama"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
