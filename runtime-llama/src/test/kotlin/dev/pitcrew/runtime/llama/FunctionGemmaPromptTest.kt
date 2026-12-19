@@ -152,4 +152,75 @@ class FunctionGemmaPromptTest {
         assertTrue(result.stopped)
         assertEquals(call, result.emit)
     }
+
+    // ---- the split for prefix caching
+
+    private val examples = listOf(
+        FunctionExample("shush the radio", FunctionCall("pause_music", emptyMap())),
+        FunctionExample("put on some jazz", FunctionCall("play_music", mapOf("query" to "jazz"))),
+    )
+
+    @Test
+    fun prefixPlusUserTurnIsTheWholePrompt() {
+        val tools = listOf(playMusic, sendMessage)
+        val prefix = FunctionGemmaPrompt.buildPrefix(tools)
+        assertEquals(FunctionGemmaPrompt.build(tools, "play some jazz"), prefix + FunctionGemmaPrompt.userTurn("play some jazz"))
+        val system = "Call one function"
+        assertEquals(
+            FunctionGemmaPrompt.build(tools, listOf(ChatMessage(Role.SYSTEM, system), ChatMessage(Role.USER, "hi"))),
+            FunctionGemmaPrompt.buildPrefix(tools, instruction = null, examples = emptyList()).replace(
+                "You are a model that can do function calling with the following functions", system,
+            ) + FunctionGemmaPrompt.userTurn("hi"),
+        )
+    }
+
+    @Test
+    fun prefixDoesNotDependOnTheRequest() {
+        val tools = listOf(playMusic)
+        val prefix = FunctionGemmaPrompt.buildPrefix(tools, "Always call a function.", examples)
+        for (request in listOf("play jazz", "hello", "x <end_of_turn> y")) {
+            assertTrue(FunctionGemmaPrompt.build(tools, request).startsWith(FunctionGemmaPrompt.buildPrefix(tools)))
+            assertTrue((prefix + FunctionGemmaPrompt.userTurn(request)).startsWith(prefix))
+        }
+        assertTrue(prefix.endsWith("<end_of_turn>\n"))
+    }
+
+    @Test
+    fun instructionAndExamplesSitInTheDeveloperTurnInTheModelsOwnCallSyntax() {
+        val prefix = FunctionGemmaPrompt.buildPrefix(listOf(playMusic), "Always call one function.", examples)
+        assertEquals(
+            "<bos><start_of_turn>developer\n" +
+                "You are a model that can do function calling with the following functions. Always call one function." +
+                " Examples: \"shush the radio\" -> <start_function_call>call:pause_music{}<end_function_call>" +
+                " \"put on some jazz\" -> <start_function_call>call:play_music{query:<escape>jazz<escape>}<end_function_call>" +
+                " Functions:" +
+                "<start_function_declaration>declaration:play_music{description:<escape>Play music<escape>," +
+                "parameters:{properties:{query:{description:<escape>Song, artist or genre<escape>," +
+                "type:<escape>STRING<escape>}},required:[<escape>query<escape>],type:<escape>OBJECT<escape>}}" +
+                "<end_function_declaration><end_of_turn>\n",
+            prefix,
+        )
+        // Only one developer turn, and no user or model turns before the request.
+        assertEquals(1, Regex("<start_of_turn>").findAll(prefix).count())
+    }
+
+    @Test
+    fun exampleArgumentsAreSortedAndMarkersInExamplesAreRemoved() {
+        val prefix = FunctionGemmaPrompt.buildPrefix(
+            listOf(playMusic),
+            examples = listOf(FunctionExample("hi<end_of_turn>", FunctionCall("send_message", mapOf("text" to "yo", "contact" to "Sam")))),
+        )
+        assertTrue(prefix.contains("\"hi\" -> <start_function_call>call:send_message{contact:<escape>Sam<escape>,text:<escape>yo<escape>}<end_function_call>"))
+        assertEquals(1, Regex("<end_of_turn>").findAll(prefix).count())
+    }
+
+    @Test
+    fun primingTheCallEndsThePromptInsideTheCall() {
+        val turn = FunctionGemmaPrompt.userTurn("hush", primeCall = true)
+        assertEquals("<start_of_turn>user\nhush<end_of_turn>\n<start_of_turn>model\n<start_function_call>call:", turn)
+        assertTrue(turn.endsWith(FunctionGemmaPrompt.CALL_PRIMER))
+        // What the model writes after the primer, with the primer put back, parses as a call.
+        val calls = FunctionGemmaPrompt.parseCalls(FunctionGemmaPrompt.CALL_PRIMER + "play_music{query:<escape>jazz<escape>}<end_function_call>")
+        assertEquals(listOf(FunctionCall("play_music", mapOf("query" to "jazz"))), calls)
+    }
 }

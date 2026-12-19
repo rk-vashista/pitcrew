@@ -24,6 +24,9 @@ public data class FunctionDeclaration(
 /** A call parsed from FunctionGemma's output. Argument values are the raw strings the model wrote. */
 public data class FunctionCall(val name: String, val arguments: Map<String, String>)
 
+/** A worked example for [FunctionGemmaPrompt.buildPrefix]: what the user said and the call that answers it. */
+public data class FunctionExample(val request: String, val call: FunctionCall)
+
 /**
  * Builds prompts for FunctionGemma, which llama.cpp has no built-in chat template for, and parses
  * the calls it makes. The format is the model's own Jinja template (`tokenizer.chat_template` in
@@ -32,11 +35,20 @@ public data class FunctionCall(val name: String, val arguments: Map<String, Stri
  *
  * Feed the result to [dev.pitcrew.core.Reasoner.generate], which tokenises special tokens such as
  * `<start_of_turn>` and adds no extra BOS, since the prompt starts with its own.
+ *
+ * For routing, the prompt is split in two so that a reasoner can cache the first half: [buildPrefix]
+ * is the developer turn (instruction, declarations) plus any worked examples, identical on every
+ * request, and [userTurn] is the request and the open model turn. `buildPrefix(...) + userTurn(r)` is
+ * exactly `build(...)` for the same declarations and request. Pass the prefix as
+ * [dev.pitcrew.core.GenerationOptions.cachePrefix].
  */
 public object FunctionGemmaPrompt {
     private const val DEFAULT_PREAMBLE = "You are a model that can do function calling with the following functions"
     private const val ESCAPE = "<escape>"
     private const val CALL_START = "<start_function_call>call:"
+
+    /** The start of a function call, which [userTurn] can put at the head of the model's reply. */
+    public const val CALL_PRIMER: String = CALL_START
 
     /**
      * Stop strings for [dev.pitcrew.core.GenerationOptions.stop]. After closing a call the model
@@ -78,6 +90,49 @@ public object FunctionGemmaPrompt {
             append("<start_of_turn>model\n")
         }
     }
+
+    /**
+     * The part of the prompt that does not depend on the request: the developer turn. After the model's
+     * own line ("You are a model that can do function calling with the following functions") come the
+     * optional [instruction], for example "Always call one function, never apologise", then the optional
+     * worked [examples], each the request and the call that answers it written in the model's call syntax
+     * (`"skip this one" -> <start_function_call>call:next_song{}<end_function_call>`), then the declarations.
+     * The result ends after a newline, right before a `<start_of_turn>` token, so tokenising it alone
+     * gives the same tokens as at the start of the whole prompt.
+     *
+     * Examples go in the developer turn, not as earlier user and model turns: the 270M FunctionGemma
+     * measurably over-copies the last answers of a conversation, and does not do so from this text.
+     */
+    public fun buildPrefix(
+        declarations: List<FunctionDeclaration>,
+        instruction: String? = null,
+        examples: List<FunctionExample> = emptyList(),
+    ): String = buildString {
+        append("<bos><start_of_turn>developer\n")
+        append(DEFAULT_PREAMBLE)
+        if (instruction != null) append(". ").append(clean(instruction))
+        if (examples.isNotEmpty()) {
+            append(" Examples: ")
+            append(examples.joinToString(" ") { "\"${clean(it.request)}\" -> ${formatCall(it.call)}" })
+        }
+        if (instruction != null || examples.isNotEmpty()) append(" Functions:")
+        for (declaration in declarations) {
+            append("<start_function_declaration>")
+            appendDeclaration(declaration)
+            append("<end_function_declaration>")
+        }
+        append("<end_of_turn>\n")
+    }
+
+    /**
+     * The request-specific end of the prompt: the user turn for [request], then the open model turn.
+     * With [primeCall] the model turn already begins `<start_function_call>call:`, so the model can
+     * only continue with a function name: it cannot refuse or chat. Its output then has no such
+     * start and begins with the name, so [parseCalls] needs [CALL_PRIMER] put back in front.
+     */
+    public fun userTurn(request: String, primeCall: Boolean = false): String =
+        "<start_of_turn>user\n" + clean(request) + "<end_of_turn>\n<start_of_turn>model\n" +
+            (if (primeCall) CALL_PRIMER else "")
 
     /** Builds the prompt for a single user [request]. */
     public fun build(declarations: List<FunctionDeclaration>, request: String): String =
@@ -124,6 +179,16 @@ public object FunctionGemmaPrompt {
             }
         }
         append("type:").append(escaped("OBJECT")).append("}}")
+    }
+
+    /** `<start_function_call>call:name{key:<escape>value<escape>,...}<end_function_call>`, keys sorted as the template does. */
+    private fun formatCall(call: FunctionCall): String = buildString {
+        append(CALL_START).append(clean(call.name)).append('{')
+        call.arguments.toSortedMap().entries.forEachIndexed { index, (key, value) ->
+            if (index > 0) append(',')
+            append(clean(key)).append(':').append(escaped(value))
+        }
+        append("}<end_function_call>")
     }
 
     private fun escaped(text: String): String = ESCAPE + clean(text) + ESCAPE
