@@ -1,7 +1,12 @@
 package dev.pitcrew.driving.service
 
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -18,7 +23,7 @@ import org.junit.Test
 /** The start and stop rules, on virtual time with every Android part faked. */
 class DrivingLifecycleTest {
     /** Everything the lifecycle did, in order, so a test can assert the order of teardown and error. */
-    private val events = mutableListOf<String>()
+    private val events: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     private inner class FakeRuntime(val id: Int) : RuntimeHandle {
         override var healthy = true
@@ -51,6 +56,8 @@ class DrivingLifecycleTest {
         var onFailure: (String, Boolean) -> Unit = { _, _ -> }
         var onDegraded: (String) -> Unit = {}
         var configure: (FakeRuntime) -> Unit = {}
+        var warmUps = 0
+        var warmBehavior: suspend () -> Unit = {}
 
         override fun microphoneGranted() = granted
 
@@ -82,6 +89,24 @@ class DrivingLifecycleTest {
         override suspend fun cleanUp() {
             cleanUps++
             events += "cleanup"
+            thinkerReleased() // the thinker is freed here, as the real host does
+        }
+
+        var thinkerReleased: () -> Unit = {}
+
+        override suspend fun warmUp() {
+            warmUps++
+            events += "warmup.start"
+            try {
+                warmBehavior()
+                events += "warmup.done"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                events += "warmup.cancelled"
+                throw e
+            } catch (e: Throwable) {
+                events += "warmup.failed"
+                throw e
+            }
         }
     }
 
@@ -119,13 +144,16 @@ class DrivingLifecycleTest {
 
     private class Rig(val scope: TestScope, val host: FakeHost, val session: FakeSession, val lifecycle: DrivingLifecycle)
 
-    private fun TestScope.rig(): Rig {
+    private fun TestScope.rig(warmScope: CoroutineScope? = null): Rig {
         val host = FakeHost()
         val session = FakeSession()
         // Not backgroundScope: advanceUntilIdle does not run those tasks. A plain scope on the test scheduler is
         // not awaited by runTest either, which a deliberately stuck stop needs.
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
-        return Rig(this, host, session, DrivingLifecycle(scope, host, session, teardownTimeoutMillis = 4_000))
+        return Rig(
+            this, host, session,
+            DrivingLifecycle(scope, host, session, teardownTimeoutMillis = 4_000, warmScope = warmScope ?: scope),
+        )
     }
 
     /** What the real service does for a start: Android calls onStartCommand. */
@@ -475,5 +503,104 @@ class DrivingLifecycleTest {
         assertFalse(r.lifecycle.active.value)
         assertTrue(r.host.runtimes.single().stopped)
         assertTrue(r.host.micReleases > 0)
+    }
+
+    @Test
+    fun theWarmUpStartsOnceTheSessionIsLive() = runTest {
+        val r = rig()
+
+        r.startFully(Any())
+
+        assertEquals(1, r.host.warmUps)
+        assertTrue("warmup.done" in events)
+        assertTrue(events.indexOf("session.driving=true") < events.indexOf("warmup.start"))
+        assertTrue("a finished warm-up leaves the session live", r.lifecycle.active.value)
+    }
+
+    @Test
+    fun aWarmUpThatFailsDoesNotTouchTheSession() = runTest {
+        val r = rig()
+        r.host.warmBehavior = { throw IllegalStateException("no model") }
+
+        r.startFully(Any())
+
+        assertTrue(r.lifecycle.active.value)
+        assertTrue(r.session.errors.isEmpty())
+    }
+
+    @Test
+    fun stopCancelsAWarmUpThatCooperatesBeforeTheModelIsReleased() = runTest {
+        val r = rig()
+        r.host.warmBehavior = { awaitCancellation() }
+        r.startFully(Any())
+        events.clear()
+
+        r.lifecycle.stopDriving()
+        advanceUntilIdle()
+
+        assertEquals("a cooperative warm-up costs no waiting", 0L, testScheduler.currentTime)
+        assertTrue("warmup.cancelled" in events)
+        assertTrue(events.indexOf("warmup.cancelled") < events.indexOf("cleanup"))
+        assertEquals(1, r.host.cleanUps)
+    }
+
+    @Test
+    fun aWarmUpStuckInNativeCodeCannotKeepTheSessionFromStopping() = runTest {
+        val warmThreads = CoroutineScope(Dispatchers.Default)
+        val r = rig(warmScope = warmThreads)
+        val inNative = CountDownLatch(1)
+        val nativeReturns = CountDownLatch(1)
+        // Blocks a real thread and ignores cancellation, like a native call. Freeing the model makes it return.
+        r.host.warmBehavior = {
+            inNative.countDown()
+            nativeReturns.await()
+        }
+        r.host.thinkerReleased = { nativeReturns.countDown() }
+        try {
+            r.startFully(Any())
+            assertTrue("the warm-up is inside the blocking call", inNative.await(5, TimeUnit.SECONDS))
+            events.clear()
+
+            r.lifecycle.stopDriving()
+            advanceUntilIdle()
+
+            assertEquals("the microphone is released first", "mic.release", events.first())
+            assertFalse(r.lifecycle.active.value)
+            assertTrue(r.host.runtimes.single().stopped)
+            assertEquals("stop waited for the stuck warm-up, but only for the bound", 4_000L, testScheduler.currentTime)
+            assertEquals("the model is released exactly once", 1, r.host.cleanUps)
+            assertTrue("and after the wait, so native code was let go", events.indexOf("cleanup") > events.indexOf("session.shutDown"))
+            assertEquals("session.error" in events, false)
+
+            // The next start is not held up by the abandoned warm-up.
+            val secondWarmUp = CountDownLatch(1)
+            r.host.warmBehavior = { secondWarmUp.countDown() }
+            r.startFully(Any())
+
+            assertTrue(r.lifecycle.active.value)
+            assertEquals(2, r.host.runtimes.size)
+            assertTrue("the new session warms up too", secondWarmUp.await(5, TimeUnit.SECONDS))
+        } finally {
+            nativeReturns.countDown()
+            warmThreads.cancel()
+        }
+    }
+
+    @Test
+    fun stopRightAfterStartDoesNotLeaveAWarmUpRunning() = runTest {
+        val r = rig()
+        r.host.warmBehavior = { awaitCancellation() }
+        val service = Any()
+        r.startFully(service)
+
+        r.lifecycle.stopDriving()
+        r.lifecycle.onServiceDestroyed(service)
+        r.lifecycle.stopDriving()
+        advanceUntilIdle()
+
+        assertEquals(1, events.count { it == "warmup.start" })
+        assertEquals("cancelled once, however often stop arrives", 1, events.count { it == "warmup.cancelled" })
+        assertEquals("never started again", 1, r.host.warmUps)
+        assertFalse(r.lifecycle.active.value)
     }
 }
