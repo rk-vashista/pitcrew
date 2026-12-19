@@ -116,3 +116,10 @@ fun driveWarning(permissions: PermissionsState, crew: List<CrewChip>): DriveWarn
     !permissions.isGranted(AppPermission.NotificationAccess) -> DriveWarning.NotificationAccessOff
     else -> null
 }
+
+/**
+ * The model name as a chip shows it: without a trailing parenthetical such as "(English)", which the Crew screen
+ * keeps, so the name has the best chance of fitting on one line. Never returns an empty string.
+ */
+fun chipDisplayName(name: String): String =
+    name.replace(Regex("""\s*\([^)]*\)\s*$"""), "").trim().ifEmpty { name }

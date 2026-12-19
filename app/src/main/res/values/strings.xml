@@ -160,7 +160,7 @@
     <string name="caption_transcribing">Got it…</string>
     <string name="caption_thinking">Thinking…</string>
     <string name="caption_speaking">Speaking</string>
-    <string name="caption_confirming">Send it?</string>
+    <string name="caption_confirming">Waiting for your OK</string>
     <string name="caption_error">Something went wrong</string>
     <string name="cd_orb">Voice state: %1$s</string>
 

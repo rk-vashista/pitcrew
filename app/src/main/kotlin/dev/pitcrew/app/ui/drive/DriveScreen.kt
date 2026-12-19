@@ -274,3 +274,17 @@ private fun DriveSpeakingPreview() {
         DriveScreen(previewState(OrbPhase.Speaking, Caption.Speaking, previewTurns), level = { 0f }, actions = DriveActions.None)
     }
 }
+
+/** Names far longer than a chip: each stays on one line and the three chips keep the same height and top edge. */
+@Preview(showBackground = true, widthDp = 411, heightDp = 780)
+@Composable
+private fun DriveLongModelNamesPreview() {
+    val crew = listOf(
+        CrewChip(ModelSlot.LISTENER, "Whisper large v3 turbo (multilingual)", ChipStatus.Loaded),
+        CrewChip(ModelSlot.THINKER, "FunctionGemma 270M instruct Q4_K_M", ChipStatus.Loading),
+        CrewChip(ModelSlot.VOICE, null, ChipStatus.Missing),
+    )
+    PitcrewTheme {
+        DriveScreen(previewState(OrbPhase.Ready, Caption.ReadyWakeWord, previewTurns, crew = crew), level = { 0f }, actions = DriveActions.None)
+    }
+}

@@ -157,6 +157,7 @@ private fun CrewChipView(chip: CrewChip, onClick: () -> Unit, modifier: Modifier
         },
     )
     val name = chip.name ?: stringResource(R.string.chip_missing)
+    val shortName = chipDisplayName(name)
     val state = stringResource(
         when (chip.status) {
             ChipStatus.Missing -> R.string.chip_state_missing
@@ -173,23 +174,22 @@ private fun CrewChipView(chip: CrewChip, onClick: () -> Unit, modifier: Modifier
         shape = MaterialTheme.shapes.extraSmall,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Row(
+        // Top-aligned, two lines in every chip: the slot above, the model name below on one line.
+        Column(
             modifier = Modifier.padding(horizontal = Spacing.Xs, vertical = Spacing.Xs).clearAndSetSemantics {},
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.Top,
         ) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-                    Box(Modifier.size(8.dp).background(dot, CircleShape))
-                    Text(slot, style = PitcrewTheme.text.driveStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-                Text(
-                    text = name,
-                    style = PitcrewTheme.text.mono.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                Box(Modifier.size(8.dp).background(dot, CircleShape))
+                Text(slot, style = PitcrewTheme.text.driveStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
+            Text(
+                text = shortName,
+                style = PitcrewTheme.text.mono.copy(fontSize = 12.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

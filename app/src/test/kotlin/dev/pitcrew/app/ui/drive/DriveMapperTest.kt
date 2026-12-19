@@ -140,4 +140,13 @@ class DriveMapperTest {
     fun `a missing thinker alone is not a warning`() {
         assertNull(driveWarning(allGranted, chips(ChipStatus.Loaded, ChipStatus.Missing, ChipStatus.Loaded)))
     }
+
+    @Test
+    fun `a chip drops a trailing parenthetical and keeps the rest`() {
+        assertEquals("Moonshine tiny", chipDisplayName("Moonshine tiny (English)"))
+        assertEquals("Piper Amy", chipDisplayName("Piper Amy (US English)"))
+        assertEquals("FunctionGemma 270M", chipDisplayName("FunctionGemma 270M"))
+        assertEquals("Install", chipDisplayName("Install"))
+        assertEquals("(English)", chipDisplayName("(English)"))
+    }
 }
