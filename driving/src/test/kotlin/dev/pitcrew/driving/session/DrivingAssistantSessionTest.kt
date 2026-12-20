@@ -9,6 +9,7 @@ import dev.pitcrew.core.intent.Intent
 import dev.pitcrew.core.intent.RulesIntentRouter
 import dev.pitcrew.core.settings.MessageReadMode
 import dev.pitcrew.core.settings.PitcrewSettings
+import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.core.tools.FailureReason
 import dev.pitcrew.core.tools.IncomingCall
 import dev.pitcrew.core.tools.Requirement
@@ -308,7 +309,8 @@ class DrivingAssistantSessionTest {
     }
 
     @Test
-    fun theTailOfTheCallQuestionDoesNotAnswerTheCall() = runTest {
+    fun aBareAnswerRightAfterTheCallQuestionAnswersTheCall() = runTest {
+        // "Answer" is the question's own last word, and exactly what a driver says. It must not be thrown away as an echo.
         val h = harness(this)
         h.begin()
         h.capturer.hear("answer")
@@ -317,7 +319,7 @@ class DrivingAssistantSessionTest {
         h.calls.changes.emit(call)
         h.elapse(8_000)
 
-        assertTrue("the echo of 'Answer?' answered a call", h.calls.actions.isEmpty())
+        assertEquals(listOf("answer"), h.calls.actions)
     }
 
     @Test
@@ -543,20 +545,52 @@ class DrivingAssistantSessionTest {
 
     // ---------------------------------------------------------------- calls
 
+    private suspend fun Harness.ring(call: IncomingCall = IncomingCall("+4915112345", "Rahul"), phase: CallPhase = CallPhase.RINGING) {
+        calls.ringing = call
+        calls.phaseChanges.emit(phase)
+        calls.changes.emit(call)
+    }
+
     @Test
     fun aRingingCallIsAnnouncedAndAnsweredByVoice() = runTest {
         val h = harness(this)
         h.begin()
         h.capturer.hear("yes")
-        val call = IncomingCall("+4915112345", "Rahul")
-        h.calls.ringing = call
-        h.calls.changes.emit(call)
+        h.ring()
         h.elapse(8_000)
 
         assertEquals("Call from Rahul. Answer?", h.speaker.spoken[0])
         assertEquals(listOf("answer"), h.calls.actions)
-        assertEquals("Answering.", h.speaker.spoken[1])
+        // Nothing is said once the call is taken: the speaker and the microphone are the call's.
+        assertEquals(listOf("Call from Rahul. Answer?"), h.speaker.spoken)
         assertEquals(TurnRole.SYSTEM_EVENT, h.transcript.first().role)
+        assertEquals("Answered call", h.transcript.last().text)
+        assertEquals(ActionKind.CALL, h.transcript.last().action?.kind)
+    }
+
+    @Test
+    fun everyNaturalWayOfSayingYesAnswersTheCall() = runTest {
+        listOf("yes", "yeah", "answer", "pick up", "accept", "Yeah, answer it.", "take it", "pick up the phone").forEach { reply ->
+            val h = harness(this)
+            h.begin()
+            h.capturer.hear(reply)
+            h.ring()
+            h.elapse(8_000)
+            assertEquals("\"$reply\"", listOf("answer"), h.calls.actions)
+        }
+    }
+
+    @Test
+    fun everyNaturalWayOfSayingNoDeclinesTheCall() = runTest {
+        listOf("no", "nope", "decline", "reject", "not now", "ignore it", "Decline the call.", "hang up").forEach { reply ->
+            val h = harness(this)
+            h.begin()
+            h.capturer.hear(reply)
+            h.ring()
+            h.elapse(8_000)
+            assertEquals("\"$reply\"", listOf("reject"), h.calls.actions)
+            assertEquals("Call declined.", h.speaker.spoken.last())
+        }
     }
 
     @Test
@@ -564,13 +598,49 @@ class DrivingAssistantSessionTest {
         val h = harness(this)
         h.begin()
         h.capturer.hear("decline")
-        val call = IncomingCall("+4915", null)
-        h.calls.ringing = call
-        h.calls.changes.emit(call)
+        h.ring(IncomingCall("+4915", null))
         h.elapse(8_000)
 
         assertEquals("Call from plus 4 9 1 5. Answer?", h.speaker.spoken[0])
         assertEquals(listOf("reject"), h.calls.actions)
+    }
+
+    @Test
+    fun aMuddledReplyIsAskedAgainOnceWhileTheCallStillRings() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.capturer.hear("what")
+        h.capturer.hear("pick up")
+        h.ring()
+        h.elapse(15_000)
+
+        assertEquals(listOf("Call from Rahul. Answer?", "Answer or decline?"), h.speaker.spoken)
+        assertEquals(listOf("answer"), h.calls.actions)
+    }
+
+    @Test
+    fun theQuestionKeepsListeningWindowByWindowWhileThePhoneRings() = runTest {
+        // The ringtone outlasts one short window; Pitcrew keeps listening instead of giving up after the first silence.
+        val h = harness(this)
+        h.begin()
+        h.capturer.queue += listOf(FakeCapturer.Item.Silence, FakeCapturer.Item.Silence, FakeCapturer.Item.Heard("answer"))
+        h.ring()
+        h.elapse(40_000)
+
+        assertEquals(listOf("answer"), h.calls.actions)
+        assertTrue("it listened in several windows: ${h.capturer.begins}", h.capturer.begins >= 3)
+    }
+
+    @Test
+    fun theQuestionLapsesQuietlyWhenNobodyAnswersThroughPitcrew() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.ring()
+        h.elapse(120_000)
+
+        assertTrue(h.calls.actions.isEmpty())
+        assertEquals("only the question was ever spoken, nothing over the ringtone", listOf("Call from Rahul. Answer?"), h.speaker.spoken)
+        assertEquals(AssistantState.Idle, h.state)
     }
 
     @Test
@@ -589,6 +659,136 @@ class DrivingAssistantSessionTest {
     }
 
     @Test
+    fun aCallerWhoHangsUpStopsTheListeningAtOnce() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.ring()
+        h.elapse(1_000)
+        assertTrue("the question is open", h.session.isBusy)
+
+        h.calls.phaseChanges.emit(CallPhase.IDLE)
+        h.calls.changes.emit(null)
+        h.elapse(100)
+
+        assertFalse("nothing is left listening for a call that is gone", h.session.isBusy)
+    }
+
+    @Test
+    fun anAnswerThatNoMethodCarriedOutSaysToUseThePhone() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.calls.answerResult = ToolResult.Failure(FailureReason.NOT_SUPPORTED, "no method took the call")
+        h.capturer.hear("answer")
+        h.ring()
+        h.elapse(8_000)
+
+        assertEquals("I couldn't pick up. Answer on your phone.", h.speaker.spoken.last())
+    }
+
+    @Test
+    fun aCallerWhoGaveUpBeforeTheAnswerIsToldNoCallIsRinging() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.calls.answerResult = notFound()
+        h.capturer.hear("answer")
+        h.ring()
+        h.elapse(8_000)
+
+        assertEquals("No call is ringing.", h.speaker.spoken.last())
+    }
+
+    @Test
+    fun whenTheCallGoesOffHookEverythingStopsAndTheWakeWordIsPausedUntilItEnds() = runTest {
+        val h = harness(this)
+        h.begin()
+        assertTrue("wake works when idle", h.session.acceptsWake)
+
+        h.ring()
+        h.elapse(500)
+        assertFalse("not while it rings", h.session.acceptsWake)
+        assertEquals(CallPhase.RINGING, h.session.callPhase.value)
+
+        // The user answers on the phone itself while Pitcrew is still asking.
+        h.calls.phaseChanges.emit(CallPhase.OFFHOOK)
+        h.calls.changes.emit(null)
+        h.elapse(100)
+        assertEquals(CallPhase.OFFHOOK, h.session.callPhase.value)
+        assertFalse("nothing is listening or speaking over a call", h.session.isBusy)
+        assertFalse(h.session.acceptsWake)
+        assertTrue("the voice was cut", h.speaker.stops > 0)
+
+        h.calls.phaseChanges.emit(CallPhase.IDLE)
+        h.elapse(100)
+        assertTrue("and back to listening when the call ends", h.session.acceptsWake)
+        assertEquals(CallPhase.IDLE, h.session.callPhase.value)
+    }
+
+    @Test
+    fun messagesWaitForTheEndOfACallInsteadOfTalkingOverIt() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.calls.phaseChanges.emit(CallPhase.OFFHOOK)
+        h.elapse(100)
+
+        h.messages.unreadList += message()
+        h.messages.incomingFlow.emit(message())
+        h.elapse(10_000)
+        assertTrue("silent during the call: ${h.speaker.spoken}", h.speaker.spoken.isEmpty())
+
+        h.calls.phaseChanges.emit(CallPhase.IDLE)
+        h.elapse(10_000)
+        assertEquals("Rahul on WhatsApp says: where are you?", h.speaker.spoken.first())
+    }
+
+    @Test
+    fun theCarMicrophoneIsNotTakenWhileACallRings() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.session.onTalk()
+        h.elapse(8_000)
+        h.capturer.hear("yes")
+        h.ring()
+        h.elapse(8_000)
+
+        assertEquals("a normal capture may use the car's microphone", true, h.capturer.prepares.first())
+        assertEquals("the capture for the call question may not", false, h.capturer.prepares.last())
+    }
+
+    @Test
+    fun aCaptureIsPreparedBeforeItBegins() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.capturer.hear("what time is it")
+        h.session.onTalk()
+        h.elapse(8_000)
+
+        assertEquals(h.capturer.begins, h.capturer.prepares.size)
+    }
+
+    @Test
+    fun aCaptureThatEndedAsItBeganIsIgnoredWithoutAWord() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.capturer.micro()
+        h.session.onTalk()
+        h.elapse(5_000)
+
+        assertTrue("no \"I didn't catch that\": ${h.speaker.spoken}", h.speaker.spoken.isEmpty())
+        assertEquals(AssistantState.Idle, h.state)
+    }
+
+    @Test
+    fun aRealSilenceStillGetsAWordWhenTheUserAskedForSomething() = runTest {
+        val h = harness(this)
+        h.begin()
+        h.capturer.queue += FakeCapturer.Item.Silence
+        h.session.onTalk()
+        h.elapse(10_000)
+
+        assertEquals(1, h.speaker.spoken.size)
+    }
+
+    @Test
     fun anUnsupportedAnswerSaysSo() = runTest {
         val h = harness(this)
         h.begin(driving = false)
@@ -597,7 +797,7 @@ class DrivingAssistantSessionTest {
         h.session.submitText("answer the call")
         h.elapse(3_000)
 
-        assertEquals("I can't answer calls on this phone.", h.speaker.spoken.last())
+        assertEquals("I couldn't pick up. Answer on your phone.", h.speaker.spoken.last())
     }
 
     @Test

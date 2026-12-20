@@ -10,6 +10,7 @@ import dev.pitcrew.core.intent.IntentRouter
 import dev.pitcrew.core.intent.RouteResult
 import dev.pitcrew.core.intent.RouteSource
 import dev.pitcrew.core.intent.RouterContext
+import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.core.tools.CallTool
 import dev.pitcrew.core.tools.FailureReason
 import dev.pitcrew.core.tools.IncomingCall
@@ -48,6 +49,9 @@ internal class FakeCapturer : Capturer {
         data class Heard(val text: String, val durationMillis: Long = 1500) : Item
         data class Held(val text: String) : Item
         data object Silence : Item
+
+        /** The capture ended as it began: 50 ms and no speech. */
+        data object Micro : Item
     }
 
     val queue = ArrayDeque<Item>()
@@ -58,8 +62,21 @@ internal class FakeCapturer : Capturer {
 
     fun hear(text: String, durationMillis: Long = 1500) = queue.addLast(Item.Heard(text, durationMillis))
     fun hold(text: String) = queue.addLast(Item.Held(text))
+    fun micro() = queue.addLast(Item.Micro)
 
     val begins: Int get() = noSpeechTimeouts.size
+
+    /** Whether the car microphone was allowed, for each [prepare], in order. */
+    val prepares = mutableListOf<Boolean>()
+    var cancelledPrepares = 0
+
+    override suspend fun prepare(allowCarMic: Boolean) {
+        prepares += allowCarMic
+    }
+
+    override fun cancelPrepared() {
+        cancelledPrepares++
+    }
 
     override fun begin(scope: CoroutineScope, noSpeechTimeoutSeconds: Float?, options: CaptureOptions): CaptureHandle {
         noSpeechTimeouts += noSpeechTimeoutSeconds
@@ -86,7 +103,12 @@ internal class FakeCapturer : Capturer {
                 }
                 Item.Silence -> {
                     delay(((noSpeechTimeoutSeconds ?: 6f) * 1000).toLong())
-                    Captured(FloatArray(0), speech = false)
+                    // A real capture of nobody speaking is the whole recording, seconds of it.
+                    Captured(FloatArray(((noSpeechTimeoutSeconds ?: 6f) * 16_000).toInt()), speech = false)
+                }
+                Item.Micro -> {
+                    delay(50)
+                    Captured(FloatArray(800), speech = false)
                 }
             }
         }
@@ -208,6 +230,8 @@ internal class FakeCalls : CallTool {
     override val requires = setOf(Requirement.READ_PHONE_STATE, Requirement.ANSWER_PHONE_CALLS)
     val changes = MutableSharedFlow<IncomingCall?>(extraBufferCapacity = 8)
     override val ringingChanges: Flow<IncomingCall?> = changes
+    val phaseChanges = MutableSharedFlow<CallPhase>(replay = 1, extraBufferCapacity = 8)
+    override val phases: Flow<CallPhase> = phaseChanges
     var ringing: IncomingCall? = null
     val actions = mutableListOf<String>()
     var answerResult: ToolResult = ToolResult.Success

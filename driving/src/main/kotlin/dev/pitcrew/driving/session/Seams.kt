@@ -48,6 +48,17 @@ internal data class CaptureOptions(val silenceSeconds: Float, val preRollSeconds
 /** Opens the shared microphone for one utterance. */
 internal interface Capturer {
     /**
+     * Gets the microphone ready for the capture that [begin] is about to start, and returns when it is. A car's Bluetooth
+     * microphone needs a moment to open, and the listening tone must not play, nor the user start speaking, into that
+     * gap, so the session calls this first. [allowCarMic] is false while a call rings or runs, when the call owns the
+     * Bluetooth link. A capture whose [prepare] was skipped just uses the phone's microphone.
+     */
+    suspend fun prepare(allowCarMic: Boolean = true) = Unit
+
+    /** [prepare] was called but [begin] will not follow: give back whatever it took. */
+    fun cancelPrepared() = Unit
+
+    /**
      * Starts recording at once and returns. [noSpeechTimeoutSeconds] is how long to wait for the
      * user to start talking, or null for the default.
      */

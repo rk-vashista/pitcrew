@@ -8,11 +8,14 @@ import dev.pitcrew.core.assistant.CrewStatus
 import dev.pitcrew.core.assistant.PendingAction
 import dev.pitcrew.core.assistant.Turn
 import dev.pitcrew.core.assistant.TurnRole
+import dev.pitcrew.core.intent.CallReply
 import dev.pitcrew.core.intent.Confirmation
 import dev.pitcrew.core.intent.RouteSource
 import dev.pitcrew.core.intent.RouterContext
 import dev.pitcrew.core.log.PitcrewLog
+import dev.pitcrew.core.log.Redact
 import dev.pitcrew.core.settings.PitcrewSettings
+import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.core.tools.FailureReason
 import dev.pitcrew.core.tools.IncomingCall
 import dev.pitcrew.core.tools.IncomingMessage
@@ -93,6 +96,16 @@ internal class DrivingAssistantSession(
     private var settleJob: Job? = null
     private var burstStartedAt = 0L
 
+    // What the phone is doing about calls. A call owns the microphone and the speaker, so while one rings or runs
+    // nothing but the call question is said, and from the moment it is answered nothing is said or heard at all.
+    private val _callPhase = MutableStateFlow(CallPhase.IDLE)
+    private var phase = CallPhase.IDLE
+    private var ringingCall: IncomingCall? = null
+    private var answeringCall = false
+
+    /** What the phone is doing about calls. The runtime releases the microphone while this is [CallPhase.OFFHOOK]. */
+    val callPhase: StateFlow<CallPhase> = _callPhase.asStateFlow()
+
     // Who the last read-out covered when it covered several conversations, so "reply" asks instead of guessing.
     private var replyAmbiguity: List<String> = emptyList()
     private var loggableContext = false
@@ -104,7 +117,7 @@ internal class DrivingAssistantSession(
 
     /** True when a wake word detection would start a turn: driving, started and nothing running. */
     val acceptsWake: Boolean
-        get() = started && drivingMode && turnJob == null
+        get() = started && drivingMode && turnJob == null && phase == CallPhase.IDLE
 
     /** True while a turn (listening, thinking or speaking) is running. */
     val isBusy: Boolean
@@ -120,8 +133,8 @@ internal class DrivingAssistantSession(
         /** "Message from Rahul. Read it?", "Want me to read it all?", "Keep going?" */
         data class ReadOffer(val offer: dev.pitcrew.driving.announce.ReadOffer) : Awaiting
 
-        /** "Call from Rahul. Answer?" */
-        data object CallOffer : Awaiting
+        /** "Call from Rahul. Answer?" [attempts] counts replies that were neither answer nor decline. */
+        data class CallOffer(val attempts: Int = 0) : Awaiting
     }
 
     private sealed interface Announcement {
@@ -174,6 +187,9 @@ internal class DrivingAssistantSession(
             toolJobs = emptyList()
             clearAwaiting()
             queue.clear()
+            ringingCall = null
+            phase = CallPhase.IDLE
+            _callPhase.value = CallPhase.IDLE
             settleJob?.cancel()
             settleJob = null
             pendingMessages.clear()
@@ -266,7 +282,7 @@ internal class DrivingAssistantSession(
                 when (pending) {
                     is Awaiting.Confirm -> resolveConfirmation(accepted)
                     is Awaiting.ReadOffer -> if (accepted) acceptOffer(pending.offer) else declineOffer(pending.offer)
-                    Awaiting.CallOffer -> if (accepted) answerCall() else dismissOffer()
+                    is Awaiting.CallOffer -> if (accepted) answerCall() else rejectCall()
                     is Awaiting.ReplyText -> {
                         clearAwaiting()
                         say(Phrases.CANCELLED)
@@ -342,11 +358,24 @@ internal class DrivingAssistantSession(
 
     // ---------------------------------------------------------------- listening
 
-    private suspend fun listenTurn(source: Source) {
+    private suspend fun listenTurn(source: Source, noSpeechSeconds: Float? = null) {
+        if (phase == CallPhase.OFFHOOK) {
+            // In a call the microphone is the call's.
+            PitcrewLog.i(PitcrewLog.SESSION, "not listening ($source): a call is in progress")
+            return
+        }
         val followUp = settings.value.followUpSeconds
-        val noSpeech = if (source == Source.FOLLOW_UP) followUp.toFloat() else null
+        val noSpeech = noSpeechSeconds ?: if (source == Source.FOLLOW_UP) followUp.toFloat() else null
         val options = captureOptions(source)
-        PitcrewLog.i(PitcrewLog.SESSION, "listening ($source, silence ${options.silenceSeconds} s, pre-roll ${options.preRollSeconds} s)")
+        PitcrewLog.i(PitcrewLog.SESSION, "listening ($source, silence ${options.silenceSeconds} s, pre-roll ${options.preRollSeconds} s, phone ${phase.name.lowercase()})")
+        // The car's microphone takes a moment to open: wait for it before the tone, or the user speaks into the gap.
+        // While a call rings or runs it owns the Bluetooth link, so the phone's own microphone is used.
+        try {
+            engines.capturer.prepare(allowCarMic = phase == CallPhase.IDLE && ringingCall == null)
+        } catch (e: CancellationException) {
+            engines.capturer.cancelPrepared()
+            throw e
+        }
         setActive(AssistantState.Listening(0f))
         engines.cues.listeningStarted()
         val handle = engines.capturer.begin(scope, noSpeech, options)
@@ -368,6 +397,11 @@ internal class DrivingAssistantSession(
             engines.cues.listeningEnded()
         }
         val endOfSpeech = clock.elapsedMillis()
+        if (!heard.speech && heard.pcm.size < MICRO_CAPTURE_SAMPLES) {
+            // A capture that ended almost as it began (a button bounce, a microphone that just changed route): nothing was asked.
+            PitcrewLog.i(PitcrewLog.SESSION, "ignored a micro-capture of ${heard.pcm.size * 1000 / 16_000} ms with no speech ($source)")
+            return
+        }
         if (!heard.speech) {
             PitcrewLog.i(PitcrewLog.SESSION, "no speech heard ($source)")
             engines.utterances.record(heard.pcm, "")
@@ -394,7 +428,7 @@ internal class DrivingAssistantSession(
         source == Source.WAKE_WORD -> CaptureOptions.AfterWakeWord.copy(
             preRollSeconds = wakePreRollSeconds ?: CaptureOptions.AfterWakeWord.preRollSeconds,
         )
-        source == Source.FOLLOW_UP && awaiting.let { it is Awaiting.Confirm || it is Awaiting.ReadOffer || it === Awaiting.CallOffer } -> CaptureOptions.Answer
+        source == Source.FOLLOW_UP && awaiting.let { it is Awaiting.Confirm || it is Awaiting.ReadOffer || it is Awaiting.CallOffer } -> CaptureOptions.Answer
         else -> CaptureOptions.Command
     }
 
@@ -448,7 +482,9 @@ internal class DrivingAssistantSession(
         // Pitcrew's own question ends in "Send it?", "Read it?" or "Answer?". Over a car speaker its tail can still
         // be in the air when the follow-up microphone opens, and the bare verb would read as a yes. Ignore an
         // utterance that is only the question's own last words, heard straight after it.
-        val guarded = pending !is Awaiting.ReadOffer || pending.offer.echoGuard
+        // A call question is not guarded: the user's own "answer" is exactly the question's last word, and over a ringing
+        // phone a missed answer costs the call, while a stray one costs a hang-up.
+        val guarded = pending !is Awaiting.CallOffer && (pending !is Awaiting.ReadOffer || pending.offer.echoGuard)
         if (guarded && source == Source.FOLLOW_UP && echoesQuestion(text) && Confirmation.parse(text, verbOf(pending)) == Confirmation.YES) {
             log.log("ignored an echo of the question")
             if (pending is Awaiting.Confirm) {
@@ -507,13 +543,28 @@ internal class DrivingAssistantSession(
                 }
                 return true
             }
-            Awaiting.CallOffer -> {
-                when (Confirmation.parse(text, "answer")) {
-                    Confirmation.YES -> answerCall()
-                    Confirmation.NO -> dismissOffer()
-                    Confirmation.UNKNOWN -> {
-                        clearAwaiting()
-                        return false
+            is Awaiting.CallOffer -> {
+                val reply = CallReply.parse(text)
+                PitcrewLog.i(PitcrewLog.CALLS, "reply to the call question: $reply (${text.length} characters)")
+                when (reply) {
+                    CallReply.ANSWER -> answerCall()
+                    CallReply.DECLINE -> rejectCall()
+                    CallReply.UNKNOWN -> {
+                        // A clear command the rules know ("answer the call", "hang up") still counts.
+                        when (engines.fastRouter.route(text, routerContext()).takeIf { it.confidence >= CONFIDENT }?.intent) {
+                            VoiceIntent.AnswerCall -> answerCall()
+                            VoiceIntent.RejectCall -> rejectCall()
+                            else -> {
+                                // The ringtone can swamp a word. Ask once more while the call still rings, instead of dropping the offer.
+                                if (pending.attempts < 1 && phase == CallPhase.RINGING) {
+                                    awaiting = pending.copy(attempts = pending.attempts + 1)
+                                    say(Phrases.ASK_CALL_AGAIN, expectAnswer = true)
+                                } else {
+                                    clearAwaiting()
+                                    return false
+                                }
+                            }
+                        }
                     }
                 }
                 return true
@@ -524,7 +575,7 @@ internal class DrivingAssistantSession(
     private fun verbOf(pending: Awaiting): String = when (pending) {
         is Awaiting.Confirm -> "send"
         is Awaiting.ReadOffer -> "read"
-        Awaiting.CallOffer -> "answer"
+        is Awaiting.CallOffer -> "answer"
         is Awaiting.ReplyText -> "send"
     }
 
@@ -595,20 +646,25 @@ internal class DrivingAssistantSession(
 
     private fun failureText(result: ToolResult.Failure, what: String): String = when (result.reason) {
         FailureReason.PERMISSION_MISSING -> when (what) {
-            "call" -> Phrases.NEED_CALL_PERMISSION
+            "call", "decline" -> Phrases.NEED_CALL_PERMISSION
             else -> Phrases.NEED_NOTIFICATION_ACCESS
         }
         FailureReason.NOT_FOUND -> when (what) {
-            "call" -> Phrases.NO_CALL
+            "call", "decline" -> Phrases.NO_CALL
             "media" -> "Nothing is playing."
             else -> "I couldn't find that."
         }
         FailureReason.NOT_SUPPORTED -> when (what) {
             "call" -> Phrases.CANNOT_ANSWER
+            "decline" -> Phrases.CANNOT_DECLINE
             "media" -> "That app can't do that."
             else -> "I can't do that here."
         }
-        FailureReason.FAILED -> Phrases.FAILED
+        FailureReason.FAILED -> when (what) {
+            "call" -> Phrases.CANNOT_ANSWER
+            "decline" -> Phrases.CANNOT_DECLINE
+            else -> Phrases.FAILED
+        }
     }
 
     // -- messages
@@ -758,17 +814,39 @@ internal class DrivingAssistantSession(
 
     private suspend fun answerCall() {
         clearAwaiting()
-        when (val result = tools.calls.answer()) {
-            ToolResult.Success -> say("Answering.", ActionSummary("Answered call", ActionKind.CALL))
-            is ToolResult.Failure -> say(failureText(result, "call"))
+        PitcrewLog.i(PitcrewLog.CALLS, "answering the call (phone ${phase.name.lowercase()})")
+        // The phone going off-hook must not cancel this turn before the tool has said it worked.
+        answeringCall = true
+        val result = try {
+            tools.calls.answer()
+        } finally {
+            answeringCall = false
+        }
+        when (result) {
+            // Said nothing: from here the call has the speaker and the microphone, and a voice over it would be the assistant's, not the caller's.
+            ToolResult.Success -> {
+                PitcrewLog.i(PitcrewLog.CALLS, "the call was answered")
+                append(TurnRole.SYSTEM_EVENT, "Answered call", ActionSummary("Answered call", ActionKind.CALL))
+            }
+            is ToolResult.Failure -> {
+                PitcrewLog.w(PitcrewLog.CALLS, "could not answer the call: ${result.reason} (${result.message})")
+                say(failureText(result, "call"))
+            }
         }
     }
 
     private suspend fun rejectCall() {
         clearAwaiting()
+        PitcrewLog.i(PitcrewLog.CALLS, "declining the call (phone ${phase.name.lowercase()})")
         when (val result = tools.calls.reject()) {
-            ToolResult.Success -> say("Call declined.", ActionSummary("Declined call", ActionKind.CALL))
-            is ToolResult.Failure -> say(failureText(result, "call"))
+            ToolResult.Success -> {
+                PitcrewLog.i(PitcrewLog.CALLS, "the call was declined")
+                say("Call declined.", ActionSummary("Declined call", ActionKind.CALL))
+            }
+            is ToolResult.Failure -> {
+                PitcrewLog.w(PitcrewLog.CALLS, "could not decline the call: ${result.reason} (${result.message})")
+                say(failureText(result, "decline"))
+            }
         }
     }
 
@@ -807,18 +885,71 @@ internal class DrivingAssistantSession(
                 if (settings.value.announceMessages && drivingMode) collectMessage(message)
             }
         }
+        jobs += scope.launch { tools.calls.phases.collect { onCallPhase(it) } }
         jobs += scope.launch {
             tools.calls.ringingChanges.collect { call ->
+                ringingCall = call
                 if (call == null) {
+                    PitcrewLog.i(PitcrewLog.CALLS, "the call stopped ringing (phone ${phase.name.lowercase()})")
                     queue.removeAll { it is Announcement.Call }
-                    if (awaiting == Awaiting.CallOffer) clearAwaiting()
-                } else if (drivingMode) {
-                    queue.addFirst(Announcement.Call(call))
-                    pump()
+                    if (awaiting is Awaiting.CallOffer) {
+                        clearAwaiting()
+                        // The question, and the capture waiting for its answer, are about a call that is gone.
+                        if (!answeringCall) {
+                            turnJob?.cancel()
+                            activeCapture?.cancel()
+                            engines.speaker.stop()
+                        }
+                    }
+                } else {
+                    PitcrewLog.i(PitcrewLog.CALLS, "a call is ringing: ${Redact.text(call.displayName)} ${Redact.number(call.number)}, driving=$drivingMode")
+                    if (drivingMode) {
+                        queue.addFirst(Announcement.Call(call))
+                        pump()
+                    }
                 }
             }
         }
         toolJobs = jobs
+    }
+
+    /**
+     * The phone's call state changed. Once a call is off-hook it owns the speaker and the microphone: whatever Pitcrew
+     * was saying or listening to stops at once, the call question is forgotten, and nothing is spoken until it ends. When
+     * a call stops ringing without being answered (the caller gave up, or it was declined) the question stops too.
+     */
+    private fun onCallPhase(next: CallPhase) {
+        val before = phase
+        phase = next
+        _callPhase.value = next
+        PitcrewLog.i(PitcrewLog.CALLS, "call state $before -> $next")
+        if (next == before) return
+        when (next) {
+            CallPhase.OFFHOOK -> {
+                queue.removeAll { it is Announcement.Call }
+                if (awaiting is Awaiting.CallOffer) clearAwaiting()
+                if (!answeringCall) {
+                    turnJob?.cancel()
+                    activeCapture?.cancel()
+                }
+                engines.speaker.stop()
+                if (_state.value is AssistantState.Listening || _state.value is AssistantState.Speaking) _state.value = restingState()
+            }
+            CallPhase.IDLE -> {
+                queue.removeAll { it is Announcement.Call }
+                if (awaiting is Awaiting.CallOffer) {
+                    clearAwaiting()
+                    // The question (and the capture waiting for its answer) is about a call that is gone.
+                    if (!answeringCall) {
+                        turnJob?.cancel()
+                        activeCapture?.cancel()
+                        engines.speaker.stop()
+                    }
+                }
+                pump()
+            }
+            CallPhase.RINGING -> Unit
+        }
     }
 
     /**
@@ -853,6 +984,8 @@ internal class DrivingAssistantSession(
     /** Starts the next queued announcement when nothing else is happening. */
     private fun pump() {
         if (!started || turnJob != null || queue.isEmpty()) return
+        // In a call the speaker is the call's. Messages wait; there is nothing to say about a call that is already answered.
+        if (phase == CallPhase.OFFHOOK) return
         val next = queue.first()
         // A pending reply confirmation waits for the user, except that a ringing call takes precedence.
         if (awaiting != null && next !is Announcement.Call) return
@@ -866,11 +999,22 @@ internal class DrivingAssistantSession(
     private suspend fun announce(a: Announcement) {
         when (a) {
             is Announcement.Call -> {
-                awaiting = Awaiting.CallOffer
+                awaiting = Awaiting.CallOffer()
                 val text = Phrases.incomingCall(a.call.displayName, a.call.number)
                 val summary = text.substringBefore(". Answer?")
                 append(TurnRole.SYSTEM_EVENT, summary, ActionSummary(summary, ActionKind.CALL))
-                say(text, expectAnswer = true, recordTurn = false)
+                PitcrewLog.i(PitcrewLog.CALLS, "asking whether to answer (${text.length} characters)")
+                say(text, recordTurn = false)
+                // The ringtone goes on long after one short window, so keep listening for the answer for as long as it rings.
+                var windows = 0
+                while (awaiting is Awaiting.CallOffer && ringingCall != null && phase != CallPhase.OFFHOOK && windows < MAX_CALL_WINDOWS && drivingMode) {
+                    if (windows == 0) delay(SETTLE_MILLIS)
+                    windows++
+                    PitcrewLog.i(PitcrewLog.CALLS, "listening for the answer (window $windows of $MAX_CALL_WINDOWS)")
+                    listenTurn(Source.FOLLOW_UP, noSpeechSeconds = maxOf(settings.value.followUpSeconds.toFloat(), CALL_WINDOW_SECONDS))
+                }
+                // Nobody answered through Pitcrew: the phone carries on ringing, and the question lapses quietly.
+                if (awaiting is Awaiting.CallOffer) clearAwaiting()
             }
             Announcement.Messages -> announceMessages()
         }
@@ -916,6 +1060,11 @@ internal class DrivingAssistantSession(
     }
 
     private suspend fun speak(text: String, keepState: Boolean = false) {
+        if (phase == CallPhase.OFFHOOK) {
+            // The text is in the transcript; a voice over the call would be heard by the caller too.
+            PitcrewLog.i(PitcrewLog.SESSION, "not speaking: a call is in progress")
+            return
+        }
         if (!keepState) setActive(AssistantState.Speaking(text))
         try {
             engines.speaker.speak(text)
@@ -945,7 +1094,8 @@ internal class DrivingAssistantSession(
             if (awaiting === a && !isBusy) {
                 clearAwaiting()
                 log.log("confirmation timed out")
-                startTurn { say(if (a is Awaiting.Confirm) Phrases.NOT_SENT else Phrases.OKAY) }
+                // A call that nobody answered through Pitcrew just rings on; "Okay" over the ringtone would be noise.
+                if (a !is Awaiting.CallOffer) startTurn { say(if (a is Awaiting.Confirm) Phrases.NOT_SENT else Phrases.OKAY) }
             } else if (awaiting === a) {
                 // A turn is running (the user is answering); look again afterwards.
                 armConfirmTimer()
@@ -980,6 +1130,13 @@ internal class DrivingAssistantSession(
         const val MAX_PENDING = 50
         const val CONFIDENT = 0.7f
         const val MAX_ECHO_WORDS = 3
+
+        /** A capture with no speech that is shorter than this ended as it began and is ignored without a word. */
+        const val MICRO_CAPTURE_SAMPLES = 16_000 * 3 / 10
+
+        /** How many listening windows a ringing call gets, and how long each waits for the user to start speaking. */
+        const val MAX_CALL_WINDOWS = 4
+        const val CALL_WINDOW_SECONDS = 7f
         private val SPOKEN_MEDIA_FAILURES = setOf(FailureReason.FAILED, FailureReason.NOT_SUPPORTED)
     }
 }

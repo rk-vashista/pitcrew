@@ -65,7 +65,8 @@ internal class DrivingControllerImpl(
 
     private val mic = SharedMic()
     private val lease = MicLease(mic, audioScope)
-    private val carRoute = CarAudioRoute(context) { deps.settings.settings.value.carDevices.map { it.address }.toSet() }
+    // Only the saved devices that opted in to their microphone: earbuds saved as "the car" keep the phone's microphone.
+    private val carRoute = CarAudioRoute(context) { deps.settings.settings.value.carDevices.filter { it.useMicrophone }.map { it.address }.toSet() }
     private val speaker = DelegatingSpeaker()
     private val transcriber = SherpaTranscriber()
     private val loader = AndroidModelLoader(context, deps.models, deps.settings.settings, transcriber, speaker)

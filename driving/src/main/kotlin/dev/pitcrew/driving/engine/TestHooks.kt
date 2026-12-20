@@ -16,5 +16,7 @@ internal object TestHooks {
     @Volatile
     var voiceVolume: Float = 1f
 
+    fun hasUtterance(): Boolean = nextUtterance != null
+
     fun takeUtterance(): FloatArray? = synchronized(this) { nextUtterance.also { nextUtterance = null } }
 }

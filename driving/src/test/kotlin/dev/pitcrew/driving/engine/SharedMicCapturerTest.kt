@@ -26,17 +26,39 @@ class SharedMicCapturerTest {
         override val level: StateFlow<Float> = MutableStateFlow(0f)
         override fun startRecording(): Flow<FloatArray> = flow {
             while (true) {
-                emit(FloatArray(800))
+                emit(FloatArray(800) { 0.001f })
                 delay(5)
             }
         }
         override fun stop() = Unit
     }
 
-    private class CountingRoute : CommunicationRoute {
+    /** A mic that records exact zeros for [zeroFrames] frames (the link opening), then live noise. */
+    private class ZeroThenLiveSource(private val zeroFrames: Int) : FrameSource {
+        override val frameMillis = 50
+        override val level: StateFlow<Float> = MutableStateFlow(0f)
+        override fun startRecording(): Flow<FloatArray> = flow {
+            var n = 0
+            while (true) {
+                emit(if (n++ < zeroFrames) FloatArray(800) else FloatArray(800) { 0.01f })
+                delay(5)
+            }
+        }
+        override fun stop() = Unit
+    }
+
+    private class CountingRoute(var selects: Boolean = true) : CommunicationRoute {
         @Volatile var engaged = 0
         @Volatile var everEngaged = 0
-        override fun engage() { engaged++; everEngaged++ }
+        @Volatile var asked = 0
+        override fun wanted() = selects
+        override suspend fun engage(timeoutMillis: Long): Boolean {
+            asked++
+            if (!selects) return false
+            engaged++
+            everEngaged++
+            return true
+        }
         override fun release() { if (engaged > 0) engaged-- }
         override fun releaseAll() { engaged = 0 }
     }
@@ -52,7 +74,7 @@ class SharedMicCapturerTest {
         scope.cancel()
     }
 
-    private fun capturer() = SharedMicCapturer(mic, lease, vadModel = { null }, route = route)
+    private fun capturer(timeout: Long = 1_500) = SharedMicCapturer(mic, lease, vadModel = { null }, route = route, routeTimeoutMillis = timeout)
 
     @Test
     fun theSessionMicrophoneAloneNeverTakesTheCarRoute() {
@@ -65,7 +87,9 @@ class SharedMicCapturerTest {
     @Test
     fun theRouteIsEngagedForTheCaptureAndReleasedWhenItEnds() = runBlocking {
         lease.acquire()
-        val handle = capturer().begin(scope, null, CaptureOptions.Command)
+        val capturer = capturer()
+        capturer.prepare()
+        val handle = capturer.begin(scope, null, CaptureOptions.Command)
         assertEquals("engaged while capturing", 1, route.engaged)
 
         handle.finish()
@@ -79,7 +103,9 @@ class SharedMicCapturerTest {
     @Test
     fun aCancelledCaptureAlsoGivesTheRouteBack() = runBlocking {
         lease.acquire()
-        val handle = capturer().begin(scope, null, CaptureOptions.Command)
+        val capturer = capturer()
+        capturer.prepare()
+        val handle = capturer.begin(scope, null, CaptureOptions.Command)
         assertEquals(1, route.engaged)
 
         handle.cancel()
@@ -92,11 +118,78 @@ class SharedMicCapturerTest {
     fun repeatedCapturesEachEngageAndReleaseOnce() = runBlocking {
         lease.acquire()
         repeat(3) {
-            val handle = capturer().begin(scope, null, CaptureOptions.Command)
+            val capturer = capturer()
+            capturer.prepare()
+            val handle = capturer.begin(scope, null, CaptureOptions.Command)
             handle.finish()
             handle.await()
             assertEquals(0, route.engaged)
         }
         assertEquals(3, route.everEngaged)
+    }
+
+    @Test
+    fun theCaptureWaitsForLiveAudioOverTheCarLinkBeforeItStarts() = runBlocking {
+        val slowMic = SharedMic(ZeroThenLiveSource(zeroFrames = 6)) // 300 ms of the link opening
+        val slowLease = MicLease(slowMic, scope)
+        slowLease.acquire()
+        val capturer = SharedMicCapturer(slowMic, slowLease, vadModel = { null }, route = route)
+        val started = System.nanoTime()
+
+        capturer.prepare()
+
+        val waitedMillis = (System.nanoTime() - started) / 1_000_000
+        assertEquals("the route is held for the capture", 1, route.engaged)
+        assertTrue("waited for the zeros to pass, took $waitedMillis ms", waitedMillis >= 25)
+        capturer.cancelPrepared()
+        assertEquals("a capture that never began gives the route back", 0, route.engaged)
+        slowMic.close()
+    }
+
+    @Test
+    fun aCarLinkThatStaysSilentFallsBackToThePhoneMicrophone() = runBlocking {
+        val deadMic = SharedMic(ZeroThenLiveSource(zeroFrames = Int.MAX_VALUE))
+        val deadLease = MicLease(deadMic, scope)
+        deadLease.acquire()
+        val capturer = SharedMicCapturer(deadMic, deadLease, vadModel = { null }, route = route, routeTimeoutMillis = 400)
+
+        capturer.prepare()
+
+        assertEquals("the route was tried", 1, route.everEngaged)
+        assertEquals("and given back, so the phone's microphone is used", 0, route.engaged)
+        deadMic.close()
+    }
+
+    @Test
+    fun aRouteThatCannotBeSelectedUsesThePhoneMicrophone() = runBlocking {
+        val refusing = CountingRoute()
+        val failing = object : CommunicationRoute by refusing {
+            override suspend fun engage(timeoutMillis: Long) = false
+        }
+        lease.acquire()
+
+        SharedMicCapturer(mic, lease, vadModel = { null }, route = failing).prepare()
+
+        assertEquals(0, refusing.engaged)
+    }
+
+    @Test
+    fun noCarMicrophoneIsTakenWhileACallRingsOrRuns() = runBlocking {
+        lease.acquire()
+
+        capturer().prepare(allowCarMic = false)
+
+        assertEquals(0, route.asked)
+        assertEquals(0, route.engaged)
+    }
+
+    @Test
+    fun withNoDeviceThatWantsItTheRouteIsNeverAsked() = runBlocking {
+        lease.acquire()
+        route.selects = false
+
+        capturer().prepare()
+
+        assertEquals(0, route.asked)
     }
 }

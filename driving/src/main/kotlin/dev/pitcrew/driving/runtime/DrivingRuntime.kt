@@ -8,6 +8,7 @@ import dev.pitcrew.driving.engine.WakeGate
 import dev.pitcrew.models.CrewModels
 import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.core.settings.PitcrewSettings
+import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.core.tools.MediaKeyGate
 import dev.pitcrew.driving.engine.AndroidModelLoader
 import dev.pitcrew.driving.engine.MicLease
@@ -88,6 +89,13 @@ internal class DrivingRuntime(
             combine(session.state, settings.map { if (it.wakeWordEnabled) it.wakePhrase else null }.distinctUntilChanged(), mic.failure) { state, wake, failure ->
                 StatusText.of(state, wake, failure != null)
             }.distinctUntilChanged().collect { notifier(it) }
+        }
+        started += scope.launch {
+            // A call owns the microphone from the moment it is answered (or placed): let go of it, and take it back at IDLE.
+            // The wake listener is paused by the session while a call rings or runs (it stops accepting wakes).
+            session.callPhase.collect { phase ->
+                if (phase == CallPhase.OFFHOOK) lease.suspendForCall() else lease.resumeAfterCall()
+            }
         }
         started += scope.launch {
             mic.failure.collect { failure ->
