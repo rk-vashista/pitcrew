@@ -11,6 +11,7 @@ import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.core.tools.MediaKeyGate
 import dev.pitcrew.driving.engine.AndroidModelLoader
+import dev.pitcrew.driving.engine.CallMicProbe
 import dev.pitcrew.driving.engine.MicLease
 import dev.pitcrew.driving.engine.ToneCues
 import dev.pitcrew.driving.service.RuntimeHandle
@@ -58,6 +59,7 @@ internal class DrivingRuntime(
     private val onDegraded: (message: String) -> Unit,
 ) : RuntimeHandle {
     private var headset: HeadsetButton? = null
+    private val callProbe = CallMicProbe(mic, scope)
     private var jobs: List<Job> = emptyList()
 
     @Volatile
@@ -94,7 +96,15 @@ internal class DrivingRuntime(
             // A call owns the microphone from the moment it is answered (or placed): let go of it, and take it back at IDLE.
             // The wake listener is paused by the session while a call rings or runs (it stops accepting wakes).
             session.callPhase.collect { phase ->
-                if (phase == CallPhase.OFFHOOK) lease.suspendForCall() else lease.resumeAfterCall()
+                if (phase == CallPhase.OFFHOOK) {
+                    lease.suspendForCall()
+                    // Debug builds only: one short look at whether Android silences a third-party recorder during a call.
+                    callProbe.start()
+                } else {
+                    // The probe holds the microphone open; it must have let go before the lease opens it again.
+                    callProbe.stop()
+                    lease.resumeAfterCall()
+                }
             }
         }
         started += scope.launch {
@@ -177,7 +187,7 @@ internal class DrivingRuntime(
                     accepting = { session.acceptsWake && !WakeGate.testing },
                 ) { event ->
                     PitcrewLog.user(TAG) { "wake: heard \"${event.heard}\", command \"${event.command}\"" }
-                    if (event.command.isNotEmpty()) session.submitWakeCommand(event.command) else session.onWake(event.preRollSeconds)
+                    if (event.command.isNotEmpty()) session.submitWakeCommand(event.command, event.audio, event.heard) else session.onWake(event.preRollSeconds)
                 }
             }
         } finally {
