@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Telephony
+import android.telecom.TelecomManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,8 +91,11 @@ internal object Notifications {
     @Volatile
     private var defaultSms: () -> String? = { null }
 
+    @Volatile
+    private var defaultDialerPackage: () -> String? = { null }
+
     val store = MessageStore(AnnouncePolicy(ownPackage = { ownPackage }, defaultSmsPackage = { defaultSms() }))
-    val calls = CallNotifications()
+    val calls = CallNotifications(defaultDialer = { defaultDialerPackage() })
     val connected = MutableStateFlow(false)
 
     /** Tells the announcement policy which package is Pitcrew's own and how to find the default SMS app. Cheap and idempotent. */
@@ -101,6 +105,13 @@ internal object Notifications {
         defaultSms = {
             try {
                 Telephony.Sms.getDefaultSmsPackage(app)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        defaultDialerPackage = {
+            try {
+                app.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
             } catch (_: Exception) {
                 null
             }

@@ -1,6 +1,8 @@
 package dev.pitcrew.tools.calls
 
 import android.Manifest
+import android.app.ActivityOptions
+import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -10,6 +12,8 @@ import android.telecom.TelecomManager
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import dev.pitcrew.core.log.PitcrewLog
+import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.core.tools.CallTool
 import dev.pitcrew.core.tools.FailureReason
 import dev.pitcrew.core.tools.IncomingCall
@@ -34,9 +38,10 @@ import kotlinx.coroutines.withContext
 /**
  * [CallTool] over `TelephonyCallback` (ringing state) and `TelecomManager` (answer and end).
  *
- * `TelecomManager.acceptRingingCall` and `endCall` are deprecated, and Android may refuse them. Answer
- * and reject then fall back to the answer and decline intents of the phone app's call notification when
- * notification access is on, and report [FailureReason.NOT_SUPPORTED] when neither works.
+ * `TelecomManager.acceptRingingCall` and `endCall` are deprecated, and Android may refuse them or accept
+ * and do nothing. [CallActions] therefore checks the call state after each method and falls back to the answer
+ * and decline buttons of the phone app's call notification when notification access is on, and reports
+ * [FailureReason.NOT_SUPPORTED] when neither works.
  *
  * @param granted whether a runtime permission is held.
  */
@@ -55,13 +60,13 @@ internal class CallToolImpl(
     override val requires: Set<Requirement> =
         setOf(Requirement.READ_PHONE_STATE, Requirement.ANSWER_PHONE_CALLS, Requirement.READ_CONTACTS)
 
-    /** True while the phone is ringing, whoever calls. Kept by one process-wide callback while anything collects [ringingChanges]. */
-    private val ringingNow: Flow<Boolean> = phoneStateGranted.distinctUntilChanged().flatMapLatest { ok ->
+    /** The phone's call state, kept by one process-wide callback while anything collects it. */
+    private val phaseNow: Flow<CallPhase> = phoneStateGranted.distinctUntilChanged().flatMapLatest { ok ->
         if (!ok) emptyFlow() else callbackFlow {
             val executor = Executor { it.run() }
             val callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
                 override fun onCallStateChanged(callState: Int) {
-                    trySend(callState == TelephonyManager.CALL_STATE_RINGING)
+                    trySend(phaseOf(callState))
                 }
             }
             try {
@@ -73,7 +78,9 @@ internal class CallToolImpl(
         }
     }
 
-    override val ringingChanges: Flow<IncomingCall?> = ringingNow.distinctUntilChanged().map { ringing ->
+    override val phases: Flow<CallPhase> = phaseNow.distinctUntilChanged()
+
+    override val ringingChanges: Flow<IncomingCall?> = phaseNow.map { it == CallPhase.RINGING }.distinctUntilChanged().map { ringing ->
         state.value = ringing
         if (!ringing) null else describe()
     }
@@ -81,15 +88,21 @@ internal class CallToolImpl(
     override suspend fun ringing(): IncomingCall? {
         if (!granted(Manifest.permission.READ_PHONE_STATE)) return null
         // The sticky answer from the callback flow is not available when nobody collects, so ask the platform.
-        val ringing = state.value || telephonyIsRinging()
+        val ringing = state.value || currentPhase() == CallPhase.RINGING
         return if (ringing) describe() else null
     }
 
     @Suppress("MissingPermission", "DEPRECATION")
-    private fun telephonyIsRinging(): Boolean = try {
-        telephony.callState == TelephonyManager.CALL_STATE_RINGING
+    private fun currentPhase(): CallPhase = try {
+        phaseOf(telephony.callState)
     } catch (_: SecurityException) {
-        false
+        CallPhase.IDLE
+    }
+
+    private fun phaseOf(callState: Int): CallPhase = when (callState) {
+        TelephonyManager.CALL_STATE_RINGING -> CallPhase.RINGING
+        TelephonyManager.CALL_STATE_OFFHOOK -> CallPhase.OFFHOOK
+        else -> CallPhase.IDLE
     }
 
     /** Builds the caller from the phone's call notification: its title is a name or a number. Waits briefly for it. */
@@ -127,55 +140,64 @@ internal class CallToolImpl(
         }
     }
 
-    override suspend fun answer(): ToolResult {
-        if (!granted(Manifest.permission.ANSWER_PHONE_CALLS)) {
-            return ToolResult.Failure(FailureReason.PERMISSION_MISSING, "Call permission is off")
-        }
-        if (ringing() == null) return ToolResult.Failure(FailureReason.NOT_FOUND, "No call is ringing")
-        val direct = try {
+    override suspend fun answer(): ToolResult = actions.answer()
+
+    override suspend fun reject(): ToolResult = actions.reject()
+
+    private val actions = CallActions(AndroidCallControls(), log = { PitcrewLog.i(PitcrewLog.CALLS, it) })
+
+    /** The real phone behind [CallActions]. */
+    private inner class AndroidCallControls : CallControls {
+        override fun hasAnswerPermission(): Boolean = granted(Manifest.permission.ANSWER_PHONE_CALLS)
+
+        override suspend fun phase(): CallPhase = currentPhase().also { state.value = it == CallPhase.RINGING }
+
+        override fun acceptRingingCall(): Boolean = try {
             @Suppress("DEPRECATION", "MissingPermission")
             telecom.acceptRingingCall()
             true
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            PitcrewLog.w(PitcrewLog.CALLS, "acceptRingingCall threw", e)
             false
         }
-        if (direct && waitUntilNotRinging()) return ToolResult.Success
-        return viaNotification(answer = true)
-    }
 
-    override suspend fun reject(): ToolResult {
-        if (!granted(Manifest.permission.ANSWER_PHONE_CALLS)) {
-            return ToolResult.Failure(FailureReason.PERMISSION_MISSING, "Call permission is off")
-        }
-        if (ringing() == null) return ToolResult.Failure(FailureReason.NOT_FOUND, "No call is ringing")
-        val direct = try {
+        override fun endCall(): Boolean = try {
             @Suppress("DEPRECATION", "MissingPermission")
             telecom.endCall()
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            PitcrewLog.w(PitcrewLog.CALLS, "endCall threw", e)
             false
         }
-        if (direct && waitUntilNotRinging()) return ToolResult.Success
-        return viaNotification(answer = false)
-    }
 
-    /** After accepting, the phone stops ringing within a moment. If it does not, the call was not answered. */
-    private suspend fun waitUntilNotRinging(): Boolean {
-        repeat(RING_CHECKS) {
-            delay(RING_CHECK_MILLIS)
-            if (!telephonyIsRinging()) return true
+        override fun answerFromNotification(): NotificationOutcome = send(Notifications.calls.ringing()?.answer, "Answer")
+
+        override fun declineFromNotification(): NotificationOutcome = send(Notifications.calls.ringing()?.decline, "Decline")
+
+        private fun send(intent: PendingIntent?, what: String): NotificationOutcome {
+            if (intent == null) return NotificationOutcome.NO_ACTION
+            return try {
+                intent.send(app, 0, null, null, null, null, backgroundStartAllowed())
+                NotificationOutcome.SENT
+            } catch (e: PendingIntent.CanceledException) {
+                PitcrewLog.w(PitcrewLog.CALLS, "the notification's $what action was cancelled", e)
+                NotificationOutcome.FAILED
+            } catch (e: RuntimeException) {
+                PitcrewLog.w(PitcrewLog.CALLS, "the notification's $what action could not be sent", e)
+                NotificationOutcome.FAILED
+            }
         }
-        return false
-    }
 
-    private fun viaNotification(answer: Boolean): ToolResult {
-        val ringing = Notifications.calls.ringing()
-        val intent = if (answer) ringing?.answer else ringing?.decline
-        if (intent == null) return ToolResult.Failure(FailureReason.NOT_SUPPORTED, "This phone does not allow answering from here")
-        return try {
-            intent.send()
-            ToolResult.Success
-        } catch (_: android.app.PendingIntent.CanceledException) {
-            ToolResult.Failure(FailureReason.NOT_SUPPORTED, "This phone does not allow answering from here")
+        /**
+         * The phone app's button may start its call screen. From Android 14 the sender has to say that is allowed
+         * (`MODE_BACKGROUND_ACTIVITY_START_ALLOWED`); Pitcrew's foreground service has the standing to ask. Older
+         * releases take no such option.
+         */
+        private fun backgroundStartAllowed() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                .toBundle()
+        } else {
+            null
         }
     }
 
@@ -183,7 +205,5 @@ internal class CallToolImpl(
         const val NOTIFICATION_WAIT_MILLIS = 700L
         const val POLL_MILLIS = 100L
         const val MIN_DIGITS = 3
-        const val RING_CHECKS = 5
-        const val RING_CHECK_MILLIS = 200L
     }
 }
