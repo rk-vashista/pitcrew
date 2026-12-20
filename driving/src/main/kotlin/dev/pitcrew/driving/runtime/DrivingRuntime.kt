@@ -177,7 +177,7 @@ internal class DrivingRuntime(
                     accepting = { session.acceptsWake && !WakeGate.testing },
                 ) { event ->
                     PitcrewLog.user(TAG) { "wake: heard \"${event.heard}\", command \"${event.command}\"" }
-                    if (event.command.isNotEmpty()) session.submitText(event.command) else session.onWake(event.preRollSeconds)
+                    if (event.command.isNotEmpty()) session.submitWakeCommand(event.command) else session.onWake(event.preRollSeconds)
                 }
             }
         } finally {

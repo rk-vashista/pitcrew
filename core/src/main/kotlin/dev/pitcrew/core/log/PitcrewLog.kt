@@ -29,6 +29,12 @@ public object PitcrewLog {
     public const val WAKE: String = "PitcrewWake"
     public const val CALLS: String = "PitcrewCalls"
 
+    /** The per-turn debug trace: what was heard, what it was taken for, what was done and said. */
+    public const val TURN: String = "PitcrewTurn"
+
+    /** Taps and entry points of the app (Start, the tile, the trampoline). */
+    public const val UI: String = "PitcrewUi"
+
     private const val PRIORITY_DEBUG = 3
     private const val PRIORITY_INFO = 4
     private const val PRIORITY_WARN = 5

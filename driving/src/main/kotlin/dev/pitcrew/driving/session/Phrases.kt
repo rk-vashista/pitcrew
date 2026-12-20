@@ -52,6 +52,16 @@ internal object Phrases {
 
     fun confirmReply(conversation: String, text: String): String = "Reply to $conversation: '$text'. Send it?"
 
+    /** The yes-or-no question asked before a command the language model alone suggested. */
+    fun confirmAction(intent: dev.pitcrew.core.intent.Intent): String = when (intent) {
+        dev.pitcrew.core.intent.Intent.MediaNext -> "Skip to the next track?"
+        dev.pitcrew.core.intent.Intent.MediaPrevious -> "Go back to the previous track?"
+        dev.pitcrew.core.intent.Intent.Stop -> "Stop driving mode?"
+        dev.pitcrew.core.intent.Intent.AnswerCall -> "Answer the call?"
+        dev.pitcrew.core.intent.Intent.RejectCall -> "Decline the call?"
+        else -> "Do that?"
+    }
+
     fun incomingCall(name: String?, number: String?): String {
         val who = name?.takeIf { it.isNotBlank() } ?: number?.takeIf { it.isNotBlank() }?.let { spellNumber(it) }
         return if (who == null) "Incoming call. Answer?" else "Call from $who. Answer?"

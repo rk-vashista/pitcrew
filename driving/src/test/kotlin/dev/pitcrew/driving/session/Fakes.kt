@@ -222,6 +222,7 @@ internal class FakeMedia : MediaTool {
     override suspend fun next(): ToolResult = result.also { calls += "next" }
     override suspend fun previous(): ToolResult = result.also { calls += "previous" }
     override suspend fun playFromSearch(query: String): ToolResult = result.also { calls += "search:$query" }
+    override suspend fun changeVolume(change: dev.pitcrew.core.intent.VolumeChange): ToolResult = result.also { calls += "volume:$change" }
     override suspend fun nowPlaying(): NowPlaying? = if (playing) NowPlaying("com.spotify", "Spotify", "Song", "Artist") else null
     override suspend fun isPlaying(): Boolean = playing
 }
@@ -238,6 +239,8 @@ internal class FakeCalls : CallTool {
     override suspend fun ringing(): IncomingCall? = ringing
     override suspend fun answer(): ToolResult = answerResult.also { actions += "answer" }
     override suspend fun reject(): ToolResult = ToolResult.Success.also { actions += "reject" }
+    override suspend fun hangUp(): ToolResult = hangUpResult.also { actions += "hangup" }
+    var hangUpResult: ToolResult = ToolResult.Success
 }
 
 internal fun message(
