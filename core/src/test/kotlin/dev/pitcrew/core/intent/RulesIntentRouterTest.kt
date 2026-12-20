@@ -153,6 +153,44 @@ class RulesIntentRouterTest {
     }
 
     @Test
+    fun bareMusicWordsResumeThePlayback() {
+        table(Intent.MediaPlay, plain, "music", "Music.", "some music", "songs", "Songs.", "the music", "my music", "some songs", "tunes", "music please", "some music please", "um, music", "okay music", "okay google music")
+        table(Intent.MediaPlay, playing, "music", "songs")
+    }
+
+    @Test
+    fun volumeUp() = table(
+        Intent.Volume(VolumeChange.UP), plain,
+        "volume up", "Volume up.", "louder", "Louder.", "a bit louder", "make it louder", "make the music louder", "increase volume", "increase the volume",
+        "raise the volume", "turn it up", "turn up the volume", "turn the volume up", "turn the music up", "crank it up", "more volume", "louder please",
+        "okay google volume up", "please turn it up", "turn it up a bit", "sound up", "boost the volume",
+    )
+
+    @Test
+    fun volumeDown() = table(
+        Intent.Volume(VolumeChange.DOWN), plain,
+        "volume down", "Volume down.", "quieter", "Quieter.", "softer", "reduce volume", "Reduce volume.", "reduce the volume", "decrease volume", "lower the volume",
+        "turn it down", "turn down the volume", "turn the volume down", "turn the music down", "make it quieter", "a bit quieter", "less volume",
+        "quieter please", "okay we will reduce volume", "bring it down", "lower", "turn it down a bit",
+    )
+
+    @Test
+    fun muteAndUnmute() {
+        table(Intent.Volume(VolumeChange.MUTE), plain, "mute", "Mute.", "mute it", "mute the volume", "mute the sound", "volume off", "okay google mute")
+        table(Intent.Volume(VolumeChange.UNMUTE), plain, "unmute", "Unmute.", "un mute", "unmute it", "unmute the music", "sound on", "volume back on")
+        // Muting the music itself is still a pause.
+        table(Intent.MediaPause, plain, "mute the music", "mute the song", "mute the radio")
+    }
+
+    @Test
+    fun volumeWordsWithoutAnActionDoNotRoute() {
+        for (phrase in listOf("volume", "the volume", "what's the volume", "up", "down", "turn it", "louder than a bomb", "make it", "quiet")) {
+            val result = router.match(phrase, plain)
+            assertTrue("'$phrase' became ${result.intent} at ${result.confidence}", result.intent !is Intent.Volume || result.confidence < threshold)
+        }
+    }
+
+    @Test
     fun quietPhrasingsPauseTheMusic() {
         // Said with or without music playing: they name the music.
         for (context in listOf(plain, playing)) {
@@ -376,7 +414,10 @@ class RulesIntentRouterTest {
             "what's the weather like", "how far is the airport", "tell me a joke", "tell me about the moon", "who won the match",
             "how are you", "what is the capital of France", "set an alarm for seven", "navigate home", "call Rahul",
             "what's the speed limit here", "is it going to rain", "I like jazz", "how long until we get there", "thank you",
-            "good morning", "what's your name", "I need coffee", "remind me to buy milk", "turn up the volume",
+            "good morning", "what's your name", "I need coffee", "remind me to buy milk",
+            // Volume words in a sentence about something else:
+            "the volume of the sale", "volume one of the series", "turn up at seven", "turn down the offer", "mute my microphone",
+            "lower the price", "up the road", "sound check", "music festival tickets", "music teacher",
         )) assertFallsThrough(phrase)
     }
 

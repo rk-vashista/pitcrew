@@ -50,6 +50,13 @@ public sealed interface Intent {
      */
     public data class MediaPlayQuery(val query: String) : Intent
 
+    /**
+     * Change the music volume: louder, quieter, mute or unmute. The phone's own volume, whichever app plays.
+     *
+     * @property change what to do.
+     */
+    public data class Volume(val change: VolumeChange) : Intent
+
     /** Answer the ringing call. */
     public data object AnswerCall : Intent
 
@@ -74,4 +81,19 @@ public sealed interface Intent {
      * @property text the utterance, unchanged.
      */
     public data class FreeForm(val text: String) : Intent
+}
+
+/** What a [Intent.Volume] request asks for. */
+public enum class VolumeChange {
+    /** One step louder. */
+    UP,
+
+    /** One step quieter. */
+    DOWN,
+
+    /** Silence the music stream without pausing it. */
+    MUTE,
+
+    /** Undo [MUTE]. */
+    UNMUTE,
 }
