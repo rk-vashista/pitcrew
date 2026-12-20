@@ -39,4 +39,44 @@ class WakePhraseTest {
     fun acceptsLettersOfOtherAlphabets() {
         assertTrue(WakePhrase.isValid("Hé Équipe"))
     }
+
+    @Test
+    fun otherAssistantsHotwordsAreReserved() {
+        listOf(
+            "ok google", "Okay Google", "OK, Google!", "o.k. google", "Hey Google", "hey siri", "Siri", "alexa", "Hey Alexa",
+            "hey bixby", "Hi Bixby", "hey cortana", "Hey Meta", "ok meta", "hello alexa",
+        ).forEach { assertNotNull("$it should be reserved", WakePhrase.reservedBy(it)) }
+        assertEquals("Google Assistant", WakePhrase.reservedBy("Ok Google"))
+    }
+
+    @Test
+    fun ordinaryPhrasesAreNotReserved() {
+        listOf("Hey Pitcrew", "OK Crew", "Hey Copilot", "Hey Google Maps", "okay moving music", "Hey Alexander", "Hey Metal", "Computer wake up")
+            .forEach { assertNull("$it should be free", WakePhrase.reservedBy(it)) }
+    }
+
+    @Test
+    fun aReservedPhraseStaysValidSoAnOldSettingCanLoadAndBeExplained() {
+        assertTrue(WakePhrase.isValid("Ok Google"))
+        assertNull(WakePhrase.problem("Ok Google"))
+        assertNotNull(WakePhrase.choiceProblem("Ok Google"))
+    }
+
+    @Test
+    fun theChoiceProblemExplainsWhyAndSuggestsAlternatives() {
+        val text = WakePhrase.choiceProblem("ok google")!!
+        assertTrue(text, text.contains("Google Assistant"))
+        WakePhrase.Suggestions.forEach { assertTrue(text, text.contains(it)) }
+        assertNull(WakePhrase.choiceProblem("Hey Pitcrew"))
+        // The ordinary problems still come first.
+        assertEquals(WakePhrase.problem("hey"), WakePhrase.choiceProblem("hey"))
+    }
+
+    @Test
+    fun theSuggestionsAreAllUsable() {
+        WakePhrase.Suggestions.forEach {
+            assertTrue(it, WakePhrase.isValid(it))
+            assertNull(it, WakePhrase.reservedBy(it))
+        }
+    }
 }

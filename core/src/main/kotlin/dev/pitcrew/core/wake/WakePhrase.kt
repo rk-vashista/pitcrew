@@ -39,6 +39,61 @@ public object WakePhrase {
         }
     }
 
+    /**
+     * The assistant whose own hotword [text] is, or null. Another assistant's hotword cannot be Pitcrew's: the phone
+     * (or the speaker next to it) answers it before Pitcrew does, and it fires the other assistant by mistake. It
+     * stays a [isValid] phrase on purpose: a phrase saved before this check existed must still load, so it can be
+     * explained and changed, never silently replaced. Only choosing one in Settings is refused, see [choiceProblem].
+     */
+    public fun reservedBy(text: String): String? {
+        val spoken = canonicalWords(text)
+        if (spoken.isEmpty()) return null
+        RESERVED.firstOrNull { it.words == spoken }?.let { return it.owner }
+        // "Ok Meta", "Hello Alexa": a greeting plus another assistant's name is that assistant's hotword in spirit.
+        if (spoken.size == 2 && spoken[0] in GREETINGS) NAMES[spoken[1]]?.let { return it }
+        return null
+    }
+
+    /**
+     * Why [text] cannot be chosen as the wake phrase in Settings, or null: everything [problem] says, and also that it is
+     * another assistant's hotword. The text is meant for the user and says what to try instead.
+     */
+    public fun choiceProblem(text: String): String? {
+        problem(text)?.let { return it }
+        val owner = reservedBy(text) ?: return null
+        return "“${normalize(text)}” already wakes $owner on this phone, so it would start $owner instead of Pitcrew. " +
+            "Try ${Suggestions.joinToString(", ") { "“$it”" }}, or a short phrase of your own."
+    }
+
+    /** Lowercase words without punctuation, with every spelling of "ok" folded together: "O.K. Google" is `[ok, google]`. */
+    private fun canonicalWords(text: String): List<String> {
+        val dotted = text.lowercase().replace(Regex("""\bo\.?\s?k\.?(?=\W|$)"""), "ok")
+        val words = dotted.replace(Regex("""[^\p{L}\s]"""), " ").split(WHITESPACE).filter { it.isNotEmpty() }
+        return words.map { if (it == "okay" || it == "okey") "ok" else it }
+    }
+
+    private class Reserved(val words: List<String>, val owner: String)
+
+    private val RESERVED = listOf(
+        Reserved(listOf("ok", "google"), "Google Assistant"),
+        Reserved(listOf("hey", "google"), "Google Assistant"),
+        Reserved(listOf("hey", "siri"), "Siri"),
+        Reserved(listOf("siri"), "Siri"),
+        Reserved(listOf("alexa"), "Alexa"),
+        Reserved(listOf("hey", "alexa"), "Alexa"),
+        Reserved(listOf("hey", "bixby"), "Bixby"),
+        Reserved(listOf("hi", "bixby"), "Bixby"),
+        Reserved(listOf("hey", "cortana"), "Cortana"),
+        Reserved(listOf("hey", "meta"), "Meta AI"),
+    )
+
+    private val GREETINGS = setOf("ok", "hey", "hi", "hello")
+
+    private val NAMES = mapOf(
+        "google" to "Google Assistant", "siri" to "Siri", "alexa" to "Alexa", "bixby" to "Bixby",
+        "cortana" to "Cortana", "meta" to "Meta AI",
+    )
+
     /** True when [text] is 2 to 5 words of letters only, already in [normalize]d form. */
     public fun isValid(text: String): Boolean = problem(text) == null && text == normalize(text)
 
