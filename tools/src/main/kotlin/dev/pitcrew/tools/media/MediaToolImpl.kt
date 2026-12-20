@@ -8,6 +8,8 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Bundle
 import android.view.KeyEvent
+import dev.pitcrew.core.intent.VolumeChange
+import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.core.tools.FailureReason
 import dev.pitcrew.core.tools.MediaKeyGate
 import dev.pitcrew.core.tools.MediaTool
@@ -118,6 +120,10 @@ internal class MediaToolImpl(private val context: Context, private val hasAccess
         return ToolResult.Failure(FailureReason.FAILED, "Nothing started playing.")
     }
 
+    private val volume = VolumeControl(AndroidVolumePort(audio), log = { PitcrewLog.i(PitcrewLog.MEDIA, it) })
+
+    override suspend fun changeVolume(change: VolumeChange): ToolResult = volume.change(change)
+
     override suspend fun nowPlaying(): NowPlaying? {
         val controller = (lookup() as? Lookup.Found)?.controller ?: return null
         val meta = controller.metadata
@@ -178,5 +184,27 @@ internal class ControllerPort(private val controller: MediaController, override 
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
         true
+    }
+}
+
+/** [VolumePort] over the music stream of the phone's [AudioManager]. */
+internal class AndroidVolumePort(private val audio: AudioManager) : VolumePort {
+    override fun level(): Int = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+
+    override fun max(): Int = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+
+    override fun isMuted(): Boolean = audio.isStreamMute(AudioManager.STREAM_MUSIC)
+
+    override fun isFixed(): Boolean = audio.isVolumeFixed
+
+    override fun adjust(change: VolumeChange) {
+        val direction = when (change) {
+            VolumeChange.UP -> AudioManager.ADJUST_RAISE
+            VolumeChange.DOWN -> AudioManager.ADJUST_LOWER
+            VolumeChange.MUTE -> AudioManager.ADJUST_MUTE
+            VolumeChange.UNMUTE -> AudioManager.ADJUST_UNMUTE
+        }
+        // The system volume panel shows the new level, which is the feedback a driver glancing at the phone expects.
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
     }
 }
