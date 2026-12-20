@@ -55,10 +55,11 @@ internal fun WakePhraseRow(
     modifier: Modifier = Modifier,
 ) {
     var draft by rememberSaveable(phrase) { mutableStateOf(phrase) }
-    val problem = WakePhrase.problem(draft)
+    // Choosing another assistant's hotword is refused with the reason. A saved one is shown the same way, so it can be changed.
+    val problem = WakePhrase.choiceProblem(draft)
     fun commit() {
         val tidy = WakePhrase.normalize(draft)
-        if (WakePhrase.isValid(tidy)) onCommit(tidy)
+        if (WakePhrase.choiceProblem(tidy) == null) onCommit(tidy)
     }
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = Spacing.M, vertical = Spacing.S),

@@ -14,6 +14,7 @@ import dev.pitcrew.core.assistant.CrewStatus
 import dev.pitcrew.core.assistant.DrivingController
 import dev.pitcrew.core.assistant.PendingAction
 import dev.pitcrew.core.assistant.Turn
+import dev.pitcrew.core.settings.PitcrewSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,23 +55,34 @@ class DriveViewModelTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule()
 
-    private class Rig(val viewModel: DriveViewModel, val session: RecordingSession, val controller: RecordingController, val checker: FakePermissionChecker)
+    private class Rig(
+        val viewModel: DriveViewModel,
+        val session: RecordingSession,
+        val controller: RecordingController,
+        val checker: FakePermissionChecker,
+        val store: InMemorySettingsStore,
+    )
 
-    private fun TestScope.rig(granted: Set<AppPermission> = AppPermission.entries.toSet(), mediaPlaying: suspend () -> Boolean = { false }): Rig {
+    private fun TestScope.rig(
+        granted: Set<AppPermission> = AppPermission.entries.toSet(),
+        mediaPlaying: suspend () -> Boolean = { false },
+        initial: PitcrewSettings = PitcrewSettings(),
+    ): Rig {
         val session = RecordingSession()
         val controller = RecordingController(session)
         val checker = FakePermissionChecker(granted)
+        val store = InMemorySettingsStore(initial)
         val viewModel = DriveViewModel(
             controller = controller,
             models = FakeModelRepository(SampleStarterStates, SampleDevice, scope = backgroundScope),
-            settings = InMemorySettingsStore(),
+            settings = store,
             permissions = permissionsRepository(checker, backgroundScope),
             isMediaPlaying = mediaPlaying,
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         backgroundScope.launch { viewModel.micLevel.collect {} }
         runCurrent()
-        return Rig(viewModel, session, controller, checker)
+        return Rig(viewModel, session, controller, checker, store)
     }
 
     @Test
@@ -183,5 +195,24 @@ class DriveViewModelTest {
         runCurrent()
 
         assertEquals(listOf("text:read my messages"), rig.session.calls)
+    }
+
+    @Test
+    fun `a saved wake phrase that is another assistant's hotword shows a banner once, and the phrase is not touched`() = runTest {
+        val rig = rig(initial = PitcrewSettings(wakePhrase = "Ok Google"))
+        assertEquals("Ok Google", rig.viewModel.uiState.value.reservedPhrase)
+
+        rig.viewModel.dismissReservedNotice()
+        runCurrent()
+
+        assertNull(rig.viewModel.uiState.value.reservedPhrase)
+        assertEquals("Ok Google", rig.store.settings.value.wakePhrase)
+        assertTrue(rig.store.settings.value.reservedPhraseNoticeSeen)
+    }
+
+    @Test
+    fun `an ordinary wake phrase shows no banner`() = runTest {
+        val rig = rig(initial = PitcrewSettings(wakePhrase = "Hey Pitcrew"))
+        assertNull(rig.viewModel.uiState.value.reservedPhrase)
     }
 }

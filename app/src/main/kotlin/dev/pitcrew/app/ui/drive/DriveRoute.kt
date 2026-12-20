@@ -21,7 +21,7 @@ import dev.pitcrew.app.ui.permission.rememberPermissionActions
  * keeps the screen on while driving, and sends each warning's "fix" to the right place.
  */
 @Composable
-fun DriveRoute(viewModel: DriveViewModel, onOpenCrew: () -> Unit, modifier: Modifier = Modifier) {
+fun DriveRoute(viewModel: DriveViewModel, onOpenCrew: () -> Unit, onOpenSettings: () -> Unit = {}, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val level = viewModel.micLevel.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -46,7 +46,7 @@ fun DriveRoute(viewModel: DriveViewModel, onOpenCrew: () -> Unit, modifier: Modi
         onDispose { view.keepScreenOn = false }
     }
 
-    val actions = remember(viewModel, permissions, context, micAllowed, onOpenCrew) {
+    val actions = remember(viewModel, permissions, context, micAllowed, onOpenCrew, onOpenSettings) {
         DriveActions(
             onStart = {
                 if (micAllowed) {
@@ -64,6 +64,8 @@ fun DriveRoute(viewModel: DriveViewModel, onOpenCrew: () -> Unit, modifier: Modi
             onQuickAction = viewModel::quickAction,
             onDismissError = viewModel::dismissError,
             onOpenCrew = onOpenCrew,
+            onChangePhrase = onOpenSettings,
+            onDismissReservedNotice = viewModel::dismissReservedNotice,
             onFixWarning = { warning ->
                 when (warning) {
                     DriveWarning.MicrophoneOff -> permissions.request(AppPermission.Microphone)

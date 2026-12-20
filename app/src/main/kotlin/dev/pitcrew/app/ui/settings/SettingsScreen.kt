@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -62,6 +65,8 @@ class SettingsActions(
     val onUseThinker: (Boolean) -> Unit,
     val onAddCar: (CarDevice) -> Unit,
     val onRemoveCar: (String) -> Unit,
+    /** Turns one car device's microphone on or off for commands, by address. */
+    val onCarMicrophone: (String, Boolean) -> Unit,
     val onPromptOnConnect: (Boolean) -> Unit,
     val onStopOnDisconnect: (Boolean) -> Unit,
     val onFixPermission: (AppPermission) -> Unit,
@@ -77,7 +82,7 @@ class SettingsActions(
     val onDismissWakeTest: () -> Unit = {},
 ) {
     companion object {
-        val None = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val None = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -155,6 +160,7 @@ fun SettingsScreen(state: SettingsUiState, versionName: String, actions: Setting
                     bluetoothGranted = state.permissions.isGranted(AppPermission.Bluetooth),
                     onAdd = actions.onAddCar,
                     onRemove = actions.onRemoveCar,
+                    onMicrophone = actions.onCarMicrophone,
                     onFixBluetooth = { actions.onFixPermission(AppPermission.Bluetooth) },
                 )
                 SwitchRow(stringResource(R.string.setting_car_prompt), stringResource(R.string.setting_car_prompt_summary), settings.promptOnCarConnect, actions.onPromptOnConnect)
@@ -224,6 +230,7 @@ private fun CarDevicesRow(
     bluetoothGranted: Boolean,
     onAdd: (CarDevice) -> Unit,
     onRemove: (String) -> Unit,
+    onMicrophone: (String, Boolean) -> Unit,
     onFixBluetooth: () -> Unit,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -239,6 +246,25 @@ private fun CarDevicesRow(
                 IconButton(onClick = { onRemove(device.address) }) {
                     Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.setting_car_remove, device.name))
                 }
+            }
+            val micDescription = stringResource(R.string.setting_car_microphone_cd, device.name)
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Spacing.L),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.setting_car_microphone), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.setting_car_microphone_summary),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = device.useMicrophone,
+                    onCheckedChange = { onMicrophone(device.address, it) },
+                    modifier = Modifier.semantics { contentDescription = micDescription },
+                )
             }
         }
         SecondaryButton(

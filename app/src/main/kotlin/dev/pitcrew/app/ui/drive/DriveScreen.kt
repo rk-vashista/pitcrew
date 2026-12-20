@@ -57,6 +57,10 @@ class DriveActions(
     val onDismissError: () -> Unit,
     val onOpenCrew: () -> Unit,
     val onFixWarning: (DriveWarning) -> Unit,
+    /** Opens Settings, where the wake phrase is changed. */
+    val onChangePhrase: () -> Unit = {},
+    /** Hides the reserved wake phrase banner for good. */
+    val onDismissReservedNotice: () -> Unit = {},
 ) {
     companion object {
         val None = DriveActions({}, {}, {}, {}, {}, {}, {}, {}, {})
@@ -91,6 +95,7 @@ private fun DriveContent(state: DriveUiState, level: () -> Float, actions: Drive
     Column(modifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         DriveHeader(state.active, onStop = actions.onStop)
         state.warning?.let { WarningBanner(it, onFix = { actions.onFixWarning(it) }) }
+        state.reservedPhrase?.let { ReservedPhraseBanner(it, onChange = actions.onChangePhrase, onDismiss = actions.onDismissReservedNotice) }
         CrewChips(state.crew, onClick = actions.onOpenCrew)
         val orbModifier = if (fillHeight) Modifier.weight(1f).fillMaxWidth() else Modifier.height(CompactOrbSize).fillMaxWidth()
         BoxWithConstraints(modifier = orbModifier, contentAlignment = Alignment.Center) {

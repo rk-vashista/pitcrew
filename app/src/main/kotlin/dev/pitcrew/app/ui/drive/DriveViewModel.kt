@@ -11,6 +11,7 @@ import dev.pitcrew.core.assistant.AssistantState
 import dev.pitcrew.core.assistant.DrivingController
 import dev.pitcrew.core.assistant.LoadState
 import dev.pitcrew.core.settings.SettingsStore
+import dev.pitcrew.core.wake.WakePhrase
 import dev.pitcrew.models.ModelRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +30,7 @@ private const val STOP_TIMEOUT_MILLIS = 5_000L
 class DriveViewModel(
     private val controller: DrivingController,
     models: ModelRepository,
-    settings: SettingsStore,
+    private val settings: SettingsStore,
     private val permissions: PermissionsRepository,
     /** Whether music is playing right now, so the Music quick action can say "pause" or "play". */
     private val isMediaPlaying: suspend () -> Boolean = { false },
@@ -43,21 +44,22 @@ class DriveViewModel(
         phase,
         session.transcript,
         session.crewStatus,
-        combine(models.models, settings.settings.map { it.wakeWordEnabled to it.wakePhrase }.distinctUntilChanged(), permissions.state, ::Triple),
+        combine(models.models, settings.settings.map { WakeInfo(it.wakeWordEnabled, it.wakePhrase, it.reservedPhraseNoticeSeen) }.distinctUntilChanged(), permissions.state, ::Triple),
     ) { active, phase, transcript, crewStatus, (catalogue, wake, granted) ->
         val chips = crewChips(active, crewStatus, catalogue)
         val crewLoading = active && listOf(crewStatus.listener, crewStatus.thinker, crewStatus.voice).any { it.state == LoadState.LOADING }
         val confirming = (phase as? SessionPhase.Confirming)?.confirmation
         DriveUiState(
             active = active,
-            visual = voiceVisualOf(active, phase, crewLoading, wake.first),
+            visual = voiceVisualOf(active, phase, crewLoading, wake.enabled),
             turns = if (active) recentTurns(transcript) else emptyList(),
             confirmation = confirming.takeIf { active },
             // Shown even when not driving: a start that failed leaves the session off, and the reason is the point.
             error = (phase as? SessionPhase.Failed)?.error,
             crew = chips,
             warning = driveWarning(granted, chips),
-            wakePhrase = wake.second,
+            wakePhrase = wake.phrase,
+            reservedPhrase = wake.phrase.takeIf { !wake.noticeSeen && WakePhrase.reservedBy(it) != null },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DriveUiState())
 
@@ -65,6 +67,11 @@ class DriveViewModel(
     val micLevel: StateFlow<Float> = session.state
         .map { (it as? AssistantState.Listening)?.level ?: 0f }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), 0f)
+
+    /** Hides the "your wake phrase is another assistant's" banner for good. The phrase itself is left as it is. */
+    fun dismissReservedNotice() {
+        viewModelScope.launch { settings.update { it.copy(reservedPhraseNoticeSeen = true) } }
+    }
 
     fun refreshPermissions() = permissions.refresh()
 
@@ -100,3 +107,6 @@ class DriveViewModel(
         }
     }
 }
+
+/** The parts of the settings the Drive screen reacts to. */
+private data class WakeInfo(val enabled: Boolean, val phrase: String, val noticeSeen: Boolean)

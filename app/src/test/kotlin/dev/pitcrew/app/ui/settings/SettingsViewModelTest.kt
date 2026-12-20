@@ -239,4 +239,55 @@ class SettingsViewModelTest {
         assertEquals(1.3f, rig.settings.speechRate)
         assertEquals(setOf(mazda), rig.settings.carDevices)
     }
+
+    @Test
+    fun `another assistant's hotword is refused and the saved phrase is left alone`() = runTest {
+        val rig = rig(initial = PitcrewSettings(wakePhrase = "Ok Google"))
+
+        listOf("Ok Google", "okay google", "Hey Siri", "Hey Alexa", "hi bixby", "Hey Meta").forEach {
+            assertFalse(it, rig.viewModel.setWakePhrase(it))
+        }
+        runCurrent()
+
+        // Nothing was replaced, not even the reserved phrase that was already saved: the user decides.
+        assertEquals("Ok Google", rig.settings.wakePhrase)
+        assertTrue(rig.viewModel.setWakePhrase("Hey Pitcrew"))
+        runCurrent()
+        assertEquals("Hey Pitcrew", rig.settings.wakePhrase)
+    }
+
+    @Test
+    fun `testing a reserved draft listens for the saved phrase instead and does not save the draft`() = runTest {
+        val tester = FakeWakeTester(WakeTestResult.Heard("hey pit crew", matched = true, score = 0.9f))
+        val rig = rig(initial = PitcrewSettings(wakePhrase = "Hey Pitcrew"), tester = tester)
+
+        rig.viewModel.testWakePhrase("Hey Google")
+        runCurrent()
+
+        assertEquals("Hey Pitcrew", rig.settings.wakePhrase)
+        assertEquals("Hey Pitcrew", tester.asked.single().first)
+    }
+
+    @Test
+    fun `a car device's microphone is switched by address and leaves the others alone`() = runTest {
+        val rig = rig(initial = PitcrewSettings(carDevices = setOf(mazda.copy(useMicrophone = true), buds)))
+
+        rig.viewModel.setCarMicrophone("CC:DD", true)
+        rig.viewModel.setCarMicrophone("AA:BB", false)
+        runCurrent()
+
+        assertEquals(mapOf("AA:BB" to false, "CC:DD" to true), rig.settings.carDevices.associate { it.address to it.useMicrophone })
+        assertEquals(setOf("Mazda", "Buds"), rig.settings.carDevices.map { it.name }.toSet())
+    }
+
+    @Test
+    fun `a car added from the paired list keeps the microphone choice it was found with`() = runTest {
+        val rig = rig()
+        rig.viewModel.addCar(CarDevice("EE:FF", "Grand I10 Sportz", useMicrophone = true))
+        rig.viewModel.addCar(buds)
+        runCurrent()
+
+        assertEquals(true, rig.settings.carDevices.single { it.address == "EE:FF" }.useMicrophone)
+        assertEquals(false, rig.settings.carDevices.single { it.address == "CC:DD" }.useMicrophone)
+    }
 }

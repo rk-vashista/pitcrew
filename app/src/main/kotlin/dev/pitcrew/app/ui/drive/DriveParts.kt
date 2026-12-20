@@ -131,6 +131,37 @@ internal fun WarningBanner(warning: DriveWarning, onFix: () -> Unit, modifier: M
     }
 }
 
+/** The saved wake phrase is another assistant's hotword: say so once, and offer to change it. Never changes it itself. */
+@Composable
+internal fun ReservedPhraseBanner(phrase: String, onChange: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = PitcrewTheme.colors.warning.copy(alpha = 0.14f)) {
+        Column(modifier = Modifier.padding(start = Spacing.M, top = Spacing.Xs, bottom = Spacing.Xxs, end = Spacing.Xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.S)) {
+                Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = PitcrewTheme.colors.warning, modifier = Modifier.size(24.dp))
+                Text(
+                    text = stringResource(R.string.notice_reserved_phrase, phrase),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                listOf(R.string.notice_reserved_dismiss to onDismiss, R.string.notice_reserved_change to onChange).forEach { (label, click) ->
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = TouchTarget.Driving)
+                            .clickable(role = Role.Button, onClick = click)
+                            .padding(horizontal = Spacing.S),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(label), style = MaterialTheme.typography.titleMedium, color = PitcrewTheme.colors.warning)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Listener, thinker and voice, each with its model and how ready it is. Tapping any opens Crew. */
 @Composable
 internal fun CrewChips(chips: List<CrewChip>, onClick: () -> Unit, modifier: Modifier = Modifier) {

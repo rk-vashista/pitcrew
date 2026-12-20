@@ -55,6 +55,11 @@ data class DriveUiState(
     val warning: DriveWarning? = null,
     /** The wake phrase the idle caption tells the user to say. */
     val wakePhrase: String = WakePhrase.DEFAULT,
+    /**
+     * The saved wake phrase when it is another assistant's hotword and the user has not dismissed the notice, else null.
+     * The phrase is never changed for them; the banner explains and offers to change it.
+     */
+    val reservedPhrase: String? = null,
 )
 
 /**

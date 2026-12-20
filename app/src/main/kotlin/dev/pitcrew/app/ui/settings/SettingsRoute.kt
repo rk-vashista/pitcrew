@@ -40,6 +40,7 @@ fun SettingsRoute(
             onUseThinker = viewModel::setUseThinker,
             onAddCar = viewModel::addCar,
             onRemoveCar = viewModel::removeCar,
+            onCarMicrophone = viewModel::setCarMicrophone,
             onPromptOnConnect = viewModel::setPromptOnCarConnect,
             onStopOnDisconnect = viewModel::setStopOnCarDisconnect,
             onFixPermission = permissions::request,

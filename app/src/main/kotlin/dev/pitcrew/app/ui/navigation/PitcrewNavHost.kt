@@ -102,7 +102,11 @@ fun PitcrewNavHost(container: AppContainer, modifier: Modifier = Modifier) {
         ) {
             composable(Destination.Drive.route) {
                 val viewModel: DriveViewModel = viewModel(factory = DriveViewModel.factory(container))
-                DriveRoute(viewModel, onOpenCrew = { navController.navigateTopLevel(Destination.Crew) })
+                DriveRoute(
+                    viewModel,
+                    onOpenCrew = { navController.navigateTopLevel(Destination.Crew) },
+                    onOpenSettings = { navController.navigateTopLevel(Destination.Settings) },
+                )
             }
             composable(Destination.Crew.route) {
                 val viewModel: ModelsViewModel = viewModel(factory = ModelsViewModel.factory(container.modelRepository))

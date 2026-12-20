@@ -100,7 +100,8 @@ class SettingsViewModel(
      */
     fun setWakePhrase(text: String): Boolean {
         val phrase = WakePhrase.normalize(text)
-        if (!WakePhrase.isValid(phrase)) return false
+        // Another assistant's hotword is refused here, and only here: a phrase saved earlier is explained, never replaced.
+        if (WakePhrase.choiceProblem(phrase) != null) return false
         edit { it.copy(wakePhrase = phrase) }
         return true
     }
@@ -112,7 +113,7 @@ class SettingsViewModel(
      */
     fun testWakePhrase(draft: String) {
         setWakePhrase(draft)
-        val phrase = WakePhrase.normalize(draft).takeIf(WakePhrase::isValid) ?: uiState.value.settings.wakePhrase
+        val phrase = WakePhrase.normalize(draft).takeIf { WakePhrase.choiceProblem(it) == null } ?: uiState.value.settings.wakePhrase
         testJob?.cancel()
         testJob = viewModelScope.launch {
             wakeTest.value = WakeTestUi.Listening
@@ -149,8 +150,16 @@ class SettingsViewModel(
 
     fun setUseThinker(enabled: Boolean) = edit { it.copy(useThinker = enabled) }
 
+    /** Saves [device] as a car, with its microphone on or off as the caller found it (on for a real car kit). */
     fun addCar(device: CarDevice) = edit { settings ->
         if (settings.carDevices.any { it.address == device.address }) settings else settings.copy(carDevices = settings.carDevices + device)
+    }
+
+    /** Turns the use of one car device's microphone for commands on or off. Devices are matched by address. */
+    fun setCarMicrophone(address: String, enabled: Boolean) = edit { settings ->
+        settings.copy(
+            carDevices = settings.carDevices.mapTo(mutableSetOf()) { if (it.address == address) it.copy(useMicrophone = enabled) else it },
+        )
     }
 
     fun removeCar(address: String) = edit { settings ->

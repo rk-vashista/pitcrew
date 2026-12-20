@@ -202,6 +202,9 @@
     <string name="warning_fix_mic">Allow</string>
     <string name="warning_fix_crew">Open Crew</string>
     <string name="warning_fix_access">Fix</string>
+    <string name="notice_reserved_phrase">“%1$s” also wakes another assistant on this phone, so it may start that one instead of Pitcrew. Pick another phrase, such as “Hey Pitcrew”.</string>
+    <string name="notice_reserved_change">Change</string>
+    <string name="notice_reserved_dismiss">Dismiss</string>
 
     <!-- Crew -->
     <string name="crew_subtitle">Swap any crew member. All of them run on this phone.</string>
@@ -325,6 +328,9 @@
     <string name="setting_car_none">No car chosen yet.</string>
     <string name="setting_car_add">Add a car</string>
     <string name="setting_car_remove">Remove %1$s</string>
+    <string name="setting_car_microphone">Use this device’s microphone</string>
+    <string name="setting_car_microphone_summary">On for a car kit. Leave it off for earbuds and speakers, whose microphone clips your first words.</string>
+    <string name="setting_car_microphone_cd">Use the microphone of %1$s</string>
     <string name="setting_car_prompt">Offer to start when the car connects</string>
     <string name="setting_car_prompt_summary">Posts a “Start driving” notification. It never starts the microphone by itself.</string>
     <string name="setting_car_stop">End the drive when the car disconnects</string>
