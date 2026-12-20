@@ -132,7 +132,10 @@ small, and none of them throws for expected problems:
 - `MediaTool` has `play`, `pause`, `next`, `previous`, `nowPlaying`, `isPlaying`, plus
   `playFromSearch(query)` for `Intent.MediaPlayQuery`.
 - `CallTool` has `ringing()`, `answer()` and `reject()`, plus a `ringingChanges` flow for announcing a
-  call the moment it starts.
+  call the moment it starts and a `phases` flow (`CallPhase` IDLE, RINGING, OFFHOOK). `answer()` and `reject()` try
+  the platform's own call, then the dialer notification's Answer or Decline button, and check the call state after each
+  (off hook, or no longer ringing, within 1.5 s). While a call is off hook the session says and listens to nothing, the
+  runtime closes the microphone, and the wake phrase is paused until the phone is idle again.
 - `ToolAvailability.missing: StateFlow<Set<Requirement>>` lists what the user still has to grant:
   `NOTIFICATION_ACCESS`, `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`, `READ_CONTACTS`. Each `Tool` also
   declares `requires`. The permission checklist in onboarding and Settings is driven from this flow.
@@ -322,7 +325,12 @@ it.
 | `stopOnCarDisconnect` | `true` | End the session when the car disconnects | Decide whether to stop the session |
 | `onboardingComplete` | `false` | First-run setup is finished | Nothing required. `app` uses it to choose the start screen |
 
-`CarDevice.address` is the identity of a device and `name` is only for display. Adding a field means
+`CarDevice.address` is the identity of a device and `name` is only for display. `CarDevice.useMicrophone` (default
+false) says the car's Bluetooth microphone is used for commands while it is connected; it is stored apart from the
+device list (`car_devices_mic`, a set of addresses), and a first-run migration turns it on for saved devices that are
+real car kits (`CarKit`). `PitcrewSettings.reservedPhraseNoticeSeen` records that the Drive banner about a reserved wake
+phrase was dismissed. Another assistant's hotword (`WakePhrase.reservedBy`) is refused only when chosen in Settings; a
+saved one still loads. Adding a field means
 adding it to `PitcrewSettings` with a default and to the settings codec in `driving`, which keeps old
 installs working.
 
@@ -331,6 +339,8 @@ installs working.
 - `core` stays pure JVM. No `android.*` imports there.
 - Flows are `StateFlow` where the UI needs the latest value, and nothing the UI collects may require
   a particular dispatcher.
+- A debuggable build also mirrors `PitcrewLog` to a rotating file (2 MB x 2) in `getExternalFilesDir("debug-log")`;
+  `adb shell am broadcast -a dev.pitcrew.debug.LOGPATH` prints where. A caller's number or name goes through `Redact`.
 - No `PendingAction`, `Turn` or `IncomingMessage` text is written to logs in release builds. Message
   contents are private. Log sizes and timings only.
 - Spoken text is short: the UI shows at most 120 characters (see `DESIGN.md`), so the session should
