@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
  * @property preRollSeconds how much audio to take from before the capture starts so that a command begun
  *   while the phrase was still being recognised is not cut. It starts after the phrase.
  * @property decodeMillis how long the wake model took on the burst, and any re-transcription.
+ * @property audio the burst the phrase and the command were heard in, 16 kHz mono, for the debug recorder. Never kept or written in a release build.
  */
 public data class WakeEvent(
     val heard: String,
@@ -31,7 +32,14 @@ public data class WakeEvent(
     val command: String,
     val preRollSeconds: Float,
     val decodeMillis: Long,
-)
+    val audio: FloatArray? = null,
+) {
+    // The audio is not part of what makes two events equal.
+    override fun equals(other: Any?): Boolean = other is WakeEvent && heard == other.heard && score == other.score && command == other.command &&
+        preRollSeconds == other.preRollSeconds && decodeMillis == other.decodeMillis
+
+    override fun hashCode(): Int = listOf(heard, score, command, preRollSeconds, decodeMillis).hashCode()
+}
 
 /** Tuning for [WakeListener]. Durations in seconds. */
 public data class WakeListenerConfig(
@@ -356,7 +364,7 @@ public class WakeListener internal constructor(
             "wake phrase heard (score ${"%.2f".format(match.score)} vs threshold ${"%.2f".format(matcher.acceptanceThreshold)}, " +
                 "command ${command.length} characters, $took ms)",
         )
-        onWake(WakeEvent(heard, match.score, command, preRoll, took))
+        onWake(WakeEvent(heard, match.score, command, preRoll, took, audio))
     }
 
     private fun hasWords(text: String): Boolean = text.count { it.isLetter() } >= 2

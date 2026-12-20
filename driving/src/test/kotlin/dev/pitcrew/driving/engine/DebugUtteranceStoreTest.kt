@@ -19,13 +19,17 @@ class DebugUtteranceStoreTest {
     @After
     fun tearDown() {
         dir.deleteRecursively()
+        evalDir.deleteRecursively()
     }
+
+    private val evalDir = File.createTempFile("eval", "").also { it.delete(); it.mkdirs() }
 
     private fun store(enabled: Boolean = true, keep: Int = 5, directory: File? = dir) = DebugUtteranceStore(
         directory = { directory },
         enabled = { enabled },
         scope = CoroutineScope(Dispatchers.Unconfined + Job()),
         keep = keep,
+        evalRoot = { evalDir },
     )
 
     private fun pcm(seconds: Float) = FloatArray((seconds * 16_000).toInt()) { 0.25f }
@@ -101,5 +105,73 @@ class DebugUtteranceStoreTest {
         val s = store(directory = null)
         assertNull(s.write(pcm(1f), "x", 1))
         assertFalse(s.latest().isNotEmpty())
+    }
+
+    @Test
+    fun theRollingFolderKeepsSixtyByDefaultAndIsConfigurable() {
+        assertEquals(60, DebugUtteranceStore.KEEP)
+        val s = DebugUtteranceStore(directory = { dir }, enabled = { true }, scope = CoroutineScope(Dispatchers.Unconfined + Job()))
+        repeat(65) { s.write(pcm(0.1f), "command $it", timestamp = 1_000L * it) }
+        assertEquals(60, s.latest().size)
+        assertEquals("command 64", s.latest().first().second)
+
+        s.keep = 10
+        s.write(pcm(0.1f), "command 65", timestamp = 66_000)
+        assertEquals(10, s.latest().size)
+    }
+
+    @Test
+    fun aNoteIsAddedBesideTheLastUtterance() {
+        val s = store()
+        s.record(pcm(1f), "pause")
+        s.annotate("turn 1: routed MediaPause (RULES, 0.95)")
+        s.annotate("turn 1: say \"Paused.\"")
+
+        val txt = File(dir, s.latest().single().first.nameWithoutExtension + ".txt").readLines()
+        assertEquals("pause", txt.first())
+        assertEquals(listOf("turn 1: routed MediaPause (RULES, 0.95)", "turn 1: say \"Paused.\""), txt.takeLast(2))
+    }
+
+    @Test
+    fun aRecordingSessionNumbersEveryUtteranceAndNeverPrunes() {
+        val s = store(keep = 2)
+        val folder = s.startEval("script one")!!
+        assertEquals("script_one", folder.name)
+        assertTrue(s.evaluating)
+
+        repeat(7) { s.record(pcm(0.3f), "line $it") }
+        s.annotate("turn 7: routed MediaNext (RULES, 0.95)")
+        s.mark("script line 8: say decline")
+        s.record(pcm(0.3f), "")
+
+        val result = s.stopEval()!!
+        assertEquals(8, result.count)
+        assertFalse(s.evaluating)
+        assertEquals((1..8).map { "%03d".format(it) }, folder.listFiles { f -> f.extension == "wav" }!!.map { it.nameWithoutExtension }.sorted())
+        assertEquals("line 0", File(folder, "001.txt").readLines().first())
+        assertTrue(File(folder, "007.txt").readText().contains("turn 7: routed MediaNext"))
+        assertTrue(File(folder, "008.txt").readText().startsWith("(nothing recognized)"))
+        val index = File(folder, "index.tsv").readLines()
+        assertEquals(9, index.size)
+        assertTrue(index[0].startsWith("1\t") && index[0].endsWith("\tline 0"))
+        assertTrue("the mark sits between the utterances: ${index[7]}", index[7].startsWith("MARK\t") && index[7].endsWith("script line 8: say decline"))
+        assertTrue("the rolling folder was left alone", dir.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun afterTheSessionTheRollingFolderIsUsedAgain() {
+        val s = store()
+        s.startEval(null)
+        s.record(pcm(0.2f), "in the session")
+        s.stopEval()
+        s.record(pcm(0.2f), "after it")
+        assertEquals(listOf("after it"), s.latest().map { it.second })
+        assertNull(s.stopEval())
+    }
+
+    @Test
+    fun aSessionNeedsADebugBuild() {
+        assertNull(store(enabled = false).startEval("x"))
+        assertTrue(evalDir.listFiles()!!.isEmpty())
     }
 }

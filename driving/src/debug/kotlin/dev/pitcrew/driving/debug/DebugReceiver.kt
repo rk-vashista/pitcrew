@@ -7,6 +7,8 @@ import android.content.Intent
 import android.os.Bundle
 import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.driving.drivingControllerOrNull
+import dev.pitcrew.driving.engine.CallMicProbe
+import dev.pitcrew.driving.engine.DebugUtteranceStore
 import dev.pitcrew.driving.engine.TestHooks
 import java.io.File
 import java.nio.ByteBuffer
@@ -24,9 +26,15 @@ private const val TAG = PitcrewLog.DEBUG
  * adb shell am broadcast -a dev.pitcrew.debug.WAKE                                        # as if "Hey Pitcrew" was heard
  * adb shell am broadcast -a dev.pitcrew.debug.WAV --es path /sdcard/Android/data/<package>/files/cmd.wav
  * adb shell am broadcast -a dev.pitcrew.debug.STATUS                                      # state to logcat, tag PitcrewDebug
- * adb shell am broadcast -a dev.pitcrew.debug.TRANSCRIPTS                                 # the last 5 things you said, to logcat
+ * adb shell am broadcast -a dev.pitcrew.debug.TRANSCRIPTS                                 # the last things you said (60 are kept), to logcat
  * adb shell am broadcast -a dev.pitcrew.debug.STOP
  * adb shell am broadcast -a dev.pitcrew.debug.LOGPATH                                     # where the rotating debug log is (also in the result data)
+ * adb shell am broadcast -a dev.pitcrew.debug.EVAL_START --es label run1                   # recording session: every command's WAV and transcript, numbered
+ * adb shell am broadcast -a dev.pitcrew.debug.EVAL_MARK --es text "script line 7"          # put a line of your script into the session's index
+ * adb shell am broadcast -a dev.pitcrew.debug.EVAL_STOP                                    # end it (the folder is in the result data and the log)
+ * adb pull /sdcard/Android/data/<package>/files/debug-eval/run1                            # index.tsv, 001.wav, 001.txt, ...
+ * adb shell am broadcast -a dev.pitcrew.debug.KEEP --ei count 100                          # how many utterances the rolling folder keeps (default 60)
+ * adb shell am broadcast -a dev.pitcrew.debug.CALL_MIC_PROBE --ez on false                 # stop the 3 s microphone check made when a call goes off hook
  * adb pull /sdcard/Android/data/<package>/files/debug-log                                  # the log itself: pitcrew.log and pitcrew.log.1
  * adb pull /sdcard/Android/data/<package>/files/debug-utterances                          # the WAVs and transcripts behind TRANSCRIPTS
  * ```
@@ -85,7 +93,29 @@ public class DebugReceiver : BroadcastReceiver() {
                 saved.forEachIndexed { i, (file, text) -> PitcrewLog.i(TAG, "utterance ${i + 1}: ${file.name} -> \"$text\"") }
             }
             "dev.pitcrew.debug.STOP" -> controller.stopDriving()
+            "dev.pitcrew.debug.EVAL_START" -> {
+                val dir = controller.utterancesForDebug.startEval(intent.getStringExtra("label"))
+                report(if (dir == null) "could not start a recording session" else "recording session: ${dir.absolutePath}")
+            }
+            "dev.pitcrew.debug.EVAL_STOP" -> {
+                val result = controller.utterancesForDebug.stopEval()
+                report(if (result == null) "no recording session was running" else "recording session saved: ${result.count} utterances in ${result.directory.absolutePath}")
+            }
+            "dev.pitcrew.debug.EVAL_MARK" -> controller.utterancesForDebug.mark(intent.getStringExtra("text").orEmpty())
+            "dev.pitcrew.debug.KEEP" -> {
+                controller.utterancesForDebug.keep = intent.getIntExtra("count", DebugUtteranceStore.KEEP)
+                report("the rolling folder keeps ${controller.utterancesForDebug.keep} utterances")
+            }
+            "dev.pitcrew.debug.CALL_MIC_PROBE" -> {
+                CallMicProbe.on = intent.getBooleanExtra("on", true)
+                report("call microphone probe ${if (CallMicProbe.on) "on" else "off"}")
+            }
         }
+    }
+
+    private fun report(text: String) {
+        PitcrewLog.i(TAG, text)
+        if (isOrderedBroadcast) setResult(Activity.RESULT_OK, text, null)
     }
 
     private fun reportLogPath(context: Context) {

@@ -312,12 +312,14 @@ internal class DrivingAssistantSession(
     override fun submitText(text: String) = submit(text, TRIGGER_TEXT)
 
     /** What came after the wake phrase in the same breath: the command, already transcribed. */
-    fun submitWakeCommand(text: String) = submit(text, TRIGGER_WAKE_INLINE)
+    fun submitWakeCommand(text: String, burst: FloatArray? = null, heard: String = text) = submit(text, TRIGGER_WAKE_INLINE, burst, heard)
 
-    private fun submit(text: String, trigger: String) {
+    private fun submit(text: String, trigger: String, audio: FloatArray? = null, heard: String = text) {
         val spoken = text.trim()
         if (spoken.isEmpty()) return
         scope.launch {
+            // The audio of a command said in the wake phrase's own breath never passes through a capture; keep it for the debug store.
+            if (audio != null) engines.utterances.record(audio, heard)
             startTurn {
                 append(TurnRole.USER, spoken)
                 handleText(spoken, userSpokeAt = clock.elapsedMillis(), transcribeMillis = 0, source = null, trigger = trigger)
@@ -549,7 +551,13 @@ internal class DrivingAssistantSession(
     private var turnSeq = 0L
 
     /** One line of the per-turn debug trace. Debug builds only, and the only place text the user said is written. */
-    private inline fun trace(message: () -> String) = PitcrewLog.user(PitcrewLog.TURN, message)
+    private inline fun trace(message: () -> String) {
+        if (!PitcrewLog.debug) return
+        val line = message()
+        PitcrewLog.d(PitcrewLog.TURN, line)
+        // The same lines go beside the saved audio, so a recorded utterance carries what became of it.
+        engines.utterances.annotate(line)
+    }
 
     private fun describe(result: ToolResult): String = when (result) {
         ToolResult.Success -> "Success"

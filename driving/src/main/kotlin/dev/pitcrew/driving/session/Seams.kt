@@ -125,6 +125,9 @@ internal fun interface UtteranceSink {
     /** [transcript] is empty when nothing was recognized. */
     fun record(pcm: FloatArray, transcript: String)
 
+    /** Adds a line about what became of the utterance recorded last (what it was routed to, what was said back). Debug only. */
+    fun annotate(note: String) = Unit
+
     companion object {
         val None = UtteranceSink { _, _ -> }
     }
