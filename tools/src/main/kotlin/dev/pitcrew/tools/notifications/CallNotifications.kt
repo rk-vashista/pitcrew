@@ -19,15 +19,29 @@ import dev.pitcrew.core.log.PitcrewLog
 internal class CallNotifications(private val defaultDialer: () -> String? = { null }) {
     class Ringing(val title: String?, val packageName: String?, val answer: PendingIntent?, val decline: PendingIntent?)
 
+    /** The phone app's notification for the call in progress; [hangUp] is its Hang up button. */
+    class Ongoing(val packageName: String?, val hangUp: PendingIntent?)
+
     private val lock = Any()
     private var current: Pair<String, Ringing>? = null
+    private var inCall: Pair<String, Ongoing>? = null
 
     fun update(all: List<StatusBarNotification>) {
         all.firstOrNull { it.notification.category == Notification.CATEGORY_CALL && isIncoming(it.notification) }?.let { posted(it) }
+        all.firstOrNull { it.notification.category == Notification.CATEGORY_CALL && isOngoing(it.notification) }?.let { posted(it) }
     }
 
     fun posted(sbn: StatusBarNotification) {
         val n = sbn.notification
+        if (isOngoing(n)) {
+            if (!CallNotificationActions.isTrustedSource(sbn.packageName, defaultDialer())) return
+            var hangUp = n.extras.getParcelable(Notification.EXTRA_HANG_UP_INTENT, PendingIntent::class.java)
+            val actions = n.actions.orEmpty()
+            if (hangUp == null) hangUp = CallNotificationActions.declineIndex(actions.map { it.title })?.let { actions[it].actionIntent }
+            PitcrewLog.i(PitcrewLog.CALLS, "call in progress notification from ${sbn.packageName}: hangUp=${hangUp != null}, actions=${actions.map { it.title.toString() }}")
+            synchronized(lock) { inCall = sbn.key to Ongoing(sbn.packageName, hangUp) }
+            return
+        }
         if (!isIncoming(n)) return
         if (!CallNotificationActions.isTrustedSource(sbn.packageName, defaultDialer())) {
             PitcrewLog.w(PitcrewLog.CALLS, "ignored a call notification from ${sbn.packageName}: not the phone app")
@@ -52,10 +66,19 @@ internal class CallNotifications(private val defaultDialer: () -> String? = { nu
     }
 
     fun removed(sbn: StatusBarNotification) {
-        synchronized(lock) { if (current?.first == sbn.key) current = null }
+        synchronized(lock) {
+            if (current?.first == sbn.key) current = null
+            if (inCall?.first == sbn.key) inCall = null
+        }
     }
 
     fun ringing(): Ringing? = synchronized(lock) { current?.second }
+
+    /** The notification of the call in progress, if the phone app posted one that Pitcrew may press. */
+    fun ongoing(): Ongoing? = synchronized(lock) { inCall?.second }
+
+    private fun isOngoing(n: Notification): Boolean =
+        n.extras.getInt(Notification.EXTRA_CALL_TYPE, -1) == Notification.CallStyle.CALL_TYPE_ONGOING
 
     private fun isIncoming(n: Notification): Boolean {
         val type = n.extras.getInt(Notification.EXTRA_CALL_TYPE, -1)

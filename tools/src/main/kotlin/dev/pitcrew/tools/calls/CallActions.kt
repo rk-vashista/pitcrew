@@ -39,6 +39,9 @@ internal interface CallControls {
 
     /** Sends the Decline action of the phone app's call notification. */
     fun declineFromNotification(): NotificationOutcome
+
+    /** Sends the Hang up action of the phone app's notification for the call in progress. */
+    fun hangUpFromNotification(): NotificationOutcome = NotificationOutcome.NO_ACTION
 }
 
 /**
@@ -127,6 +130,43 @@ internal class CallActions(
             ToolResult.Failure(FailureReason.PERMISSION_MISSING, "Call permission is off")
         } else {
             ToolResult.Failure(FailureReason.NOT_SUPPORTED, "Could not decline: no method ended the ringing")
+        }
+    }
+
+    /**
+     * Ends the call in progress: `endCall` first, then the Hang up button of the call notification, each checked by the
+     * call state going [CallPhase.IDLE]. A ringing call is declined instead, and with no call there is nothing to end.
+     */
+    suspend fun hangUp(): ToolResult {
+        val start = controls.phase()
+        log("hang up: phone is $start, answer permission ${controls.hasAnswerPermission()}")
+        when (start) {
+            CallPhase.IDLE -> return ToolResult.Failure(FailureReason.NOT_FOUND, "There is no call to end")
+            CallPhase.RINGING -> return reject()
+            CallPhase.OFFHOOK -> Unit
+        }
+        var permissionMissing = false
+        if (controls.hasAnswerPermission()) {
+            val ended = controls.endCall()
+            log("hang up: step 1 endCall -> $ended")
+            if (ended && await(CallPhase.IDLE) == Verdict.Reached) {
+                return ToolResult.Success.also { log("hang up: step 1 verified, the phone is idle") }
+            }
+            if (ended) log("hang up: step 1 did not end the call within $verifyMillis ms")
+        } else {
+            permissionMissing = true
+            log("hang up: step 1 skipped, no ANSWER_PHONE_CALLS")
+        }
+        val sent = controls.hangUpFromNotification()
+        log("hang up: step 2 notification Hang up action -> $sent")
+        if (sent == NotificationOutcome.SENT && await(CallPhase.IDLE) == Verdict.Reached) {
+            return ToolResult.Success.also { log("hang up: step 2 verified, the phone is idle") }
+        }
+        log("hang up: step 3 giving up")
+        return if (permissionMissing && sent == NotificationOutcome.NO_ACTION) {
+            ToolResult.Failure(FailureReason.PERMISSION_MISSING, "Call permission is off")
+        } else {
+            ToolResult.Failure(FailureReason.NOT_SUPPORTED, "Could not end the call: no method ended it")
         }
     }
 
