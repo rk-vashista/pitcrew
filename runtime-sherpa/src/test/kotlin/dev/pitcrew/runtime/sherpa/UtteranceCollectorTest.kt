@@ -70,7 +70,18 @@ class UtteranceCollectorTest {
 
     private fun frames(pcm: FloatArray) = pcm.toList().chunked(frame).map { it.toFloatArray() }.asFlow()
 
-    private fun config(silence: Float = 1.1f) = UtteranceConfig(silenceTimeoutSeconds = silence, noSpeechTimeoutSeconds = 3f, maxDurationSeconds = 20f, paddingSeconds = 0.2f)
+    // These scripts use exact zeros for "quiet", which a real microphone never records, so the zero-gap check is off here.
+    private fun config(silence: Float = 1.1f) =
+        UtteranceConfig(silenceTimeoutSeconds = silence, noSpeechTimeoutSeconds = 3f, maxDurationSeconds = 20f, paddingSeconds = 0.2f, zeroGapMillis = 0)
+
+    /** A real microphone's quiet: a little noise, never exact zeros. */
+    private fun quiet(seconds: Float) = FloatArray((seconds * rate).toInt()) { if (it % 2 == 0) 0.001f else -0.001f }
+
+    private fun gapConfig(silence: Float = 0.7f) =
+        UtteranceConfig(silenceTimeoutSeconds = silence, noSpeechTimeoutSeconds = 3f, maxDurationSeconds = 20f, paddingSeconds = 0.2f)
+
+    private fun collectWithGaps(pcm: FloatArray, config: UtteranceConfig = gapConfig()): Utterance =
+        runBlocking { UtteranceCollector(EnergyDetector(0.3f), config, CompletableDeferred(), 0).collect(frames(pcm)) }
 
     private fun collect(pcm: FloatArray, silence: Float = 1.1f, tone: Int = 0, closeDelay: Float = 0.3f): Utterance = runBlocking {
         UtteranceCollector(EnergyDetector(closeDelay), config(silence), CompletableDeferred(), tone).collect(frames(pcm))
@@ -188,5 +199,62 @@ class UtteranceCollectorTest {
         val utterance = runBlocking { UtteranceCollector(EnergyDetector(0.3f), config(), release, 0).collect(source) }
         assertEquals(EndReason.RELEASED, utterance.endReason)
         assertTrue(utterance.speechDetected)
+    }
+
+    @Test
+    fun aMidUtteranceGapOfExactZerosDoesNotEndTheCaptureAndExtendsIt() {
+        // "pause" (1 s), the system mutes the recording for 0.9 s (longer than the 0.7 s end silence), "the music" (1 s), then quiet.
+        val word = audio(1f)
+        val pcm = word + FloatArray((0.9f * rate).toInt()) + word + quiet(4f)
+
+        val utterance = collectWithGaps(pcm)
+
+        assertEquals(EndReason.SILENCE, utterance.endReason)
+        val loud = utterance.pcm.count { abs(it) > 0.01f }
+        assertTrue("both words are in the audio, got ${loud / rate.toFloat()} s of speech", loud >= 1.9f * rate)
+    }
+
+    @Test
+    fun withoutTheCheckTheSameGapEndsTheCaptureAfterTheFirstWord() {
+        val word = audio(1f)
+        val pcm = word + FloatArray((0.9f * rate).toInt()) + word + quiet(4f)
+
+        val utterance = collectWithGaps(pcm, gapConfig().copy(zeroGapMillis = 0))
+
+        val loud = utterance.pcm.count { abs(it) > 0.01f }
+        assertTrue("only the first word survives, got ${loud / rate.toFloat()} s", loud < 1.2f * rate)
+    }
+
+    @Test
+    fun zerosBeforeTheFirstWordDoNotUseUpTheNoSpeechTimeout() {
+        // 3 s of nothing recorded (the Bluetooth link opening) would time out a 3 s no-speech window; the speaker is only late by the gap.
+        val pcm = FloatArray(3 * rate) + audio(1f) + quiet(2f)
+
+        val utterance = collectWithGaps(pcm)
+
+        assertTrue("the word after the gap was heard", utterance.speechDetected)
+        assertEquals(EndReason.SILENCE, utterance.endReason)
+    }
+
+    @Test
+    fun aShortRunOfZerosIsNotAGap() {
+        // 100 ms is under the 150 ms limit: ordinary, and not extended.
+        val pcm = quiet(3.2f).also { }.let { FloatArray((0.1f * rate).toInt()) + it }
+
+        val utterance = collectWithGaps(pcm)
+
+        assertFalse(utterance.speechDetected)
+        assertEquals(EndReason.NO_SPEECH, utterance.endReason)
+        assertTrue("no extension: ${utterance.durationSeconds} s", utterance.durationSeconds < 3.3f)
+    }
+
+    @Test
+    fun aMicrophoneThatStaysMutedStillEnds() {
+        val utterance = collectWithGaps(FloatArray(40 * rate))
+
+        // The gaps extend the no-speech window by at most 5 s: 3 s + 5 s, not forever.
+        assertEquals(EndReason.NO_SPEECH, utterance.endReason)
+        assertFalse(utterance.speechDetected)
+        assertTrue("ended at ${utterance.durationSeconds} s", utterance.durationSeconds in 7.9f..8.3f)
     }
 }

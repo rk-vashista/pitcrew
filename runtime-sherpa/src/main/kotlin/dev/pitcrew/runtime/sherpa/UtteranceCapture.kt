@@ -1,5 +1,6 @@
 package dev.pitcrew.runtime.sherpa
 
+import dev.pitcrew.core.log.PitcrewLog
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -140,6 +141,12 @@ internal class UtteranceCollector(
     private var endReason: EndReason? = null
     private var lastSpeechSample = 0
 
+    // Runs of exactly-zero frames: the system silenced the recording. The part of the recording they cover does not count towards the timeouts.
+    private val zeroGapSamples = config.zeroGapMillis * sampleRate / 1000
+    private var zeroRun = 0
+    private var gapSamples = 0
+    private var gapCount = 0
+
     /** Trailing silence still needed once the detector has closed a segment, since its own wait counted as silence. */
     private val silenceSamples = vad?.let { ((config.silenceTimeoutSeconds - it.closeDelaySeconds).coerceAtLeast(0f) * sampleRate).toInt() } ?: 0
 
@@ -158,23 +165,57 @@ internal class UtteranceCollector(
         val before = size
         frame.copyInto(buffer, size)
         size += frame.size
+        trackZeroGap(frame.size, frame.all { it == 0f })
 
         vad?.let {
             // The detector gets silence in place of the start tone, so sample positions still line up.
             val heard = if (before >= toneFrom && before < toneFrom + toneSamples) FloatArray(frame.size) else frame
             val completed = it.accept(heard)
             segments += completed
-            if (completed.isNotEmpty() || it.isSpeechDetected) lastSpeechSample = size
+            if (completed.isNotEmpty() || it.isSpeechDetected) lastSpeechSample = counted()
         }
-        val seconds = size.toFloat() / sampleRate
+        // Time that counts: what was recorded, less the stretches in which nothing could be heard.
+        val seconds = counted().toFloat() / sampleRate
         val speaking = vad != null && (segments.isNotEmpty() || vad.isSpeechDetected)
         endReason = when {
             release.isCompleted -> EndReason.RELEASED
-            seconds >= config.maxDurationSeconds -> EndReason.MAX_DURATION
-            vad != null && segments.isNotEmpty() && !vad.isSpeechDetected && size - lastSpeechSample >= silenceSamples -> EndReason.SILENCE
+            seconds >= config.maxDurationSeconds || size.toFloat() / sampleRate >= config.maxDurationSeconds + config.maxGapExtensionSeconds -> EndReason.MAX_DURATION
+            vad != null && segments.isNotEmpty() && !vad.isSpeechDetected && counted() - lastSpeechSample >= silenceSamples -> EndReason.SILENCE
             vad != null && !speaking && seconds >= config.noSpeechTimeoutSeconds -> EndReason.NO_SPEECH
             else -> null
         }
+    }
+
+    /** Samples recorded so far that count towards the timeouts. */
+    private fun counted(): Int = size - gapSamples
+
+    /**
+     * Notes whether [length] more samples extend a run of exact zeros. A run longer than the configured gap is counted
+     * from its start (so the whole gap is added once it is long enough), up to the extension limit, and logged once.
+     */
+    private fun trackZeroGap(length: Int, zero: Boolean) {
+        if (zeroGapSamples <= 0) return
+        if (!zero) {
+            zeroRun = 0
+            return
+        }
+        val limit = (config.maxGapExtensionSeconds * sampleRate).toInt()
+        val before = zeroRun
+        zeroRun += length
+        val added = when {
+            zeroRun < zeroGapSamples -> 0
+            before < zeroGapSamples -> zeroRun // the run just became a gap: count what it already covers
+            else -> length
+        }
+        if (added > 0 && before < zeroGapSamples) {
+            gapCount++
+            PitcrewLog.w(
+                PitcrewLog.MIC,
+                "the recording was digital silence for more than ${config.zeroGapMillis} ms from ${"%.2f".format((size - zeroRun).toFloat() / sampleRate)} s, " +
+                    "so the capture is extended by that gap (gap $gapCount)",
+            )
+        }
+        gapSamples = minOf(gapSamples + added, limit)
     }
 
     private fun build(reason: EndReason): Utterance {

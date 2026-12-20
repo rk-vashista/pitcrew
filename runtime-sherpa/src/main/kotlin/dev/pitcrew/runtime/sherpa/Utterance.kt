@@ -40,17 +40,25 @@ public class Utterance(
  * @property noSpeechTimeoutSeconds how long to wait for the user to start talking.
  * @property maxDurationSeconds hard cap on the recording.
  * @property paddingSeconds audio kept before and after the detected speech when trimming.
+ * @property zeroGapMillis a run of exactly-zero samples longer than this is the system muting the recording (a Bluetooth
+ *   link opening, a route change), not a quiet room: it is logged, and the capture is extended by its length so the
+ *   timeouts do not run out while nothing could be heard. 0 turns the check off.
+ * @property maxGapExtensionSeconds the most the zero gaps can extend one capture by, so a microphone that stays muted
+ *   still ends.
  */
 public data class UtteranceConfig(
     val silenceTimeoutSeconds: Float = 0.8f,
     val noSpeechTimeoutSeconds: Float = 6f,
     val maxDurationSeconds: Float = 25f,
     val paddingSeconds: Float = 0.5f,
+    val zeroGapMillis: Int = 150,
+    val maxGapExtensionSeconds: Float = 5f,
 ) {
     init {
         require(silenceTimeoutSeconds > 0f && noSpeechTimeoutSeconds > 0f && maxDurationSeconds > 0f) {
             "Timeouts must be positive"
         }
         require(paddingSeconds >= 0f) { "paddingSeconds must not be negative" }
+        require(zeroGapMillis >= 0 && maxGapExtensionSeconds >= 0f) { "gap settings must not be negative" }
     }
 }
