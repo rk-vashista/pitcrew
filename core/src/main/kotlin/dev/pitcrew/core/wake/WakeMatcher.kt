@@ -16,6 +16,19 @@ public data class WakeMatch(
 )
 
 /**
+ * How a transcript fared against the wake phrase, hit or miss, for the debug log and the tuning tests.
+ *
+ * @property match the wake, or null when the transcript did not match.
+ * @property bestScore the closest the transcript came to the phrase, `0..1`. For a miss this is the number to
+ *   compare with [threshold]: a miss at 0.74 against 0.76 wants a nudge to the sensitivity, a miss at 0.2 does not.
+ * @property threshold the acceptance threshold that applied.
+ */
+public data class WakeEvaluation(val match: WakeMatch?, val bestScore: Float, val threshold: Float) {
+    /** True when the phrase was heard. */
+    val accepted: Boolean get() = match != null
+}
+
+/**
  * Decides whether a speech-to-text transcript contains the wake phrase. Recognisers do not spell a
  * made-up name the same way twice ("Pitcrew", "pit crew", "pick crew", "Pete crew"), so the match is
  * tolerant instead of exact:
@@ -34,55 +47,70 @@ public data class WakeMatch(
  * @param sensitivity `0..1`, higher accepts looser matches and so also more false wakes.
  */
 public class WakeMatcher(phrase: String, sensitivity: Float = 0.5f, private val maxLeadingWords: Int = 2) {
-    private val phraseWords: List<String> = WakePhrase.words(phrase).map { it.lowercase() }
+    private val phraseWords: List<String> = WakePhrase.words(phrase).map { Aliases.canonical(it.lowercase()) }
     private val threshold: Float = thresholdFor(sensitivity)
 
     init {
         require(phraseWords.size >= 2) { "A wake phrase needs at least two words" }
     }
 
+    /** The acceptance threshold this matcher uses. */
+    public val acceptanceThreshold: Float get() = threshold
+
     /** The first match in [text], or null. */
-    public fun match(text: String): WakeMatch? {
-        val heard = TOKEN.findAll(text).map { Token(it.value.lowercase(), it.range.first, it.range.last + 1) }.toList()
-        if (heard.isEmpty()) return null
+    public fun match(text: String): WakeMatch? = evaluate(text).match
+
+    /** Like [match], but a miss still says how close it came. */
+    public fun evaluate(text: String): WakeEvaluation {
+        val heard = TOKEN.findAll(text).map { Token(Aliases.canonical(it.value.lowercase()), it.range.first, it.range.last + 1) }.toList()
+        if (heard.isEmpty()) return WakeEvaluation(null, 0f, threshold)
         var best: Candidate? = null
         for (start in 0..minOf(maxLeadingWords, heard.size - 1)) {
             val c = align(heard, start) ?: continue
-            if (best == null || c.score > best.score) best = c
-            if (c.score >= EXACT) break
+            if (best == null || c.better(best)) best = c
+            if (c.accepted && c.score >= EXACT) break
         }
-        val found = best ?: return null
+        val found = best ?: return WakeEvaluation(null, 0f, threshold)
+        if (!found.accepted) return WakeEvaluation(null, found.score, threshold)
         val last = heard[found.endToken - 1]
         val rest = text.substring(last.end).trimStart { !it.isLetterOrDigit() }.trim()
-        return WakeMatch(found.score, rest, found.startToken, last.end)
+        return WakeEvaluation(WakeMatch(found.score, rest, found.startToken, last.end), found.score, threshold)
     }
 
     private data class Token(val word: String, val start: Int, val end: Int)
 
-    private data class Candidate(val score: Float, val startToken: Int, val endToken: Int)
+    /** An alignment of the whole phrase. [accepted] is false for the closest alignment that still fell short. */
+    private data class Candidate(val score: Float, val startToken: Int, val endToken: Int, val accepted: Boolean) {
+        fun better(other: Candidate): Boolean = if (accepted != other.accepted) accepted else score > other.score
+    }
 
-    /** Best alignment of the whole phrase starting exactly at [start], or null if no alignment is good enough. */
+    /** Best alignment of the whole phrase starting exactly at [start], or null when there are too few words to align. */
     private fun align(heard: List<Token>, start: Int): Candidate? {
         val n = phraseWords.size
         // best[a][b]: the best (summed weighted similarity, total weight) matching the first a phrase words to heard[start until start+b].
         val unreachable = -1f
-        val sum = Array(n + 1) { FloatArray(MAX_SPAN * n + 2) { unreachable } }
-        val weight = Array(n + 1) { FloatArray(MAX_SPAN * n + 2) }
-        val minGroup = Array(n + 1) { FloatArray(MAX_SPAN * n + 2) }
+        val width = MAX_HEARD_SPAN * n + 2
+        val sum = Array(n + 1) { FloatArray(width) { unreachable } }
+        val weight = Array(n + 1) { FloatArray(width) }
+        val minGroup = Array(n + 1) { FloatArray(width) }
         val span = heard.size - start
         sum[0][0] = 0f
         minGroup[0][0] = 1f
         var result: Candidate? = null
         for (a in 0 until n) {
-            for (b in 0..minOf(span, MAX_SPAN * n)) {
+            for (b in 0..minOf(span, MAX_HEARD_SPAN * n)) {
                 if (sum[a][b] < 0f) continue
-                for (da in 1..MAX_SPAN) {
+                for (da in 1..MAX_PHRASE_SPAN) {
                     if (a + da > n) break
-                    for (db in 1..MAX_SPAN) {
+                    for (db in 1..MAX_HEARD_SPAN) {
                         if (b + db > span) break
                         val said = (0 until db).joinToString("") { heard[start + b + it].word }
                         val want = (0 until da).joinToString("") { phraseWords[a + it] }
-                        val sim = similarity(want, said)
+                        // Words run together or split apart are compared by their letters only: the sound-alike skeleton
+                        // would let "copilot" stand for "hey copilot".
+                        // Two phrase words against two heard words is just two single comparisons, which are made separately.
+                        if (da == db && da > 1) continue
+                        val sim = if (da == 1 && db == 1) maxOf(similarity(want, said), Aliases.weakSimilarity(want, said)) else editSimilarity(want, said)
                         val w = want.length.toFloat()
                         val total = sum[a][b] + sim * w
                         val ww = weight[a][b] + w
@@ -98,26 +126,31 @@ public class WakeMatcher(phrase: String, sensitivity: Float = 0.5f, private val 
                 }
             }
         }
-        for (b in 1..minOf(span, MAX_SPAN * n)) {
+        for (b in 1..minOf(span, MAX_HEARD_SPAN * n)) {
             if (sum[n][b] < 0f) continue
             val score = sum[n][b] / weight[n][b]
-            if (score >= threshold && minGroup[n][b] >= threshold - GROUP_SLACK && (result == null || score > result.score)) {
-                result = Candidate(score, start, start + b)
-            }
+            val accepted = score >= threshold && minGroup[n][b] >= threshold - GROUP_SLACK
+            val candidate = Candidate(score, start, start + b, accepted)
+            if (result == null || candidate.better(result)) result = candidate
         }
         return result
     }
 
     public companion object {
         private val TOKEN = Regex("\\p{L}+")
-        private const val MAX_SPAN = 2
+        private const val MAX_HEARD_SPAN = 3
+        private const val MAX_PHRASE_SPAN = 2
         private const val EXACT = 0.999f
-        private const val GROUP_SLACK = 0.12f
+        private const val GROUP_SLACK = 0.05f
 
-        /** Acceptance threshold for [sensitivity]: 0 wants a near-exact match (0.92), 1 accepts 0.65, 0.5 is 0.79. */
+        /**
+         * Acceptance threshold for [sensitivity]: 0 wants a near-exact match (0.90), 1 accepts 0.60, and the default
+         * 0.5 is 0.75, which takes the usual one-sound slips of a speech model ("hey pick crew", "okay crew") but
+         * not a phrase that merely shares a word.
+         */
         public fun thresholdFor(sensitivity: Float): Float {
             val s = if (sensitivity.isNaN()) 0.5f else sensitivity.coerceIn(0f, 1f)
-            return 0.92f - 0.27f * s
+            return 0.90f - 0.30f * s
         }
 
         /** How alike two lowercase letter strings sound and look, `0..1`. */
@@ -155,6 +188,31 @@ public class WakeMatcher(phrase: String, sensitivity: Float = 0.5f, private val 
     }
 }
 
+/**
+ * Spellings that speech models give one spoken word and that look nothing alike, so no edit distance finds them.
+ * Both the phrase and the transcript are put through [canonical] before they are compared.
+ */
+internal object Aliases {
+    private val classes: List<Pair<String, Set<String>>> = listOf(
+        "ok" to setOf("ok", "okay", "okey", "okie"),
+        "hey" to setOf("hey", "hay", "hei", "heyy", "hae"),
+    )
+
+    /** Words a speech model gives for a greeting only now and then: "a pit crew" for "hey pit crew". Never a full match. */
+    private val weak: Map<String, Set<String>> = mapOf(
+        "hey" to setOf("a", "ay", "eh", "heh"),
+        "ok" to setOf("kay"),
+    )
+
+    /** How alike [said] is to the phrase word [want] when it is one of its weaker spellings, or 0. */
+    fun weakSimilarity(want: String, said: String): Float = if (weak[want]?.contains(said) == true) WEAK_SIMILARITY else 0f
+
+    private const val WEAK_SIMILARITY = 0.8f
+
+    /** The one spelling that stands for every spelling of the same word, or [word] itself. */
+    fun canonical(word: String): String = classes.firstOrNull { word in it.second }?.first ?: word
+}
+
 /** A consonant skeleton: roughly how a word sounds with the vowels and the spelling variants removed. */
 internal object Phonetic {
     fun skeleton(word: String): String {
@@ -171,6 +229,11 @@ internal object Phonetic {
                     'c' -> if (next == 'e' || next == 'i' || next == 'y') 's' else 'k'
                     'q' -> 'k'
                     'z' -> 's'
+                    // A speech model often hears the voiced twin of a stop or fricative: "bit" for "pit", "grew" for "crew".
+                    'b' -> 'p'
+                    'd' -> 't'
+                    'g' -> 'k'
+                    'v' -> 'f'
                     else -> c
                 },
             )

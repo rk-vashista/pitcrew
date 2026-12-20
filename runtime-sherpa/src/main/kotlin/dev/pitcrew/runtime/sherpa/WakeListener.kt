@@ -281,10 +281,19 @@ public class WakeListener internal constructor(
         val text = wakeTranscriber.transcribe(audio).trim()
         val took = clock() - started
         stats.decode(audio.size * 1000L / MicRecorder.SAMPLE_RATE, took)
-        PitcrewLog.user(TAG) { "burst ${audio.size / 16000f}s: \"$text\" (${took} ms)" }
-        val match = matcher.match(text)
+        val evaluation = matcher.evaluate(text)
+        val match = evaluation.match
+        // Misses are as useful as hits when the phrase "never works": what the model wrote and how far it was from the threshold.
+        PitcrewLog.user(TAG) {
+            "burst ${"%.1f".format(audio.size / 16000f)} s, ${b.kind}, $took ms: heard \"$text\" -> score ${"%.2f".format(evaluation.bestScore)} " +
+                "vs threshold ${"%.2f".format(evaluation.threshold)}: ${if (match != null) "WAKE" else "miss"}"
+        }
         if (match == null) {
-            PitcrewLog.i(TAG, "burst of ${"%.1f".format(audio.size / 16000f)} s decoded in $took ms, no wake phrase")
+            PitcrewLog.i(
+                TAG,
+                "wake miss: burst ${"%.1f".format(audio.size / 16000f)} s decoded in $took ms, score ${"%.2f".format(evaluation.bestScore)} " +
+                    "vs threshold ${"%.2f".format(evaluation.threshold)}",
+            )
             return
         }
         if (b.kind == Kind.PREVIEW) {
@@ -309,6 +318,7 @@ public class WakeListener internal constructor(
         val sameModel = commandTranscriber === wakeTranscriber
         // The full burst of a long utterance, or any burst with a command after the phrase, goes to the main listener.
         if (wakeText == null || (hasWords(command) && !sameModel)) {
+            PitcrewLog.i(TAG, "re-transcribing the burst with the main listener (${if (wakeText == null) "long burst" else "command after the phrase"})")
             val better = try {
                 commandTranscriber.transcribe(audio).trim()
             } catch (e: CancellationException) {
@@ -318,6 +328,7 @@ public class WakeListener internal constructor(
                 ""
             }
             val m = matcher.match(better)
+            PitcrewLog.user(TAG) { "main listener heard \"$better\" -> ${if (m != null) "score ${"%.2f".format(m.score)}" else "no match"}" }
             if (m != null) {
                 heard = better
                 match = m
@@ -340,14 +351,18 @@ public class WakeListener internal constructor(
         val sinceClose = (clock() - b.closedAt) / 1000f
         // Start the capture just after the phrase ended: the detector closed the burst about its own delay later.
         val preRoll = (sinceClose + vad.closeDelaySeconds * 0.6f).coerceIn(MIN_PRE_ROLL, MAX_PRE_ROLL)
-        PitcrewLog.i(TAG, "wake phrase heard (score ${"%.2f".format(match.score)}, command ${command.length} characters, $took ms)")
+        PitcrewLog.i(
+            TAG,
+            "wake phrase heard (score ${"%.2f".format(match.score)} vs threshold ${"%.2f".format(matcher.acceptanceThreshold)}, " +
+                "command ${command.length} characters, $took ms)",
+        )
         onWake(WakeEvent(heard, match.score, command, preRoll, took))
     }
 
     private fun hasWords(text: String): Boolean = text.count { it.isLetter() } >= 2
 
     public companion object {
-        private const val TAG = PitcrewLog.SPEECH
+        private const val TAG = PitcrewLog.WAKE
         private const val QUEUE = 4
         private const val KEEP_TAIL_FRAMES = 3
         private const val MIN_PRE_ROLL = 0.3f
