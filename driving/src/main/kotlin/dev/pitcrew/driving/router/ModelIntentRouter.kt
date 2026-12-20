@@ -32,12 +32,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   Pixel 9a a cached request takes 0.35 to 0.65 s (a cold one, reading the declarations too, takes about 4 s).
  * @param warmScope where the cache is prepared, so that a request that gives up does not abandon it.
  * @param log receives timings only, never the utterance.
+ * @param trace receives the debug trace of a request: the raw output of the model and what the gate made of it. It holds what the
+ *   user said, so it is only ever wired to [dev.pitcrew.core.log.PitcrewLog.user], which writes nothing in a release build.
  */
 internal class ModelIntentRouter(
     private val host: ThinkerHost,
     private val settings: StateFlow<PitcrewSettings>,
     private val budgetMillis: Long = DEFAULT_BUDGET_MILLIS,
     private val log: (String) -> Unit = {},
+    private val trace: (() -> String) -> Unit = {},
     private val warmScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : IntentRouter {
     // The model whose cache is being or has been prepared, and that work. One thinker routes at a time.
@@ -52,10 +55,13 @@ internal class ModelIntentRouter(
             val intent = withTimeoutOrNull(budgetMillis) {
                 val thinker = host.router() ?: return@withTimeoutOrNull null
                 val intent = if (thinker.isFunctionGemma) viaFunctions(thinker, utterance) else viaGrammar(thinker, utterance)
-                CommandMapping.gate(intent, utterance.trim(), context)
+                val gated = CommandMapping.gate(intent, utterance.trim(), context)
+                trace { "model: gate ${if (gated == intent) "kept" else "changed"} $intent${if (gated == intent) "" else " -> $gated"} (a call is ${if (context.incomingCall != null) "ringing" else "not ringing"})" }
+                gated
             }
             if (intent == null) {
                 log("model routing gave nothing within ${budgetMillis} ms")
+                trace { "model: no answer within $budgetMillis ms, so FreeForm" }
                 // If the cache was cold or has been emptied, this request was cut off while reading the
                 // declarations. Read them again now, in the background, so the next request is fast.
                 repairCache()
@@ -83,8 +89,13 @@ internal class ModelIntentRouter(
         thinker.reasoner.generate(prompt, options).collectUntil(out) { "<end_function_call>" in it }
         // The prompt already ends with the start of a call, so the output is the rest of it.
         val text = out.toString().let { if (it.startsWith(FunctionGemmaPrompt.CALL_PRIMER)) it else FunctionGemmaPrompt.CALL_PRIMER + it }
-        val call = FunctionGemmaPrompt.parseCalls(text).firstOrNull() ?: return Intent.FreeForm(utterance.trim())
-        return CommandMapping.fromCall(call, utterance.trim())
+        trace { "model: raw output \"$text\"" }
+        val call = FunctionGemmaPrompt.parseCalls(text).firstOrNull()
+        if (call == null) {
+            trace { "model: no function call in the output, so FreeForm" }
+            return Intent.FreeForm(utterance.trim())
+        }
+        return CommandMapping.fromCall(call, utterance.trim()).also { trace { "model: ${call.name} ${call.arguments} -> $it" } }
     }
 
     /**
@@ -160,7 +171,8 @@ internal class ModelIntentRouter(
         val options = GenerationOptions(maxTokens = 32, greedy = true, stop = listOf("\n\n"))
         val messages = listOf(ChatMessage(Role.SYSTEM, CommandMapping.GRAMMAR_SYSTEM), ChatMessage(Role.USER, utterance))
         thinker.reasoner.chat(messages, options).collectUntil(out) { it.trimStart().contains('\n') && it.isNotBlank() }
-        return CommandMapping.fromLine(out.toString(), utterance.trim())
+        trace { "model: raw line \"${out.toString().trim()}\"" }
+        return CommandMapping.fromLine(out.toString(), utterance.trim()).also { trace { "model: -> $it" } }
     }
 
     /** Appends chunks to [out] until [done] says it has enough; ending the collection cancels native decoding. */

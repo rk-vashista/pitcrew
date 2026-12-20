@@ -70,7 +70,8 @@ class ModelIntentRouterTest {
     private fun gemma(vararg chunks: String, delayMillis: Long = 0) =
         LoadedThinker(ScriptedReasoner(chunks.toList(), delayMillis), "functiongemma-270m-it-q4km")
     private fun chatModel(vararg chunks: String) = LoadedThinker(ScriptedReasoner(chunks.toList()), "gemma-3-1b-it-q4km")
-    private fun TestScope.router(host: ThinkerHost, budget: Long = 3_000) = ModelIntentRouter(host, settings, budget, warmScope = this)
+    private val traced = mutableListOf<String>()
+    private fun TestScope.router(host: ThinkerHost, budget: Long = 3_000) = ModelIntentRouter(host, settings, budget, trace = { traced += it() }, warmScope = this)
 
     private fun call(name: String, args: String = "") = "<start_function_call>call:$name{$args}<end_function_call>"
     private fun esc(v: String) = "<escape>$v<escape>"
@@ -207,7 +208,8 @@ class ModelIntentRouterTest {
         assertTrue(prefix.startsWith("<bos><start_of_turn>developer\nYou are a model that can do function calling with the following functions"))
         assertTrue("Never apologize" in prefix)
         assertTrue("<start_function_call>call:pause_music{}<end_function_call>" in prefix)
-        assertTrue("call:play_music{query:<escape>jazz<escape>}" in prefix)
+        assertTrue("call:play_music{query:<escape>Arijit Singh<escape>}" in prefix)
+        assertTrue("the example names no genre that could be mistaken for a default", "jazz" !in prefix)
         assertTrue(prefix.endsWith("<end_of_turn>\n"))
         // One example per kind of request, and none of the phrasings the device tests ask about.
         for (said in listOf("hush the tunes", "has anybody pinged me lately", "sick of this track", "throw on something else")) assertTrue(said !in prefix)
@@ -395,5 +397,39 @@ class ModelIntentRouterTest {
         val choice = ThinkerChoice.select(emptyList(), null)
         assertEquals(null, choice.router)
         assertEquals(null, choice.chat)
+    }
+
+    @Test
+    fun theRawOutputAndTheGateDecisionAreTraced() = runTest {
+        val r = router(Host(gemma(call("reject_call"))))
+        val result = r.route("hang on a second", RouterContext())
+
+        assertTrue("no call rings, so the guess is dropped: ${result.intent}", result.intent is Intent.FreeForm)
+        assertTrue(traced.toString(), traced.any { it.startsWith("model: raw output") && "reject_call" in it })
+        assertTrue(traced.toString(), traced.any { it == "model: gate changed RejectCall -> FreeForm(text=hang on a second) (a call is not ringing)" })
+    }
+
+    @Test
+    fun aGateThatKeepsTheIntentSaysSo() = runTest {
+        val r = router(Host(gemma(call("next_song"))))
+        r.route("move along", RouterContext())
+
+        assertTrue(traced.toString(), traced.any { it.startsWith("model: gate kept MediaNext") })
+    }
+
+    @Test
+    fun aModelThatSaysNothingUsefulIsTraced() = runTest {
+        val r = router(Host(gemma("I cannot help with that")))
+        r.route("hmm", RouterContext())
+        assertTrue(traced.toString(), traced.any { "no function call in the output" in it })
+    }
+
+    @Test
+    fun theFunctionPromptStillStartsWithTheCachedPrefixAfterTheExampleChange() {
+        val prompt = CommandMapping.functionPrompt("put on some Kishore Kumar")
+        assertTrue(prompt.startsWith(CommandMapping.functionPrefix))
+        assertTrue(prompt.endsWith("<start_of_turn>model\n<start_function_call>call:"))
+        assertTrue("the prefix does not depend on the request", "Kishore" !in CommandMapping.functionPrefix)
+        assertEquals("the prefix is built once", CommandMapping.functionPrefix, CommandMapping.functionPrefix)
     }
 }

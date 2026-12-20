@@ -76,7 +76,7 @@ internal class DrivingControllerImpl(
     private val debugUtterances = DebugUtteranceStore(context)
 
     private val rules = RulesIntentRouter()
-    private val modelRouter = ModelIntentRouter(thinkers, deps.settings.settings, log = { PitcrewLog.d(TAG, it) })
+    private val modelRouter = ModelIntentRouter(thinkers, deps.settings.settings, log = { PitcrewLog.d(TAG, it) }, trace = { line -> PitcrewLog.user(PitcrewLog.TURN, line) })
     private val sessionImpl: DrivingAssistantSession = DrivingAssistantSession(
         scope = scope,
         settings = deps.settings.settings,
