@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -264,5 +265,30 @@ class DefaultModelRepositoryTest {
         defaults.set(ModelSlot.LISTENER, "more-ears") // what an older version stored: no automatic marker
 
         assertEquals(moreEars, repository.defaultModel(ModelSlot.LISTENER))
+    }
+
+    @Test
+    fun `the phone's stored prefs - moonshine as an automatic default - still resolve to Parakeet once it is installed`() = runBlocking {
+        // The real catalogue, and the exact keys found on the Pixel: default_listener=moonshine-base-en, auto_default_listener=1.
+        val bundled = ManifestParser.parse(File("src/main/assets/manifest.json").readText())
+        assertEquals(ModelSlot.LISTENER, bundled.models.first { it.id == CrewModels.DEFAULT_LISTENER }.slot)
+        assertEquals(ModelSlot.LISTENER, bundled.models.first { it.id == CrewModels.WAKE_DETECTOR }.slot)
+        val prefs = FakeSharedPreferences()
+        prefs.edit().putString("default_listener", "moonshine-base-en").putString("auto_default_listener", "1").apply()
+        val onTheDevice = DefaultModelRepository(
+            bundled, store, ModelDefaults(prefs), downloader,
+            object : DeviceCapabilities { override fun current() = DeviceInfo(1, 1) },
+        )
+
+        // Only Moonshine is installed: it is the listener.
+        install("moonshine-base-en")
+        assertEquals("moonshine-base-en", onTheDevice.defaultModel(ModelSlot.LISTENER)?.id)
+
+        // Parakeet finishes later; the stale automatic record must not hold it back.
+        install(CrewModels.PARAKEET)
+        assertEquals(CrewModels.PARAKEET, onTheDevice.defaultModel(ModelSlot.LISTENER)?.id)
+        assertEquals(listOf(CrewModels.PARAKEET), onTheDevice.models.first().filter { it.isDefault && it.entry.slot == ModelSlot.LISTENER }.map { it.entry.id })
+        // The wake detector is looked up by its own id, so it stays Moonshine whatever the listener is.
+        assertEquals("moonshine-base-en", onTheDevice.modelDir(CrewModels.WAKE_DETECTOR)?.name)
     }
 }

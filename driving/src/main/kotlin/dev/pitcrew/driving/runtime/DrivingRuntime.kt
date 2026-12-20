@@ -137,7 +137,8 @@ internal class DrivingRuntime(
             onDegraded("The wake phrase needs Moonshine base. Download it in Crew, or use the Talk button.")
             return
         }
-        val sharesListener = models.defaultModel(ModelSlot.LISTENER)?.id == CrewModels.WAKE_DETECTOR
+        val listenerId = models.defaultModel(ModelSlot.LISTENER)?.id
+        val sharesListener = listenerId == CrewModels.WAKE_DETECTOR
         var own: SherpaTranscriber? = null
         val listener = try {
             // A dispatcher only: keeping the caller's Job is what lets stop() cancel this loop.
@@ -157,7 +158,11 @@ internal class DrivingRuntime(
         }
         try {
             wakeWordActive = true
-            PitcrewLog.i(TAG, "listening for the wake phrase (${if (sharesListener) "shared" else "own"} recognizer)")
+            PitcrewLog.i(
+                TAG,
+                "listening for the wake phrase: wake model ${CrewModels.WAKE_DETECTOR} (${if (sharesListener) "shared with the listener" else "own recognizer"}), " +
+                    "commands after it are re-transcribed by the main listener $listenerId, sensitivity $sensitivity",
+            )
             withContext(Dispatchers.Default) {
                 listener.run(
                     frames = mic.frames,

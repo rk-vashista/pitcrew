@@ -81,6 +81,7 @@ internal class AndroidModelLoader(
         val (entry, dir) = resolve(ModelSlot.LISTENER) ?: return CrewMember.Missing
         return try {
             transcriber.load(dir)
+            PitcrewLog.i(TAG, "listener loaded: ${entry.id}")
             CrewMember(entry.name, LoadState.LOADED)
         } catch (e: Exception) {
             PitcrewLog.w(TAG, "listener failed to load", e)
