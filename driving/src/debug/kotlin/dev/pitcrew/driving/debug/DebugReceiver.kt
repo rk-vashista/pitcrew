@@ -26,6 +26,8 @@ private const val TAG = PitcrewLog.DEBUG
  * adb shell am broadcast -a dev.pitcrew.debug.STATUS                                      # state to logcat, tag PitcrewDebug
  * adb shell am broadcast -a dev.pitcrew.debug.TRANSCRIPTS                                 # the last 5 things you said, to logcat
  * adb shell am broadcast -a dev.pitcrew.debug.STOP
+ * adb shell am broadcast -a dev.pitcrew.debug.LOGPATH                                     # where the rotating debug log is (also in the result data)
+ * adb pull /sdcard/Android/data/<package>/files/debug-log                                  # the log itself: pitcrew.log and pitcrew.log.1
  * adb pull /sdcard/Android/data/<package>/files/debug-utterances                          # the WAVs and transcripts behind TRANSCRIPTS
  * ```
  *
@@ -36,6 +38,10 @@ private const val TAG = PitcrewLog.DEBUG
  */
 public class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == "dev.pitcrew.debug.LOGPATH") {
+            reportLogPath(context)
+            return
+        }
         val controller = drivingControllerOrNull()
         if (controller == null) {
             PitcrewLog.w(TAG, "no driving controller yet: the app must create it in Application.onCreate")
@@ -80,6 +86,14 @@ public class DebugReceiver : BroadcastReceiver() {
             }
             "dev.pitcrew.debug.STOP" -> controller.stopDriving()
         }
+    }
+
+    private fun reportLogPath(context: Context) {
+        val dir = runCatching { context.getExternalFilesDir("debug-log") }.getOrNull()
+        val files = dir?.listFiles()?.sortedBy { it.name }.orEmpty()
+        val text = if (dir == null) "no external files directory" else "${dir.absolutePath} " + files.joinToString(" ") { "${it.name}=${it.length()}" }
+        PitcrewLog.i(TAG, "debug log: $text")
+        if (isOrderedBroadcast) setResult(Activity.RESULT_OK, text, null)
     }
 
     private fun readWav(file: File): FloatArray {

@@ -13,6 +13,7 @@
                 <action android:name="dev.pitcrew.debug.STATUS" />
                 <action android:name="dev.pitcrew.debug.TRANSCRIPTS" />
                 <action android:name="dev.pitcrew.debug.STOP" />
+                <action android:name="dev.pitcrew.debug.LOGPATH" />
             </intent-filter>
         </receiver>
 

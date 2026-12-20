@@ -14,6 +14,8 @@ public fun interface LogSink {
  * - [user] logs only in a debuggable build and is the only call that may carry text, and only text the
  *   user spoke or typed. Never put someone else's message in a log line, in any build.
  *
+ * Anything about another person (a caller's number or name, a message) goes through [Redact] first, in every build.
+ *
  * Tags start with `Pitcrew` and stay under 23 characters, the old logcat limit. The default sink writes
  * to Android's log through reflection, because `core` has no Android dependency. Unit tests replace [sink].
  */
@@ -24,6 +26,8 @@ public object PitcrewLog {
     public const val MEDIA: String = "PitcrewMedia"
     public const val SPEECH: String = "PitcrewSpeech"
     public const val DEBUG: String = "PitcrewDebug"
+    public const val WAKE: String = "PitcrewWake"
+    public const val CALLS: String = "PitcrewCalls"
 
     private const val PRIORITY_DEBUG = 3
     private const val PRIORITY_INFO = 4
@@ -37,6 +41,13 @@ public object PitcrewLog {
     /** Replaceable for tests. */
     @Volatile
     public var sink: LogSink = AndroidSink
+
+    /**
+     * A second place every line goes to, besides [sink]. The app sets a [RotatingFileLog] here in a debuggable
+     * build only, so the evidence of a drive survives logcat's small buffer. Null (and so nothing written) otherwise.
+     */
+    @Volatile
+    public var mirror: LogSink? = null
 
     /** Something failed or was refused. Always logged. */
     public fun w(tag: String, message: String, error: Throwable? = null) {
@@ -71,6 +82,10 @@ public object PitcrewLog {
             sink.write(priority, tag, message)
         } catch (_: Throwable) {
             // Logging must never take the app down.
+        }
+        try {
+            mirror?.write(priority, tag, message)
+        } catch (_: Throwable) {
         }
     }
 
