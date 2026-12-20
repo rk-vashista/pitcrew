@@ -10,8 +10,18 @@ package dev.pitcrew.core.intent
  *   user's own words are the payload, such as the text of a reply.
  */
 internal object UtteranceText {
-    private val leadingFillers = listOf(
+    /**
+     * The openings that are never part of a command: the well-known wake phrases and the "okay, we will" that a speech
+     * model sometimes puts in front of the words that were really said. A bare "okay" is not here, it can be an answer.
+     */
+    val wakeLeadIns: List<Regex> = listOf(
         Regex("""^(?:(?:hey|hi|ok|okay)\W+)?pit\s?crew\b[\s,.!?:;-]*""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:hey|hi|ok|okay)\W+google\b[\s,.!?:;-]*""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:(?:ok|okay)\W+)?we(?:'ll| will| would|'d)\b[\s,.!?:;-]*""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:ok|okay)\W+(?:i(?:'ll| will)|let's|lets)\b[\s,.!?:;-]*""", RegexOption.IGNORE_CASE),
+    )
+
+    private val leadingFillers = wakeLeadIns + listOf(
         Regex("""^(?:um+|uh+|er+|erm|hmm+|mm+|so|well|please|hey|hi|ok|okay|alright|all right|oh)\b[\s,.!?:;-]*""", RegexOption.IGNORE_CASE),
         Regex("""^(?:can|could|would|will) you\b[\s,.!?]*""", RegexOption.IGNORE_CASE),
         Regex("""^(?:i|we) (?:need|want|would like|'d like|'ll like) you to\b[\s,.!?]*""", RegexOption.IGNORE_CASE),
