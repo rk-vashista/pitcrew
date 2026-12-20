@@ -22,11 +22,17 @@ import kotlinx.coroutines.sync.withLock
  */
 public class SharedPreferencesSettingsStore internal constructor(
     private val preferences: SharedPreferences,
+    carKits: CarKitCheck = CarKitCheck.Undecided,
 ) : SettingsStore {
     /** Opens the store's own preferences file in the application [context]. */
     public constructor(context: Context) : this(
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+        AndroidCarKitCheck(context),
     )
+
+    init {
+        migrateCarMicrophones(carKits)
+    }
 
     private val state = MutableStateFlow(SettingsCodec.decode(preferences.all))
     private val writeLock = Mutex()
@@ -41,6 +47,24 @@ public class SharedPreferencesSettingsStore internal constructor(
             persist(next)
             state.value = next
         }
+    }
+
+    /**
+     * Saved car devices from before each had a microphone choice get one: on for a real car kit, off for earbuds and the
+     * like. Runs once (the stored set of microphone addresses, even an empty one, marks it done; the first save writes it too) and waits, to try again
+     * at the next start, while Bluetooth cannot be read.
+     */
+    private fun migrateCarMicrophones(carKits: CarKitCheck) {
+        val stored = preferences.all
+        if (SettingsCodec.hasMicDecision(stored)) return
+        val devices = SettingsCodec.decode(stored).carDevices
+        if (devices.isEmpty()) return // nothing to decide; the first device added is saved with its own choice
+        val chosen = mutableSetOf<String>()
+        for (device in devices) {
+            val isCar = carKits.isCarKit(device) ?: return
+            if (isCar) chosen += device.address.uppercase()
+        }
+        preferences.edit().putStringSet(SettingsCodec.CAR_DEVICES_MIC, chosen).apply()
     }
 
     private fun persist(settings: PitcrewSettings) {

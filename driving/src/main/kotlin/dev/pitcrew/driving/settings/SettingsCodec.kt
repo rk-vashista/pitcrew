@@ -26,6 +26,14 @@ internal object SettingsCodec {
     const val PROMPT_ON_CAR_CONNECT = "prompt_on_car_connect"
     const val STOP_ON_CAR_DISCONNECT = "stop_on_car_disconnect"
     const val ONBOARDING_COMPLETE = "onboarding_complete"
+    const val RESERVED_PHRASE_NOTICE_SEEN = "reserved_phrase_notice_seen"
+
+    /**
+     * The addresses (upper case) of the saved car devices whose microphone is used. A separate key, not a third field
+     * in [CAR_DEVICES]: a device name can contain any character, and an older app reading the new file still sees
+     * every device. Its absence means "never decided", which is when a first-run migration fills it in.
+     */
+    const val CAR_DEVICES_MIC = "car_devices_mic"
 
     /** Separates address from name in a stored car device. Bluetooth addresses never contain it. */
     private const val DEVICE_SEPARATOR = '|'
@@ -45,11 +53,14 @@ internal object SettingsCodec {
         PROMPT_ON_CAR_CONNECT to settings.promptOnCarConnect,
         STOP_ON_CAR_DISCONNECT to settings.stopOnCarDisconnect,
         ONBOARDING_COMPLETE to settings.onboardingComplete,
+        RESERVED_PHRASE_NOTICE_SEEN to settings.reservedPhraseNoticeSeen,
+        CAR_DEVICES_MIC to settings.carDevices.filter { it.useMicrophone }.mapTo(mutableSetOf()) { it.address.uppercase() },
     )
 
     /** Builds settings from [values], such as `SharedPreferences.getAll()`. */
     fun decode(values: Map<String, *>): PitcrewSettings {
         val defaults = PitcrewSettings()
+        val micAddresses = (values[CAR_DEVICES_MIC] as? Set<*>)?.mapNotNullTo(mutableSetOf()) { (it as? String)?.uppercase() }.orEmpty()
         return PitcrewSettings(
             wakeWordEnabled = values.boolean(WAKE_ENABLED, defaults.wakeWordEnabled),
             wakeWordSensitivity = values.float(
@@ -67,15 +78,19 @@ internal object SettingsCodec {
             preferSystemVoice = values.boolean(PREFER_SYSTEM_VOICE, defaults.preferSystemVoice),
             useThinker = values.boolean(USE_THINKER, defaults.useThinker),
             carDevices = (values[CAR_DEVICES] as? Set<*>)
-                ?.mapNotNullTo(mutableSetOf()) { (it as? String)?.let(::decodeDevice) }
+                ?.mapNotNullTo(mutableSetOf()) { (it as? String)?.let(::decodeDevice)?.let { d -> d.copy(useMicrophone = d.address.uppercase() in micAddresses) } }
                 ?: defaults.carDevices,
             promptOnCarConnect = values.boolean(PROMPT_ON_CAR_CONNECT, defaults.promptOnCarConnect),
             stopOnCarDisconnect = values.boolean(STOP_ON_CAR_DISCONNECT, defaults.stopOnCarDisconnect),
             onboardingComplete = values.boolean(ONBOARDING_COMPLETE, defaults.onboardingComplete),
+            reservedPhraseNoticeSeen = values.boolean(RESERVED_PHRASE_NOTICE_SEEN, defaults.reservedPhraseNoticeSeen),
         )
     }
 
-    /** `address|name`. The name may contain the separator because decoding splits at the first one. */
+    /** Whether [values] has been through the first-run decision about which car devices' microphones are used. */
+    fun hasMicDecision(values: Map<String, *>): Boolean = values[CAR_DEVICES_MIC] is Set<*>
+
+    /** `address|name`. The name may contain the separator because decoding splits at the first one. The microphone choice is stored apart, see [CAR_DEVICES_MIC]. */
     fun encodeDevice(device: CarDevice): String {
         require(DEVICE_SEPARATOR !in device.address) { "A device address cannot contain '$DEVICE_SEPARATOR'" }
         return "${device.address}$DEVICE_SEPARATOR${device.name}"

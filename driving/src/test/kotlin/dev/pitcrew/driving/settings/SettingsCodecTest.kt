@@ -19,10 +19,11 @@ class SettingsCodecTest {
         speechRate = 1.3f,
         preferSystemVoice = true,
         useThinker = false,
-        carDevices = setOf(CarDevice("AA:BB:CC:DD:EE:FF", "My car"), CarDevice("11:22:33:44:55:66", "Rental | van")),
+        carDevices = setOf(CarDevice("AA:BB:CC:DD:EE:FF", "My car", useMicrophone = true), CarDevice("11:22:33:44:55:66", "Rental | van")),
         promptOnCarConnect = false,
         stopOnCarDisconnect = false,
         onboardingComplete = true,
+        reservedPhraseNoticeSeen = true,
     )
 
     @Test
@@ -37,7 +38,7 @@ class SettingsCodecTest {
 
     @Test
     fun encodesEveryFieldUnderItsOwnKey() {
-        assertEquals(13, SettingsCodec.encode(PitcrewSettings()).size)
+        assertEquals(15, SettingsCodec.encode(PitcrewSettings()).size)
     }
 
     @Test
@@ -139,5 +140,45 @@ class SettingsCodecTest {
         assertThrows(IllegalArgumentException::class.java) {
             SettingsCodec.encodeDevice(CarDevice("AA|BB", "Car"))
         }
+    }
+
+    @Test
+    fun theMicrophoneChoiceIsStoredApartSoAnOlderFileStillLoads() {
+        val encoded = SettingsCodec.encode(everyFieldChanged)
+        // The device entries keep their old shape: address|name, nothing more.
+        assertEquals(setOf("AA:BB:CC:DD:EE:FF|My car", "11:22:33:44:55:66|Rental | van"), encoded[SettingsCodec.CAR_DEVICES])
+        assertEquals(setOf("AA:BB:CC:DD:EE:FF"), encoded[SettingsCodec.CAR_DEVICES_MIC])
+    }
+
+    @Test
+    fun settingsSavedBeforeTheMicrophoneChoiceDecodeWithItOff() {
+        val old = SettingsCodec.encode(everyFieldChanged) - SettingsCodec.CAR_DEVICES_MIC - SettingsCodec.RESERVED_PHRASE_NOTICE_SEEN
+
+        val decoded = SettingsCodec.decode(old)
+
+        assertEquals(setOf(CarDevice("AA:BB:CC:DD:EE:FF", "My car"), CarDevice("11:22:33:44:55:66", "Rental | van")), decoded.carDevices)
+        assertEquals(listOf(false, false), decoded.carDevices.map { it.useMicrophone })
+        assertEquals(false, SettingsCodec.hasMicDecision(old))
+        assertEquals(false, decoded.reservedPhraseNoticeSeen)
+    }
+
+    @Test
+    fun theMicrophoneChoiceMatchesAddressesWhateverTheirCase() {
+        val decoded = SettingsCodec.decode(
+            mapOf(
+                SettingsCodec.CAR_DEVICES to setOf("aa:bb|Car", "cc:dd|Buds"),
+                SettingsCodec.CAR_DEVICES_MIC to setOf("AA:BB"),
+            ),
+        )
+
+        assertEquals(mapOf("aa:bb" to true, "cc:dd" to false), decoded.carDevices.associate { it.address to it.useMicrophone })
+        assertEquals(true, SettingsCodec.hasMicDecision(mapOf(SettingsCodec.CAR_DEVICES_MIC to emptySet<String>())))
+    }
+
+    @Test
+    fun aCorruptMicrophoneChoiceIsIgnored() {
+        val decoded = SettingsCodec.decode(mapOf(SettingsCodec.CAR_DEVICES to setOf("AA:BB|Car"), SettingsCodec.CAR_DEVICES_MIC to "AA:BB"))
+
+        assertEquals(false, decoded.carDevices.single().useMicrophone)
     }
 }

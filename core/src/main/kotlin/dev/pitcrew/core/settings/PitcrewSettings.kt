@@ -27,6 +27,8 @@ import dev.pitcrew.core.wake.WakePhrase
  * @property promptOnCarConnect post the "Start driving mode" notification when a car device connects.
  * @property stopOnCarDisconnect end the session when the last car device disconnects.
  * @property onboardingComplete the user has finished the first-run setup.
+ * @property reservedPhraseNoticeSeen the user has dismissed the Drive banner that says the saved wake phrase is
+ * another assistant's hotword. The phrase itself is never changed for them.
  */
 public data class PitcrewSettings(
     val wakeWordEnabled: Boolean = true,
@@ -42,6 +44,7 @@ public data class PitcrewSettings(
     val promptOnCarConnect: Boolean = true,
     val stopOnCarDisconnect: Boolean = true,
     val onboardingComplete: Boolean = false,
+    val reservedPhraseNoticeSeen: Boolean = false,
 ) {
     init {
         require(wakeWordSensitivity in SensitivityRange) {
@@ -87,5 +90,9 @@ public enum class MessageReadMode {
  *
  * @property address the Bluetooth MAC address, which identifies the device.
  * @property name the name to show in Settings. It can change on the device, so only [address] identifies it.
+ * @property useMicrophone capture commands through this device's microphone while it is connected. Off by default,
+ * because earbuds and speakers saved as "the car" (to start a session when they connect) have a narrow-band mic and
+ * a link that takes a second to open, which clips the first words. On for a real car kit; see [CarKit]. Compare
+ * devices by [address], never as a whole: the same device with the setting flipped is the same device.
  */
-public data class CarDevice(val address: String, val name: String)
+public data class CarDevice(val address: String, val name: String, val useMicrophone: Boolean = false)
