@@ -139,7 +139,7 @@ the car context needs a predictable thumb-zone target.
    section holds the voice detector and the wake phrase's model (Moonshine base, the same download as the listener of that
    name). Each header says who is **on duty** (the default), and each model row expands to show licence (linked),
    languages, memory and size. Download, progress, cancel, delete, set default and the RAM warning work as before.
-   An Add tab explains custom manifests (not supported yet). Error: "Download failed. Check storage, then retry."
+   An Add tab explains that models come from the manifest that ships in the app and are added by pull request (loading a manifest from a URL is not supported, so there is no field for one). Error: "Download failed. Check storage, then retry."
 4. **Benchmark.** Runs only when the user taps. One installed model at a time, released after each: a listener
    transcribes a bundled 6.6 s clip (real-time factor), a thinker answers a fixed prompt capped at 64 tokens
    (prefill and decode tokens per second, load time), a voice synthesises a fixed sentence twice, the second time
@@ -173,7 +173,11 @@ Portrait, one-handed, mounted. Top to bottom:
 6. **Quick actions row.** Three 64dp circular buttons, 24dp gaps: Read messages, Play/Pause, Next.
    Labels under the icons in 24sp are mandatory.
 7. **Session control.** While driving, a 64dp "End drive" pill at the top right. Before driving, a full-width
-   80dp "Start driving" button in the place of the push-to-talk control. Starting asks for the microphone first.
+   80dp "Start driving" button in the place of the push-to-talk control. Starting asks for the microphone first. From the tap
+   until the session is live the button is disabled and reads "Starting…", with a progress line ("Loading the crew: 1 of 3
+   ready"), the crew chips showing the real loading, and a Cancel. While a call is in progress the push-to-talk control and the
+   quick actions give way to a 96dp "End call" button (error colour) under the line "You are on a call. Pitcrew does not listen
+   during a call."
 
 **As built.** The status chips are at least 64dp tall and two lines (slot, then model name in monospace), because a 32dp chip
 cannot be a touch target. The warning banner's fix button is 64dp too. Tapping a chip opens Crew. The orb takes whatever height is left, so on a 411 x 890 dp

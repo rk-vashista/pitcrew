@@ -61,7 +61,7 @@ model transcribes each short burst of speech, which is compared with the phrase:
   may be two spoken words and the reverse, so "pitcrew", "pit crew" and "pit-crew" all match) and scores each word
   pair by the better of edit similarity of the letters and edit similarity of a consonant skeleton (blind to vowel
   spelling and to "c"/"k", "ph"/"f"). The phrase must start within the first two words. `wakeWordSensitivity` maps to
-  the acceptance threshold: 0 is 0.92, 0.5 is 0.79, 1 is 0.65 (`WakeMatcher.thresholdFor`).
+  the acceptance threshold: 0 is 0.90, 0.5 is 0.75, 1 is 0.60 (`WakeMatcher.thresholdFor`, the one place that decides).
 - **Command in the same breath.** If words follow the phrase, the whole burst is transcribed again by the main listener
   (skipped when that is the model that already did it), the phrase is cut off the front of the better text, and the
   rest goes to `session.submitText`. If the main listener does not hear the phrase, Moonshine's own remainder is used.
@@ -141,6 +141,24 @@ Announcements (a message, a call) queue until the turn ends, except that a ringi
   "reply, I'm ten minutes away" works. The reply is read back and needs a yes.
 - Incoming call: "Call from Rahul. Answer?", then "answer" or "decline". If answering is not supported on the phone it says "I can't answer calls on this phone."
 - The follow-up window listens for `followUpSeconds` with no wake word and ends silently if nobody speaks.
+- **A push-to-talk release belongs to its press.** `pushToTalkDown` takes a press number; the capture it opens carries that
+  number, and `pushToTalkUp` ends only a capture opened by the press that is held. A release that arrives late, twice, or
+  with nothing held (a wake capture, a follow-up window, a call window) is ignored, and the held press is forgotten when
+  the session stops. Before this a release was remembered until the next press, so after one push-to-talk every later
+  wake, follow-up, confirmation and call-answer capture ended after 0.1 s.
+- **A ringing phone owns the session.** From the moment a call rings until it is answered, declined or gone, every
+  utterance, spoken or typed, is a reply to the call (answer, decline, or nothing). The call question stays open for as
+  long as it rings (windows of 7 s, at most 90 s), and is asked again only on every other reply that makes no sense. After
+  the cap the question lapses but the ringing still owns what is said, and a message waits in the queue until the
+  ringing ends: nothing is read out over a ringing phone. Answer and decline are verified against the call state by the
+  tool; a failure is said ("I couldn't pick up. Answer on your phone.").
+- **In a call** the session says and hears nothing and the microphone is released. The Drive screen and the notification
+  show **End call** instead of the talk controls (`DrivingController.endCall`, `DrivingService.ACTION_END_CALL`). It
+  runs `CallTool.hangUp()` (the platform's end-call, then the dialer's Hang up button, each checked against the call
+  state) only while the phone is off hook, ignores a second tap while the first works, and shows a failure as an error
+  ("I couldn't end the call. Use your phone.") rather than hiding it. There is **no voice hang-up**: the call owns the
+  microphone, and whether Android hands a third-party recorder any audio during a call is not verified (the debug
+  recording diagnostics below are there to settle it). No accessibility service is used.
 - The transcript keeps the last 50 turns in memory. Nothing is written to disk.
 - Message text, transcripts and prompts are never logged. Debug logs show states and lengths. The one exception is
   Pitcrew's own debug fake-message notifications (`dev.pitcrew.debug.FAKE_MESSAGE`), whose text is test data and
@@ -278,6 +296,21 @@ which the running service permits. A car Bluetooth device in `carDevices` is sel
 `setCommunicationDevice` at session start and cleared at stop; music may fall back to the headset's call
 profile while it is set (to verify with a real car).
 
+### Starting and stopping
+
+`DrivingLifecycle` runs every start and stop under one lock and exposes `active` (live) and `starting` (a start was
+accepted and is not live yet). The Start control sets `starting` at once: it is disabled and says "Starting…", the crew chips
+show the session's own loading and a line says how many of the installed crew have loaded, and a Cancel gives the start up.
+A second tap, from the button, the tile or the car prompt, is ignored while `starting`. Every way out clears it: the service
+refused, it could not become foreground, the load or the runtime failed, the service was destroyed, the user stopped, and a
+watchdog (60 s) that cancels a start nobody finished and shows "Driving mode is taking too long to start. Try again." A missing
+microphone permission is requested by the Start tap and the start continues by itself only if that dialog ends in "allow"; a
+permission granted later in system settings never starts a session. Each entry point logs itself in debug builds (tag
+`PitcrewUi`: button, tile, car prompt, trampoline, debug start).
+
+The session notification has Talk and Stop, or End call and Stop while a call is up (the text then reads "On a call. Pitcrew is
+not listening", and it is re-posted when the call state changes).
+
 ### Measured performance (Pixel 9a, arm64)
 
 Real-time factor (RTF) is processing time divided by audio duration; lower is faster.
@@ -349,6 +382,34 @@ the FunctionGemma routing accuracy; the foreground-service start and stop; and e
 account, call, car or media app. `driving/scripts/push-test-models.sh` and the README of `runtime-sherpa`
 list the commands.
 
+## Diagnostics and evaluation recordings (debug builds only)
+
+None of this exists in a release build, and none of it is logged or uploaded.
+
+- **Recording view.** `AudioRecordingDiagnostics` registers an `AudioRecordingCallback` for the whole session and reads
+  `activeRecordingConfigurations` where a capture begins and ends. It logs (tag `PitcrewMic`) how many recordings are active
+  and, for each, the source, `isClientSilenced`, the input device type and the sample rate. Android shows other apps'
+  recordings without source or device (source `hidden`), so only this app's own recorder carries both. It is the check
+  for "does the system silence a third-party recorder during a call", next to `CallMicProbe`, which counts frames that are
+  exactly zero. It cannot name the app's own recorder by session id (the `AudioRecord` lives in `runtime-sherpa`), so it
+  relies on the source and device being present.
+- **Recording session.** `dev.pitcrew.debug.EVAL_START --es label run1` saves, in
+  `getExternalFilesDir("debug-eval")/run1`, every captured command as `001.wav` and `001.txt` (and a line in `index.tsv`)
+  and, unless `--ez bursts false`, every speech burst the wake listener judged, hit or miss, as `burst-001.wav` and
+  `burst-001.txt` with a line in `bursts.tsv` (sequence, time, seconds, `WAKE` or `miss`, score, threshold, kind, the active
+  wake phrase, what the wake model heard). Bursts are numbered on their own, capped at 1000 a session, and a burst is never
+  the target of a turn's trace notes. `EVAL_MARK --es text "line 7"` puts a line of the script into `index.tsv`,
+  `EVAL_STOP` ends it. **Bursts include whatever was said near the phone, other people and the radio included**, so keep the
+  session short and delete it afterwards.
+- **Deleting.** `dev.pitcrew.debug.RECORDINGS_DELETE --es label run1` deletes one session (stopping it first if it runs);
+  `--ez all true` deletes every session and the rolling folder `debug-utterances`. A label is made safe the same way when it
+  is created and when it is deleted, so it cannot name a path outside the recordings folder.
+- **Where the listener reports.** `core` has `WakeBurstTap` (`dev.pitcrew.core.wake`), a plain holder like `MediaKeyGate`.
+  `WakeBurstTap.observer` is set only while a session records bursts; the listener calls
+  `WakeBurstTap.report { JudgedBurst(audio, heard, score, threshold, accepted, kind, decodeMillis) }` once for every burst it
+  decodes (inline, so it costs nothing when nobody observes). `WakeListener.process` is the call site, right after
+  `matcher.evaluate(text)`. Until that call is in place no burst is saved.
+
 ## Threading model
 
 - **Main thread.** UI only. All `AssistantSession` commands return quickly and are safe to call from it.
@@ -406,7 +467,8 @@ unverified need a device test).
 8. **Calls.** Announce an incoming call through `TelephonyCallback` (`READ_PHONE_STATE`), the number through
    `CallScreeningService` or the call log, and the name through `READ_CONTACTS`. Answering or ending a call needs
    the dialer role (`InCallService`) or the wearable-companion route. Treat `acceptRingingCall` and `endCall` as
-   deprecated and check them on a device.
+   deprecated: `CallActions` tries each, then the dialer notification's button, and trusts only the call state afterwards.
+   Not verified on a device yet.
 9. **Driving detection without Google Play services.** A user-started session is the primary trigger. A manifest
    `ACTION_ACL_CONNECTED` receiver (exempt from background limits) posts a tappable "start driving mode"
    notification, but it cannot start the microphone service itself. Do not depend on Activity Recognition, since
