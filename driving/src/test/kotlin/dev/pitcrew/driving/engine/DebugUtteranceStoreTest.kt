@@ -63,6 +63,20 @@ class DebugUtteranceStoreTest {
     }
 
     @Test
+    fun notesOfATurnWithoutAudioDoNotLandBesideAnEarlierUtterance() {
+        val s = store()
+        val wav = s.write(pcm(0.5f), "pause", timestamp = 1_000)!!
+        s.annotate("turn 1: routed Pause")
+
+        s.nextTurn()
+        s.annotate("turn 2: a typed command, no audio")
+
+        val text = File(dir, wav.nameWithoutExtension + ".txt").readText()
+        assertTrue(text.contains("turn 1: routed Pause"))
+        assertFalse("the next turn's note went elsewhere: $text", text.contains("turn 2"))
+    }
+
+    @Test
     fun onlyTheLastFiveAreKept() {
         val s = store()
 

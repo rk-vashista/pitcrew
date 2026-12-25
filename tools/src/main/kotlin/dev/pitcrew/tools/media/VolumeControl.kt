@@ -43,7 +43,13 @@ internal class VolumeControl(
             VolumeChange.MUTE -> if (mutedBefore || before == 0) return ToolResult.Success.also { log("volume: already silent") }
             VolumeChange.UNMUTE -> if (!mutedBefore) return ToolResult.Success.also { log("volume: was not muted") }
         }
-        port.adjust(change)
+        try {
+            port.adjust(change)
+        } catch (e: RuntimeException) {
+            // Do-not-disturb and a few vendor builds refuse a volume change from an app with a SecurityException.
+            log("volume $change refused: ${e::class.simpleName}")
+            return ToolResult.Failure(FailureReason.FAILED, "The volume didn't change.")
+        }
         var waited = 0L
         while (true) {
             if (took(change, before, mutedBefore)) {

@@ -33,6 +33,14 @@ class CallNotificationActionsTest {
     }
 
     @Test
+    fun theButtonOfACallInProgressIsFoundByItsHangUpWords() {
+        listOf("Hang up", "End call", "End", "Auflegen", "Colgar").forEach {
+            assertEquals(it, 1, CallNotificationActions.declineIndex(listOf("Speaker", it, "Mute")))
+        }
+        assertNull(CallNotificationActions.declineIndex(listOf("Speaker", "Mute", "Keypad", "Add call")))
+    }
+
+    @Test
     fun otherButtonsAreNeitherAnswerNorDecline() {
         listOf("Message", "Mute", "Speaker", "Reply", "Hang").forEach {
             assertFalse(it, CallNotificationActions.isAnswer(it))

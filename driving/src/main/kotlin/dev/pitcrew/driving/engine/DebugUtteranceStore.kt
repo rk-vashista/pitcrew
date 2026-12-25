@@ -89,6 +89,12 @@ internal class DebugUtteranceStore(
         }
     }
 
+    override fun nextTurn() {
+        if (!enabled()) return
+        // On the same single thread as record and annotate, so it lands after the notes of the turn that is over.
+        scope.launch { synchronized(lock) { lastText = null } }
+    }
+
     /** Writes one utterance and prunes the old ones. Returns the WAV file, or null if nothing could be written. */
     fun write(pcm: FloatArray, transcript: String, timestamp: Long): File? {
         val dir = directory() ?: return null

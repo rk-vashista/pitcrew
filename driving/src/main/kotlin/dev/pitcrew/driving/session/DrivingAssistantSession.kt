@@ -333,9 +333,9 @@ internal class DrivingAssistantSession(
         val spoken = text.trim()
         if (spoken.isEmpty()) return
         scope.launch {
-            // The audio of a command said in the wake phrase's own breath never passes through a capture; keep it for the debug store.
-            if (audio != null) engines.utterances.record(audio, heard)
             startTurn {
+                // The audio of a command said in the wake phrase's own breath never passes through a capture; keep it for the debug store.
+                if (audio != null) engines.utterances.record(audio, heard)
                 append(TurnRole.USER, spoken)
                 handleText(spoken, userSpokeAt = clock.elapsedMillis(), transcribeMillis = 0, source = null, trigger = trigger)
             }
@@ -349,6 +349,8 @@ internal class DrivingAssistantSession(
     /** Cancels whatever is running and runs [block] as the one turn. */
     private fun startTurn(block: suspend () -> Unit) {
         turnJob?.cancel()
+        // The notes of a turn belong beside the audio of that turn. A typed command or an announcement has none.
+        engines.utterances.nextTurn()
         engines.speaker.stop()
         confirmTimer?.cancel()
         val job = scope.launch {
@@ -900,7 +902,7 @@ internal class DrivingAssistantSession(
 
     private suspend fun beginReply(target: IncomingMessage, text: String) {
         if (!target.canReply) {
-            say("I can't reply to ${Phrases.who(target)} from here.")
+            say("I can't reply to ${Phrases.who(target)} from here.", loggable = false)
             return
         }
         if (text.isBlank()) {

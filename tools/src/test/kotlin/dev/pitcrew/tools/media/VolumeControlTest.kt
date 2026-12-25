@@ -32,6 +32,20 @@ class VolumeControlTest {
     private fun failure(r: ToolResult) = r as ToolResult.Failure
 
     @Test
+    fun aSystemThatRefusesTheChangeWithAnExceptionIsAFailureNotACrash() = runTest {
+        val port = object : VolumePort {
+            override fun level() = 8
+            override fun max() = 15
+            override fun isMuted() = false
+            override fun isFixed() = false
+            override fun adjust(change: VolumeChange) = throw SecurityException("do not disturb")
+        }
+        val result = failure(VolumeControl(port).change(VolumeChange.UP))
+        assertEquals(FailureReason.FAILED, result.reason)
+        assertEquals("The volume didn't change.", result.message)
+    }
+
+    @Test
     fun upRaisesTheStreamOneStepAndIsVerified() = runTest {
         val port = FakePort()
         assertEquals(ToolResult.Success, VolumeControl(port).change(VolumeChange.UP))

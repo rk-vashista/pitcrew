@@ -203,6 +203,13 @@ internal class DrivingRuntime(
      */
     override suspend fun stop() {
         running = false
+        // The probe opens and closes the shared microphone on its own: end it before anything else, or it would close the
+        // microphone of the next session when its window runs out.
+        try {
+            withTimeoutOrNull(JOIN_TIMEOUT_MILLIS) { callProbe.stop() }
+        } catch (e: Throwable) {
+            PitcrewLog.w(TAG, "the call microphone probe did not stop cleanly", e)
+        }
         lease.releaseAll()
         val ending = jobs
         jobs = emptyList()
