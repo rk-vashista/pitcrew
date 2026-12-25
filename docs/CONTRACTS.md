@@ -93,7 +93,8 @@ default, so tests can write `RouterContext(mediaPlaying = true)`.
 - `CompositeIntentRouter(rules, model, threshold = 0.7)` returns the rules result when it is confident and
   not `FreeForm`, otherwise asks the model. A model that also gives up keeps the rules' guess if it was a real command.
 - The app routes with `RulesIntentRouter` alone (`CompositeIntentRouter` is not used by the app since the model
-  router was removed, see `eval/README.md`). `FreeForm` goes to the chat model if one is installed and
+  router was removed, see `eval/README.md`). `FreeForm` that does not read as a question or request
+  (`OpenQuestion`) is answered "Sorry, I didn't catch that." A question goes to the chat model if one is installed and
   `useThinker` is on, and otherwise gets "I can't help with that one yet."
 - `GenerationOptions.cachePrefix` (optional, `null` by default) and `Reasoner.prepareFixedPrefix(prefix)` (default
   no-op) are additive: a `Reasoner` may keep an unchanging prompt start in its model state so that later calls

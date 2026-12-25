@@ -889,6 +889,22 @@ class DrivingAssistantSessionTest {
     }
 
     @Test
+    fun speechThatIsNotUnderstoodSaysSoAndNeverActs() = runTest {
+        for (thinkerInstalled in listOf(true, false)) {
+            val h = harness(this)
+            h.chatter.available = thinkerInstalled
+            h.begin(driving = false)
+            h.session.submitText("purple monkey dishwasher")
+            h.elapse(3_000)
+
+            assertEquals(listOf(Phrases.NOT_UNDERSTOOD), h.speaker.spoken)
+            assertTrue("the thinker is not asked to make sense of noise", h.chatter.questions.isEmpty())
+            assertTrue(h.media.calls.isEmpty())
+            assertTrue(h.calls.actions.isEmpty())
+        }
+    }
+
+    @Test
     fun freeFormAnswersSentenceBySentence() = runTest {
         val h = harness(this)
         h.begin(driving = false)

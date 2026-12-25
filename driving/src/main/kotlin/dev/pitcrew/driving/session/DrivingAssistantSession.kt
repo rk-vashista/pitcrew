@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.pitcrew.core.intent.Intent as VoiceIntent
+import dev.pitcrew.core.intent.OpenQuestion
 
 /**
  * The assistant. One turn runs at a time: capture, transcribe, route, act, speak, and then an
@@ -1041,6 +1042,11 @@ internal class DrivingAssistantSession(
     // -- free form
 
     private suspend fun freeForm(text: String) {
+        if (!OpenQuestion.matches(text)) {
+            // Not a command and not a question: say so rather than guess, and never act on it.
+            say(Phrases.NOT_UNDERSTOOD)
+            return
+        }
         if (!settings.value.useThinker || !engines.chatter.isAvailable()) {
             say(Phrases.CANNOT_HELP)
             return
