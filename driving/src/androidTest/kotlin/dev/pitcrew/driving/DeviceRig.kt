@@ -105,6 +105,7 @@ object DeviceRig {
     class FakeCalls : CallTool {
         override val requires = setOf(Requirement.READ_PHONE_STATE)
         override val ringingChanges = MutableSharedFlow<IncomingCall?>(extraBufferCapacity = 4)
+        override val phases = MutableSharedFlow<dev.pitcrew.core.tools.CallPhase>(extraBufferCapacity = 4)
         override suspend fun ringing(): IncomingCall? = null
         override suspend fun answer(): ToolResult = ToolResult.Success
         override suspend fun reject(): ToolResult = ToolResult.Success
