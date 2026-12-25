@@ -86,7 +86,13 @@ internal class DrivingAssistantSession(
     private var awaiting: Awaiting? = null
     private var confirmTimer: Job? = null
     private var activeCapture: CaptureHandle? = null
-    private var releaseRequested = false
+
+    // A push-to-talk release belongs to the capture its press opened and to nothing else. [heldPress] is the press whose control is
+    // down now; [capturePress] is the press that opened [activeCapture] (NO_PRESS for a wake, a talk or a follow-up capture).
+    // Neither outlives the capture or the session, so one press can never shorten a later capture.
+    private var pressSeq = 0L
+    private var heldPress = NO_PRESS
+    private var capturePress = NO_PRESS
     private var nextTurnId = 1L
     private var lastSpoken: String? = null
     private var lastMessage: IncomingMessage? = null
@@ -196,6 +202,8 @@ internal class DrivingAssistantSession(
             started = false
             turnJob?.cancel()
             turnJob = null
+            heldPress = NO_PRESS
+            capturePress = NO_PRESS
             toolJobs.forEach { it.cancel() }
             toolJobs = emptyList()
             clearAwaiting()
@@ -246,15 +254,22 @@ internal class DrivingAssistantSession(
 
     override fun pushToTalkDown() {
         scope.launch {
-            releaseRequested = false
-            startTurn { listenTurn(Source.PUSH_TO_TALK) }
+            val press = ++pressSeq
+            heldPress = press
+            PitcrewLog.i(PitcrewLog.SESSION, "push to talk down (press $press)")
+            startTurn { listenTurn(Source.PUSH_TO_TALK, press = press) }
         }
     }
 
     override fun pushToTalkUp() {
         scope.launch {
-            releaseRequested = true
-            activeCapture?.finish()
+            val press = heldPress
+            heldPress = NO_PRESS
+            // Only the capture this press opened is ended by its release. A release that comes late, twice, or with nothing held
+            // (a wake capture, a follow-up window, a call question) must leave whatever is listening alone.
+            val ends = press != NO_PRESS && capturePress == press
+            PitcrewLog.i(PitcrewLog.SESSION, "push to talk up (press $press), ${if (ends) "ending its capture" else "no capture of this press is open"}")
+            if (ends) activeCapture?.finish()
         }
     }
 
@@ -382,7 +397,7 @@ internal class DrivingAssistantSession(
 
     // ---------------------------------------------------------------- listening
 
-    private suspend fun listenTurn(source: Source, noSpeechSeconds: Float? = null) {
+    private suspend fun listenTurn(source: Source, noSpeechSeconds: Float? = null, press: Long = NO_PRESS) {
         if (phase == CallPhase.OFFHOOK) {
             // In a call the microphone is the call's.
             PitcrewLog.i(PitcrewLog.SESSION, "not listening ($source): a call is in progress")
@@ -404,7 +419,9 @@ internal class DrivingAssistantSession(
         engines.cues.listeningStarted()
         val handle = engines.capturer.begin(scope, noSpeech, options)
         activeCapture = handle
-        if (releaseRequested) handle.finish()
+        capturePress = press
+        // Let go before the microphone was open: this capture, and only this one, ends at once.
+        if (press != NO_PRESS && heldPress != press) handle.finish()
         val levels = scope.launch {
             handle.level.collect { level ->
                 if (_state.value is AssistantState.Listening) setActive(AssistantState.Listening(level))
@@ -418,6 +435,7 @@ internal class DrivingAssistantSession(
         } finally {
             levels.cancel()
             activeCapture = null
+            capturePress = NO_PRESS
             engines.cues.listeningEnded()
         }
         val endOfSpeech = clock.elapsedMillis()
@@ -1289,6 +1307,7 @@ internal class DrivingAssistantSession(
 
         /** The call question is asked for as long as the phone rings, but never longer than this (voicemail takes over well before). */
         const val MAX_CALL_QUESTION_MILLIS = 90_000L
+        private const val NO_PRESS = 0L
         const val TRIGGER_TEXT = "TEXT"
         const val TRIGGER_WAKE_INLINE = "WAKE_INLINE"
         private val SPOKEN_MEDIA_FAILURES = setOf(FailureReason.FAILED, FailureReason.NOT_SUPPORTED)
