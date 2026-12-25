@@ -71,8 +71,8 @@ class ManifestParserTest {
 
         assertEquals(ModelSlot.LISTENER, parakeet.slot)
         assertEquals(ArchiveType.TAR_BZ2, file.archive)
-        assertEquals(482_440_461L, file.sizeBytes)
-        assertEquals("6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714", file.sha256)
+        assertEquals(482_423_982L, file.sizeBytes)
+        assertEquals("32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", file.sha256)
         assertTrue("the licence shown in the app must carry the attribution", "CC-BY-4.0" in parakeet.license && "NVIDIA" in parakeet.license)
     }
 
@@ -92,7 +92,7 @@ class ManifestParserTest {
 
         val total = CrewModels.Recommended.sumOf { requireNotNull(byId[it]) { "$it is not in the manifest" }.totalSizeBytes }
 
-        assertEquals(914_702_190L, total)
+        assertEquals(914_685_711L, total)
         assertTrue(total < 1_000_000_000L)
     }
 
