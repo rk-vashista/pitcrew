@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import dev.pitcrew.app.R
 import dev.pitcrew.app.ui.components.PillKind
 import dev.pitcrew.app.ui.components.PrimaryButton
+import dev.pitcrew.app.ui.components.QuietButton
 import dev.pitcrew.app.ui.components.SecondaryButton
 import dev.pitcrew.app.ui.theme.PillShape
 import dev.pitcrew.app.ui.theme.PitcrewTheme
@@ -232,7 +233,8 @@ private fun CrewChipView(chip: CrewChip, onClick: () -> Unit, modifier: Modifier
 
 /**
  * Shown while not driving: a short hint and the big Start button. From the tap until the session is live the button is disabled
- * and says "Starting", with how far the crew has loaded under it. A failed start puts its reason in place of the hint.
+ * and says "Starting", with how far the crew has loaded under it, and a Cancel that gives the start up. (A failed start's reason is
+ * the caption above the orb.)
  */
 @Composable
 internal fun StartPanel(
@@ -240,19 +242,18 @@ internal fun StartPanel(
     modifier: Modifier = Modifier,
     starting: Boolean = false,
     progress: StartProgress? = null,
-    error: String? = null,
+    onCancel: () -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         Text(
             text = when {
                 starting && progress != null -> stringResource(R.string.drive_starting_progress, progress.ready, progress.total)
                 starting -> stringResource(R.string.drive_starting_hint)
-                error != null -> error
                 else -> stringResource(R.string.drive_not_driving_hint)
             },
             modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodyLarge,
-            color = if (error != null && !starting) PitcrewTheme.colors.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         if (starting && progress != null && progress.total > 0) {
@@ -268,6 +269,7 @@ internal fun StartPanel(
             icon = if (starting) null else R.drawable.ic_play_arrow,
             enabled = !starting,
         )
+        if (starting) QuietButton(stringResource(R.string.drive_cancel_start), onClick = onCancel, modifier = Modifier.fillMaxWidth())
     }
 }
 

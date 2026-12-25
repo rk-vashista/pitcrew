@@ -119,7 +119,7 @@ private fun DriveContent(state: DriveUiState, level: () -> Float, actions: Drive
                 label = "drive-panel",
             ) { panel ->
                 when (panel) {
-                    Panel.Start -> StartPanel(onStart = actions.onStart, starting = state.starting, progress = state.startProgress, error = state.error?.message)
+                    Panel.Start -> StartPanel(onStart = actions.onStart, starting = state.starting, progress = state.startProgress, onCancel = actions.onStop)
                     Panel.Confirm -> state.confirmation?.let { ConfirmationCard(it, onConfirm = actions.onConfirm) }
                     Panel.Error -> state.error?.let { ErrorPanel(it, onTryAgain = actions.onDismissError, onOpenCrew = actions.onOpenCrew) }
                     Panel.Transcript -> TranscriptPanel(state.turns)

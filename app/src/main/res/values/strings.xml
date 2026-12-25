@@ -147,6 +147,7 @@
     <string name="drive_start">Start driving</string>
     <string name="drive_stop">End drive</string>
     <string name="drive_starting">Starting…</string>
+    <string name="drive_cancel_start">Cancel</string>
     <string name="drive_starting_hint">Starting. This takes a few seconds.</string>
     <string name="drive_starting_progress">Loading the crew: %1$d of %2$d ready</string>
     <string name="drive_end_call">End call</string>
