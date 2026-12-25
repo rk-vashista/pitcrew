@@ -16,6 +16,7 @@ import dev.pitcrew.core.assistant.LoadState
 import dev.pitcrew.core.intent.CompositeIntentRouter
 import dev.pitcrew.core.intent.RulesIntentRouter
 import dev.pitcrew.core.log.PitcrewLog
+import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.driving.DrivingDependencies
 import dev.pitcrew.driving.announce.ThinkerSummarizer
 import dev.pitcrew.driving.engine.AndroidModelLoader
@@ -41,7 +42,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -191,6 +194,7 @@ internal class DrivingControllerImpl(
     private val lifecycle: DrivingLifecycle = DrivingLifecycle(scope, host, control, warmScope = audioScope)
 
     init {
+        scope.launch { sessionImpl.callPhase.collect { _callInProgress.value = it == CallPhase.OFFHOOK } }
         scope.launch { sessionImpl.refreshCrew() }
         scope.launch {
             sessionImpl.state.map { it::class.simpleName }.distinctUntilChanged().collect { PitcrewLog.i(PitcrewLog.SESSION, "state -> $it") }
@@ -206,6 +210,14 @@ internal class DrivingControllerImpl(
     internal val utterancesForDebug: DebugUtteranceStore get() = debugUtterances
 
     override val active: StateFlow<Boolean> get() = lifecycle.active
+
+    override val starting: StateFlow<Boolean> get() = lifecycle.starting
+
+    private val _callInProgress = MutableStateFlow(false)
+
+    override val callInProgress: StateFlow<Boolean> = _callInProgress.asStateFlow()
+
+    override fun endCall() = sessionImpl.endCall()
 
     override fun startDriving(): Unit = lifecycle.startDriving()
 

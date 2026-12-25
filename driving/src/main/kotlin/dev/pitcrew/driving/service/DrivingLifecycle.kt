@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,10 +95,23 @@ internal class DrivingLifecycle(
     private val session: SessionControl,
     private val teardownTimeoutMillis: Long = TEARDOWN_TIMEOUT_MILLIS,
     private val warmScope: CoroutineScope = scope,
+    private val startTimeoutMillis: Long = START_TIMEOUT_MILLIS,
 ) {
     private val lock = Mutex()
     private val _active = MutableStateFlow(false)
     val active: StateFlow<Boolean> = _active.asStateFlow()
+
+    private val _starting = MutableStateFlow(false)
+
+    /**
+     * True from the moment a start was accepted until the session is live or the start has failed or was undone, so the
+     * screen can say "Starting" at once and ignore a second tap. Every way out clears it, and a start that has not finished
+     * after [startTimeoutMillis] is abandoned with an error, so it can never stay set.
+     */
+    val starting: StateFlow<Boolean> = _starting.asStateFlow()
+
+    @Volatile
+    private var startWatchdog: Job? = null
 
     // Guarded by [lock], except where a plain read is only a hint.
     private var runtime: RuntimeHandle? = null
@@ -123,12 +137,44 @@ internal class DrivingLifecycle(
             PitcrewLog.i(TAG, "start ignored: already driving")
             return
         }
+        if (_starting.value) {
+            PitcrewLog.i(TAG, "start ignored: already starting")
+            return
+        }
         PitcrewLog.i(TAG, "start requested (active=${_active.value}, runtime=${rt != null})")
         session.clearError()
+        _starting.value = true
         val refusal = host.requestService()
         if (refusal != null) {
             PitcrewLog.w(TAG, "service start refused: $refusal")
+            endStarting()
             session.reportError(refusal, recoverable = true)
+        } else {
+            armStartWatchdog()
+        }
+    }
+
+    private fun endStarting() {
+        _starting.value = false
+        startWatchdog?.cancel()
+        startWatchdog = null
+    }
+
+    /** A start that never finishes must not leave the control disabled: give up on it and say so. */
+    private fun armStartWatchdog() {
+        startWatchdog?.cancel()
+        startWatchdog = scope.launch {
+            delay(startTimeoutMillis)
+            if (!_starting.value) return@launch
+            PitcrewLog.w(TAG, "the start did not finish within $startTimeoutMillis ms, giving up")
+            // The control comes back first, whatever the teardown does. This job is the watchdog, so it must not cancel itself.
+            _starting.value = false
+            startWatchdog = null
+            startJob?.cancel()
+            attempt("release the microphone") { host.releaseMicrophone() }
+            withTimeoutOrNull(teardownTimeoutMillis) { lock.withLock { tearDown() } }
+            session.reportError(START_TIMED_OUT, recoverable = true)
+            host.stopService()
         }
     }
 
@@ -141,6 +187,7 @@ internal class DrivingLifecycle(
         } catch (e: Throwable) {
             PitcrewLog.w(TAG, "could not release the microphone", e)
         }
+        endStarting()
         startJob?.cancel()
         warmJob?.cancel()
         scope.launch { lock.withLock { tearDown() } }
@@ -158,6 +205,7 @@ internal class DrivingLifecycle(
                 val existing = runtime
                 if (existing != null && existing.healthy && _active.value) {
                     PitcrewLog.i(TAG, "service started again: session already running")
+                    endStarting()
                     return@withLock
                 }
                 if (existing != null) {
@@ -179,6 +227,7 @@ internal class DrivingLifecycle(
                     return@withLock
                 }
                 service = null
+                endStarting()
                 if (runtime != null || _active.value) {
                     PitcrewLog.i(TAG, "service destroyed, tearing the session down")
                     tearDown()
@@ -192,6 +241,7 @@ internal class DrivingLifecycle(
         scope.launch {
             lock.withLock {
                 PitcrewLog.w(TAG, "service could not start: $message")
+                endStarting()
                 tearDown()
                 session.reportError(message, recoverable)
             }
@@ -212,13 +262,16 @@ internal class DrivingLifecycle(
             rt.start()
             session.setDrivingMode(true)
             _active.value = true
+            endStarting()
             PitcrewLog.i(TAG, "driving session is live")
             startWarmUp()
         } catch (e: CancellationException) {
+            endStarting()
             tearDown()
             throw e
         } catch (e: Throwable) {
             PitcrewLog.e(TAG, "could not start the driving session", e)
+            endStarting()
             tearDown()
             session.reportError(START_FAILED, recoverable = true)
             host.stopService()
@@ -245,6 +298,7 @@ internal class DrivingLifecycle(
             lock.withLock {
                 if (runtime == null) return@withLock
                 PitcrewLog.w(TAG, "runtime failed: $message")
+                endStarting()
                 tearDown()
                 session.reportError(message, recoverable)
                 host.stopService()
@@ -301,5 +355,9 @@ internal class DrivingLifecycle(
         const val TAG = PitcrewLog.DRIVING
         const val TEARDOWN_TIMEOUT_MILLIS = 4_000L
         const val START_FAILED = "Driving mode could not start. Try again."
+        const val START_TIMED_OUT = "Driving mode is taking too long to start. Try again."
+
+        /** Loading the three models takes seconds; a minute means something is stuck. */
+        const val START_TIMEOUT_MILLIS = 60_000L
     }
 }

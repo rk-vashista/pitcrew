@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -602,5 +603,177 @@ class DrivingLifecycleTest {
         assertEquals("cancelled once, however often stop arrives", 1, events.count { it == "warmup.cancelled" })
         assertEquals("never started again", 1, r.host.warmUps)
         assertFalse(r.lifecycle.active.value)
+    }
+
+    // ---------------------------------------------------------------- the starting state
+
+    @Test
+    fun startingIsSetAtOnceAndClearedWhenTheSessionIsLive() = runTest {
+        val r = rig()
+        assertFalse(r.lifecycle.starting.value)
+
+        r.lifecycle.startDriving()
+        assertTrue("set before anything has loaded", r.lifecycle.starting.value)
+        assertFalse(r.lifecycle.active.value)
+
+        r.lifecycle.onServiceStarted(Any())
+        advanceUntilIdle()
+        assertTrue(r.lifecycle.active.value)
+        assertFalse(r.lifecycle.starting.value)
+    }
+
+    @Test
+    fun aSecondTapWhileStartingIsIgnored() = runTest {
+        val r = rig()
+        val gate = CompletableDeferred<Unit>()
+        r.session.startBehavior = { gate.await() }
+        r.lifecycle.startDriving()
+        r.lifecycle.onServiceStarted(Any())
+        testScheduler.runCurrent()
+        assertTrue(r.lifecycle.starting.value)
+
+        r.lifecycle.startDriving()
+        r.lifecycle.startDriving()
+        testScheduler.runCurrent()
+
+        assertEquals("the service was asked for once", 1, r.host.serviceRequests)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(r.lifecycle.active.value)
+        assertFalse(r.lifecycle.starting.value)
+        assertEquals(1, r.host.runtimes.size)
+    }
+
+    @Test
+    fun withoutTheMicrophonePermissionNothingIsStarting() = runTest {
+        val r = rig()
+        r.host.granted = false
+        r.lifecycle.startDriving()
+        assertFalse(r.lifecycle.starting.value)
+        assertEquals(0, r.host.serviceRequests)
+    }
+
+    @Test
+    fun aRefusedServiceClearsStartingAndShowsWhy() = runTest {
+        val r = rig()
+        r.host.refusal = "Open Pitcrew to start driving mode."
+        r.lifecycle.startDriving()
+        assertFalse(r.lifecycle.starting.value)
+        assertEquals("Open Pitcrew to start driving mode." to true, r.session.errors.single())
+
+        r.host.refusal = null
+        r.lifecycle.startDriving()
+        assertTrue("the next tap works", r.lifecycle.starting.value)
+    }
+
+    @Test
+    fun aServiceThatCouldNotBecomeForegroundClearsStarting() = runTest {
+        val r = rig()
+        r.lifecycle.startDriving()
+        r.lifecycle.onServiceRefused("Pitcrew needs the microphone. Allow it in settings.", recoverable = false)
+        advanceUntilIdle()
+        assertFalse(r.lifecycle.starting.value)
+        assertEquals(1, r.session.errors.size)
+    }
+
+    @Test
+    fun aLoadThatFailsClearsStartingAndShowsTheError() = runTest {
+        val r = rig()
+        r.session.startBehavior = { throw IllegalStateException("model") }
+        r.startFully(Any())
+        assertFalse(r.lifecycle.starting.value)
+        assertFalse(r.lifecycle.active.value)
+        assertEquals(DrivingLifecycle.START_FAILED to true, r.session.errors.single())
+    }
+
+    @Test
+    fun aRuntimeThatCannotStartClearsStarting() = runTest {
+        val r = rig()
+        r.host.configure = { rt -> rt.startBehavior = { throw IllegalStateException("mic") } }
+        r.startFully(Any())
+        assertFalse(r.lifecycle.starting.value)
+        assertFalse(r.lifecycle.active.value)
+    }
+
+    @Test
+    fun stoppingDuringTheLoadClearsStartingAndTheNextStartWorks() = runTest {
+        val r = rig()
+        val gate = CompletableDeferred<Unit>()
+        r.session.startBehavior = { gate.await() }
+        r.lifecycle.startDriving()
+        r.lifecycle.onServiceStarted(Any())
+        testScheduler.runCurrent()
+        assertTrue(r.lifecycle.starting.value)
+
+        r.lifecycle.stopDriving()
+        assertFalse("the control is back at once", r.lifecycle.starting.value)
+        advanceUntilIdle()
+        assertFalse(r.lifecycle.starting.value)
+
+        r.session.startBehavior = {}
+        r.startFully(Any())
+        assertTrue(r.lifecycle.active.value)
+        assertFalse(r.lifecycle.starting.value)
+    }
+
+    @Test
+    fun theServiceBeingDestroyedBeforeTheSessionIsLiveClearsStarting() = runTest {
+        val r = rig()
+        val gate = CompletableDeferred<Unit>()
+        r.session.startBehavior = { gate.await() }
+        val service = Any()
+        r.lifecycle.startDriving()
+        r.lifecycle.onServiceStarted(service)
+        testScheduler.runCurrent()
+        r.lifecycle.stopDriving()
+        r.lifecycle.onServiceDestroyed(service)
+        advanceUntilIdle()
+        assertFalse(r.lifecycle.starting.value)
+    }
+
+    @Test
+    fun aServiceThatNeverCallsBackIsGivenUpOnAfterAMinuteWithAnError() = runTest {
+        val r = rig()
+        r.lifecycle.startDriving()
+        assertTrue(r.lifecycle.starting.value)
+
+        advanceTimeBy(59_000)
+        assertTrue("still within the minute", r.lifecycle.starting.value)
+        advanceTimeBy(2_000)
+        advanceUntilIdle()
+
+        assertFalse(r.lifecycle.starting.value)
+        assertEquals(DrivingLifecycle.START_TIMED_OUT to true, r.session.errors.single())
+        assertTrue(r.host.serviceStops > 0)
+        assertTrue(r.host.micReleases > 0)
+
+        r.startFully(Any())
+        assertTrue("and the next start works", r.lifecycle.active.value)
+    }
+
+    @Test
+    fun aLoadThatIgnoresCancellationStillGivesTheControlBack() = runTest {
+        val r = rig()
+        r.session.startBehavior = { withContext(NonCancellable) { awaitCancellation() } }
+        r.lifecycle.startDriving()
+        r.lifecycle.onServiceStarted(Any())
+        testScheduler.runCurrent()
+        assertTrue(r.lifecycle.starting.value)
+
+        advanceTimeBy(60_001)
+        advanceUntilIdle()
+
+        assertFalse("not stuck disabled", r.lifecycle.starting.value)
+        assertTrue(r.session.errors.any { it.first == DrivingLifecycle.START_TIMED_OUT })
+    }
+
+    @Test
+    fun theWatchdogDoesNothingOnceTheSessionIsLive() = runTest {
+        val r = rig()
+        r.startFully(Any())
+        advanceTimeBy(120_000)
+        advanceUntilIdle()
+        assertTrue(r.lifecycle.active.value)
+        assertTrue(r.session.errors.isEmpty())
     }
 }
