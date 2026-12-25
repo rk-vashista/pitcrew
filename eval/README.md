@@ -18,7 +18,7 @@ uv pip install sherpa-onnx==2.0.4 numpy scipy soundfile sentencepiece remotezip 
 python eval/audio/fetch_assets.py                   # also needs ffmpeg
 python eval/audio/make_wake_set.py
 python eval/audio/run_wake.py bursts
-python eval/audio/run_wake.py kws 1.0 0.25          # keyword spotter settings: score, threshold
+python eval/audio/run_wake.py kws 6.0 0.01          # keyword spotter settings: score, threshold
 python eval/audio/make_command_audio.py
 python eval/audio/run_asr.py greedy hot-1.0 moonshine
 python eval/audio/asr_report.py greedy hot-1.0 moonshine
@@ -28,7 +28,7 @@ E=eval/build/install/eval/bin/eval
 $E commands --split heldout                                  # rules
 $E commands --split heldout --texts $PITCREW_EVAL_WORK/results/asr-hot-1.0.tsv
 $E callreplies --split heldout
-$E wake --audio $PITCREW_EVAL_WORK/audio --split held --kws a=$PITCREW_EVAL_WORK/results/kws-1.0-0.25.tsv
+$E wake --audio $PITCREW_EVAL_WORK/audio --split held --kws a=$PITCREW_EVAL_WORK/results/kws-6.0-0.01.tsv
 ```
 
 The language-model comparisons need `llama-server` built from `runtime-llama/src/main/cpp/llama.cpp`, one per model:
@@ -56,6 +56,7 @@ utterances:
 
 | rules, plus as second opinion | correct | wrong actions | non-commands acted on (of 40) | missed |
 |---|---|---|---|---|
+| old rules alone | 84.3% | 1 | 1 | 29 |
 | before this work (old rules + FunctionGemma) | 71.7% | 47 | 29 | 7 |
 | new rules + FunctionGemma | 73.3% | 44 | 29 | 7 |
 | new rules + FunctionGemma, probability >= 0.95 | 84.3% | 16 | 8 | 14 |
@@ -64,6 +65,12 @@ utterances:
 | new rules + character n-gram nearest neighbour | 86.4% | 1 | 1 | 25 |
 | new rules + Model2Vec potion-base-8M | 86.9% | 1 | 1 | 24 |
 | **new rules alone (shipped)** | **85.9%** | **1** | **1** | 26 |
+
+Nearly all of the gain over the app as it was comes from removing FunctionGemma; the new rules add three utterances
+(Indian-English phrasings 7 to 8 of 12, mishearings 17 to 19 of 34). Because the rules were written against development,
+the classifiers' thresholds were also chosen on development with the old rules in front (the loosest that added no
+wrong call or message action and no action on a non-command). Held out, with the new rules, n-gram (0.55/0) and
+Model2Vec (0.85) then each added one correct answer. No Gemma probability threshold met that bar.
 
 Development: rules 94.7% with 4 wrong actions, so held out shows how much the rules do not yet know. No second stage
 earned its place: at safe thresholds the best added two answers (and Model2Vec would add about 30 MB and a tokenizer).
@@ -88,7 +95,18 @@ Held-out voices, 386 clips. Time is laptop milliseconds with 2 threads, only for
 | score 2.0 | 14.0% | 92.7% | 5 | 317 |
 | score 3.0 | 36.0% | 93.3% | 80 | 293 |
 
-The times vary with other load on the laptop; on the same run greedy and beam search were within the noise.
+The `ms` column was timed under other load. Timed back to back on 200 clips, greedy took a median 166 ms and beam
+search with the command words 190 ms (about 15% more).
+
+What the words are worth to the whole command, held out (same clips):
+
+| | commands correct (of 314) | wrong actions | wrong on call/message | call replies correct (of 72) |
+|---|---|---|---|---|
+| greedy | 73.2% | 18 | 9 | 83.3% |
+| command words at 1.0 (shipped) | 74.8% | 19 | 10 | 84.7% |
+
+That is within noise for commands. It is shipped for the words themselves (and call replies: 101 to 105 of 110 on
+development, the one wrong reply gone), costs no download, and is one constant to turn off.
 
 ## Wake phrase
 
@@ -101,14 +119,23 @@ Held out, four phrases, 384 positive clips, sensitivity 0.5.
 | Parakeet vetoes borderline matches | 65.6% | 0 | 3.3% | 47.9% | 96.9% | 32.3% | 85.4% |
 | **Moonshine, Parakeet rescues near misses (shipped)** | **79.2%** | **0** | **4.2%** | **61.5%** | **99.0%** | **64.6%** | **91.7%** |
 | either model on every burst | 79.7% | 0 | 4.2% | 62.5% | 99.0% | 65.6% | 91.7% |
-| keyword spotter (gigaspeech 3.3M), best setting | 51.0% | 0.08 | 2.5% | 47.9% | 79.2% | 18.8% | 58.3% |
+| keyword spotter (gigaspeech 3.3M) with spellings, 6.0/0.01 | 64.1% | 0.16 | 2.5% | 63.5% | 83.3% | 41.7% | 67.7% |
 
 No false wake in 3.1 h supports "at most about 1 an hour" at 95% confidence and nothing tighter. The rescue ran Parakeet
 on 13% of burst judgements; "either" would run it on all of them.
 
-The keyword spotter was retired earlier without a recorded reason. Measured, it misses far more than transcription does,
-and it takes its phrase as BPE pieces, so a typed phrase would also need a sentencepiece encoder on the phone. Following it
-with a transcription check can only remove wakes, so it does not help.
+The keyword spotter was retired earlier without a recorded reason. It was tried again with each phrase's spellings
+("Okay buddy", "Hey pit crew", "Hey co-pilot") and ever looser settings, until it woke falsely and heard less again:
+
+| score / threshold | held out: heard | false wakes/h | with a transcription check: heard, false wakes/h |
+|---|---|---|---|
+| 3.0 / 0.05 | 55.2% | 0.08 | 53.4%, 0 |
+| 4.0 / 0.02 | 59.4% | 0.08 | 55.7%, 0 |
+| 6.0 / 0.01 (best on development) | 64.1% | 0.16 | 58.6%, 0 |
+| 9.0 / 0.005 | 52.1% | 0.32 | 46.1%, 0 |
+
+It misses far more than transcription does (79.2%), and it takes its phrase as BPE pieces, so a typed phrase would also
+need a sentencepiece encoder on the phone, and its spellings guessed.
 
 ## Licences of the evaluation data
 

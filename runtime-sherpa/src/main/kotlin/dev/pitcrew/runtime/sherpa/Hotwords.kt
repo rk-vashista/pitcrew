@@ -3,9 +3,9 @@ package dev.pitcrew.runtime.sherpa
 import java.io.File
 
 /**
- * The words a command is made of, which Parakeet is nudged towards. On synthetic Indian-accented and other audio this
- * raised the command words heard from 84% to 90% and did not change the cost (eval/README.md). Contact names and the
- * wake phrase are not here: only what was measured.
+ * The words a command is made of, which Parakeet is nudged towards. On synthetic audio this raised the command words
+ * heard from 84% to 90% and took about 15% longer to decode on a laptop; the effect on whole commands was within noise
+ * (eval/README.md). Contact names and the user's own wake phrase are not here.
  */
 internal object Hotwords {
     /** Measured best on the development set: higher scores start inventing these words. */

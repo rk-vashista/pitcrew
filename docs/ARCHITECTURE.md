@@ -193,7 +193,7 @@ emoji vanish (a message of only emoji says one name: "a thumbs up"), phone numbe
 "Photo", "Voice message" and "Sticker" become "sent a photo", "sent a voice message", a quoted-reply prefix is cut, and
 "lol" or "brb" stay as written. A message of more than 25 words or 160 characters (`Brevity`) is long: the chat thinker
 (`ThinkerSummarizer`: strict prompt, greedy, at most 40 tokens, 2 s budget including model load) gives a topic, and
-Pitcrew says "Rahul sent a long message about <topic>. Want me to read it all?". FunctionGemma is never asked, and with
+Pitcrew says "Rahul sent a long message about <topic>. Want me to read it all?". With
 no chat model, the thinker off, an error or a timeout the heuristic is used: "Rahul sent a long message: <first
 sentence, cut at 15 words>…and more. Want me to read it all?". Yes, "read it" or "read it all" reads the whole cleaned
 text, capped at about 500 characters; no skips it. A load that outlasts the 2 s keeps going in the background, so the first long
@@ -246,7 +246,7 @@ adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageRe
 adb shell 'am broadcast -n dev.pitcrew.app/dev.pitcrew.tools.debug.FakeMessageReceiver -a dev.pitcrew.debug.FAKE_MESSAGE --es group Family --es senders "Mum|Priya" --es texts "dinner at 8?|I will bring dessert" --ei id 1'
 ```
 
-**A long message.** With Gemma 3 as the thinker: "Rahul sent a long message about <topic>. Want me to read it all?" With FunctionGemma only, or if
+**A long message.** With Gemma 3 as the thinker: "Rahul sent a long message about <topic>. Want me to read it all?" With no chat model, or if
 the model is still loading: "Rahul sent a long message: I was thinking we could all meet this weekend at the lake house and then…and more.
 Want me to read it all?" Then "yes" (reads it), or "reply sounds good", then "yes" (the confirm flow; the fake notification shows "You: sounds good").
 
@@ -335,8 +335,8 @@ needs notification access; `TelephonyCallback` only says the phone is ringing.
 
 The phone was not attached while the driving phase was built, so these are written and compile but have not
 run: the wake listener's latency, CPU and false wakes on the phone (`WakeListenerBenchTest` measures them), and its recall on the
-user's own voice and accent; the voice-loop and model-routing latencies;
-the FunctionGemma routing accuracy; the foreground-service start and stop; and everything that needs a real
+user's own voice and accent; the voice-loop latency; the cost of the wake
+phrase's second opinion (`SecondOpinionBenchTest`); the foreground-service start and stop; and everything that needs a real
 account, call, car or media app. `driving/scripts/push-test-models.sh` and the README of `runtime-sherpa`
 list the commands.
 

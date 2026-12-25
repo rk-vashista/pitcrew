@@ -2,7 +2,7 @@
 """Runs the recognisers over the wake streams.
 
   run_wake.py bursts            audio/wake/bursts.tsv: each burst WakeListener would judge, as Moonshine and Parakeet wrote it
-  run_wake.py kws SCORE THRESH  results/kws-SCORE-THRESH.tsv: keyword spotter detections (all phrases in one spotter)
+  run_wake.py kws SCORE THRESH  results/kws-SCORE-THRESH.tsv: keyword spotter detections (all phrases and their spellings in one spotter)
 """
 import multiprocessing as mp
 import sys
@@ -41,11 +41,16 @@ def bursts_of(row):
     return out
 
 
+# Transcript matching takes these for granted; the spotter has to be told each spelling.
+SPELLINGS = {"Hey Pitcrew": ["Hey pit crew"], "Ok Buddy": ["Okay buddy"], "Hey Copilot": ["Hey co pilot", "Hey co-pilot"]}
+
+
 def keyword_lines(score, threshold):
     import sentencepiece as spm
     from recognisers import KWS
     sp = spm.SentencePieceProcessor(model_file=str(KWS / "bpe.model"))
-    return [" ".join(sp.encode(p.upper(), out_type=str)) + f" :{score} #{threshold} @{p.replace(' ', '_')}" for p in PHRASES]
+    return [" ".join(sp.encode(s.upper(), out_type=str)) + f" :{score} #{threshold} @{p.replace(' ', '_')}"
+            for p in PHRASES for s in [p] + SPELLINGS.get(p, [])]
 
 
 def kws_of(job):

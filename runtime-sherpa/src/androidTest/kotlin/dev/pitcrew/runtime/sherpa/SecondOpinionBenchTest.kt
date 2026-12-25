@@ -29,7 +29,9 @@ class SecondOpinionBenchTest {
             for ((name, transcriber, id) in listOf(Triple("moonshine", wake, "moonshine-base-en"), Triple("parakeet", main, "parakeet-tdt-0.6b-v2-int8"))) {
                 val before = rssMb()
                 val (_, loadMs) = Bench.timed { transcriber.load(TestFiles.modelDir(id)) }
-                Log.i(TAG, "WAKE2BENCH load $name threads=$threads ms=$loadMs rss_added_mb=${rssMb() - before}")
+                // Without bpe.vocab the transcriber decodes greedily, and these times would not be the app's.
+                val mode = if (File(TestFiles.modelDir(id), "bpe.vocab").isFile) "beam+hotwords" else "greedy"
+                Log.i(TAG, "WAKE2BENCH load $name decode=$mode threads=$threads ms=$loadMs rss_added_mb=${rssMb() - before}")
                 for ((seconds, pcm) in bursts) {
                     val times = (1..7).map { Bench.timed { transcriber.transcribe(pcm) }.second }.sorted()
                     Log.i(TAG, "WAKE2BENCH decode $name burst_s=$seconds median_ms=${times[times.size / 2]} max_ms=${times.last()}")

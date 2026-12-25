@@ -7,7 +7,7 @@ redistributed. Re-running skips what is already there.
   noise                   DEMAND 16 kHz recordings (CC BY 4.0), https://zenodo.org/records/1227121
   speech negatives        LibriSpeech dev-clean (CC BY 4.0), https://www.openslr.org/12
   music negatives         a sample of FMA small (per-track Creative Commons licences), https://github.com/mdeff/fma
-  real Indian speech      VCTK 0.92 speakers p248, p251, p376 (CC BY 4.0), https://datashare.ed.ac.uk/handle/10283/3443
+  real Indian speech      (optional: fetch_assets.py vctk_real) VCTK 0.92 speakers p248, p251, p376 (CC BY 4.0), https://datashare.ed.ac.uk/handle/10283/3443
 """
 import random
 import subprocess
@@ -144,7 +144,8 @@ def vctk_real(per_speaker=20):
 
 if __name__ == "__main__":
     import sys
-    for step in sys.argv[1:] or ["models", "noises", "libri", "fma", "vctk_real"]:
+    # vctk_real is not run by default: its server often refuses range requests, and nothing reported here depends on it.
+    for step in sys.argv[1:] or ["models", "noises", "libri", "fma"]:
         print("fetching", step, flush=True)
         globals()[step]()
         print("done", step, flush=True)
