@@ -198,6 +198,9 @@ internal class DrivingControllerImpl(
     // The warm-up has its own scope: loading the model must not occupy the single session thread.
     private val lifecycle: DrivingLifecycle = DrivingLifecycle(scope, host, control, warmScope = audioScope)
 
+    // Declared before [init]: the collector there writes it from another thread as soon as it is launched.
+    private val _callInProgress = MutableStateFlow(false)
+
     init {
         scope.launch { sessionImpl.callPhase.collect { _callInProgress.value = it == CallPhase.OFFHOOK } }
         scope.launch { sessionImpl.refreshCrew() }
@@ -217,8 +220,6 @@ internal class DrivingControllerImpl(
     override val active: StateFlow<Boolean> get() = lifecycle.active
 
     override val starting: StateFlow<Boolean> get() = lifecycle.starting
-
-    private val _callInProgress = MutableStateFlow(false)
 
     override val callInProgress: StateFlow<Boolean> = _callInProgress.asStateFlow()
 
