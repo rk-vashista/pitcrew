@@ -65,7 +65,7 @@ model transcribes each short burst of speech, which is compared with the phrase:
   the acceptance threshold: 0 is 0.90, 0.5 is 0.75, 1 is 0.60 (`WakeMatcher.thresholdFor`).
 - **Second opinion.** When Parakeet is the main listener, a burst Moonshine scored within 0.35 below the threshold is
   transcribed by Parakeet as well and wakes if Parakeet wrote the phrase. On held-out synthetic audio this raised the
-  hit rate from 71% to 80% with no false wake in 3.1 h, and ran Parakeet on 13% of burst judgements (`eval/README.md`).
+  hit rate from 71% to 79% with no false wake in 3.1 h, and ran Parakeet on 13% of burst judgements (`eval/README.md`).
   Phone CPU and battery cost are not measured.
 - **Command in the same breath.** If words follow the phrase, the whole burst is transcribed again by the main listener
   (skipped when that is the model that already did it), the phrase is cut off the front of the better text, and the
@@ -117,7 +117,9 @@ recording, not that the room was quiet.
    s maximum. Leading and trailing silence is trimmed with 0.5 s padding. If the VAD heard nothing,
    transcription is skipped, because ASR models invent words for silence.
 2. **Transcribe.** `Transcriber.transcribe(pcm)` returns text (state `Transcribing`). Long audio is
-   chunked inside the runtime.
+   chunked inside the runtime. When the Parakeet download
+   carries `bpe.vocab` (the current one does), it decodes with beam search and favours the command words
+   (`Hotwords`), otherwise greedily as before.
 3. **Route.** `IntentRouter` maps the text to an `Intent`. Rules handle the common commands (play,
    pause, next, read messages, answer, reject, time, stop, repeat, help) without any model. No model has a say
    in which action runs: an utterance that matches no rule becomes `FreeForm`. State is `Thinking`.
