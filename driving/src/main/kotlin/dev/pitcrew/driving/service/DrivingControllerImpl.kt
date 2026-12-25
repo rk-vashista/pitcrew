@@ -14,7 +14,6 @@ import dev.pitcrew.driving.engine.WakePhraseTesterImpl
 import dev.pitcrew.models.CrewModels
 import dev.pitcrew.core.assistant.DrivingController
 import dev.pitcrew.core.assistant.LoadState
-import dev.pitcrew.core.intent.CompositeIntentRouter
 import dev.pitcrew.core.intent.RulesIntentRouter
 import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.core.tools.CallPhase
@@ -29,7 +28,6 @@ import dev.pitcrew.driving.engine.MicLease
 import dev.pitcrew.driving.engine.SharedMicCapturer
 import dev.pitcrew.driving.engine.ToneCues
 import dev.pitcrew.driving.router.LlamaThinkerHost
-import dev.pitcrew.driving.router.ModelIntentRouter
 import dev.pitcrew.driving.router.ThinkerChatter
 import dev.pitcrew.driving.runtime.DrivingRuntime
 import dev.pitcrew.driving.runtime.SessionNotifications
@@ -82,7 +80,6 @@ internal class DrivingControllerImpl(
     private val recordingDiagnostics = AudioRecordingDiagnostics(context.getSystemService(AudioManager::class.java))
 
     private val rules = RulesIntentRouter()
-    private val modelRouter = ModelIntentRouter(thinkers, deps.settings.settings, log = { PitcrewLog.d(TAG, it) }, trace = { line -> PitcrewLog.user(PitcrewLog.TURN, line) })
     private val sessionImpl: DrivingAssistantSession = DrivingAssistantSession(
         scope = scope,
         settings = deps.settings.settings,
@@ -90,7 +87,7 @@ internal class DrivingControllerImpl(
         engines = SessionEngines(
             transcriber = transcriber,
             speaker = speaker,
-            router = CompositeIntentRouter(rules, modelRouter),
+            router = rules, // rules only: no model earned a place as a second opinion (eval/README.md)
             fastRouter = rules,
             chatter = ThinkerChatter(thinkers, deps.settings.settings),
             capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }, route = carRoute, probe = recordingDiagnostics),
@@ -167,7 +164,7 @@ internal class DrivingControllerImpl(
             carRoute.releaseAll() // the capture that held the car microphone may never finish
         }
 
-        override suspend fun warmUp() = modelRouter.warmUp()
+        override suspend fun warmUp() = Unit
 
         override suspend fun cleanUp() {
             withContext(Dispatchers.Default) {

@@ -98,7 +98,7 @@ class OnboardingViewModelTest {
 
         val queued = rig.viewModel.uiState.value.crew.download
         assertTrue(queued is StarterDownload.InProgress)
-        assertEquals(5, (queued as StarterDownload.InProgress).total)
+        assertEquals(4, (queued as StarterDownload.InProgress).total)
         assertEquals(emptyList<String>(), rig.viewModel.uiState.value.crew.toRequest)
     }
 

@@ -28,3 +28,6 @@ captures/
 *.onnx
 *.tar.bz2
 /models-cache/
+
+# Default work directory of the evaluation scripts
+/eval-work/

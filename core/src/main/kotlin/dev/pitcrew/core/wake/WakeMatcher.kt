@@ -159,12 +159,22 @@ public class WakeMatcher(phrase: String, sensitivity: Float = 0.5f, private val 
             val letters = editSimilarity(a, b)
             val ka = Phonetic.skeleton(a)
             val kb = Phonetic.skeleton(b)
-            val skeleton = if (ka.isEmpty() || kb.isEmpty()) 0f else editSimilarity(ka, kb)
+            // Consonants alone make "but" the same word as "buddy". A skeleton only counts between words of as many syllables.
+            val skeleton = if (ka.isEmpty() || kb.isEmpty() || syllables(a) != syllables(b)) 0f else editSimilarity(ka, kb)
             // A skeleton drops the vowels, so it is trusted a little less than letters that really agree.
             return maxOf(letters, skeleton * SKELETON_TRUST)
         }
 
         private const val SKELETON_TRUST = 0.95f
+
+        /** Vowel groups, a rough count of syllables. A final "e" after a consonant is silent. */
+        private fun syllables(word: String): Int {
+            val w = if (word.length > 2 && word.endsWith("e") && word[word.length - 2] !in VOWELS) word.dropLast(1) else word
+            return VOWEL_GROUP.findAll(w).count().coerceAtLeast(1)
+        }
+
+        private const val VOWELS = "aeiouy"
+        private val VOWEL_GROUP = Regex("[aeiouy]+")
 
         internal fun editSimilarity(a: String, b: String): Float {
             if (a == b) return 1f
@@ -201,7 +211,7 @@ internal object Aliases {
     /** Words a speech model gives for a greeting only now and then: "a pit crew" for "hey pit crew". Never a full match. */
     private val weak: Map<String, Set<String>> = mapOf(
         "hey" to setOf("a", "ay", "eh", "heh"),
-        "ok" to setOf("kay"),
+        "ok" to setOf("kay", "k"),
     )
 
     /** How alike [said] is to the phrase word [want] when it is one of its weaker spellings, or 0. */

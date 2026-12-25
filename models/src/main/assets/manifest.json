@@ -18,8 +18,8 @@
         {
           "path": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
           "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
-          "sizeBytes": 482440461,
-          "sha256": "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714",
+          "sizeBytes": 482423982,
+          "sha256": "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775",
           "archive": "tar_bz2"
         }
       ]
@@ -44,28 +44,6 @@
           "sizeBytes": 111266225,
           "sha256": "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891",
           "archive": "tar_bz2"
-        }
-      ]
-    },
-    {
-      "id": "functiongemma-270m-it-q4km",
-      "slot": "thinker",
-      "name": "FunctionGemma 270M",
-      "description": "Tiny and fast. Built for commands",
-      "family": "gemma",
-      "quantization": "Q4_K_M",
-      "languages": [
-        "en"
-      ],
-      "minRamMb": 600,
-      "license": "Gemma Terms of Use",
-      "licenseUrl": "https://ai.google.dev/gemma/terms",
-      "files": [
-        {
-          "path": "functiongemma-270m-it-Q4_K_M.gguf",
-          "url": "https://huggingface.co/unsloth/functiongemma-270m-it-GGUF/resolve/main/functiongemma-270m-it-Q4_K_M.gguf",
-          "sizeBytes": 253127904,
-          "sha256": "7474135cf63b5de86bd29d2feb92c644d48e9df5e1ac31550662af373c67d0fc"
         }
       ]
     },

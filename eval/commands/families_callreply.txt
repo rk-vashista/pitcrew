@@ -1,0 +1,21 @@
+# Replies to "Call from Rahul. Answer?" while the phone rings. Same format as families.txt; expected is answer, reject or none.
+# The reply is parsed by CallReply, not by the router. none means: do nothing and ask again.
+cr_yes ## para ## ring ## answer ## ## Yes ;; Yeah ;; Yep ;; Sure ;; Okay ;; Please
+cr_answer ## para ## ring ## answer ## ## Answer ;; Answer it ;; Answer the call ;; Pick up ;; Pick it up ;; Take it ;; Accept
+cr_answer_indian ## indian ## ring ## answer ## ## Attend ;; Attend the call ;; Receive the call ;; Yes attend it ;; Put him through ;; Yes yes, pick up
+cr_answer_mishear ## mishear ## ring ## answer ## ## Attend call. ;; Okay, we will attend call. ;; Anser. ;; Answered. ;; Answer, the call. ;; Pick the call.
+cr_answer_wake ## para ## ring ## answer ## ## Okay Google, answer ;; Hey Pitcrew, pick up ;; Okay, answer the call ;; Okay Buddy, answer
+cr_no ## para ## ring ## reject ## ## No ;; Nope ;; No thanks ;; Not now ;; Later ;; I'm busy
+cr_decline ## para ## ring ## reject ## ## Decline ;; Decline it ;; Decline the call ;; Reject ;; Reject the call ;; Ignore it ;; Hang up ;; Cancel
+cr_decline_indian ## indian ## ring ## reject ## ## Cut the call ;; Don't attend ;; Cut it ;; Disconnect ;; No no, cut it ;; Don't pick up
+cr_decline_mishear ## mishear ## ring ## reject ## ## Declared. ;; Decline foul. ;; The channel. ;; Decline, fall. ;; Declining. ;; Dick line. ;; Reject call.
+cr_decline_log ## log ## ring ## reject ## ## Declared ;; Decline foul ;; The channel ;; Declared.
+cr_decline_wake ## para ## ring ## reject ## ## Okay Google, decline ;; Hey Pitcrew, decline the call ;; Okay Buddy, reject ;; Okay, decline
+cr_unclear ## oos ## ring ## none ## ## Hello ;; What ;; Is it ;; Very close ;; The traffic is bad ;; Who is it ;; Hmm ;; Maybe ;; Call back
+cr_conflict ## oos ## ring ## none ## ## Answer it, no decline it ;; Pick up, actually reject it ;; Yes, no, decline, answer
+cr_chatter ## oos ## ring ## none ## ## Play music ;; What time is it ;; Read my messages ;; Pause the music
+cr_decoy ## decoy ## ring ## none ## ## I will answer it later on ;; The answer is yes ;; Who is calling me ;; Let it ring ;; Wait a minute
+cr_decoy2 ## decoy ## ring ## none ## ## Tell him I am driving ;; The call is from my boss ;; Say hello to him ;; Hold on
+cr_negated ## para ## ring ## reject ## ## Don't answer ;; Do not pick up ;; Never answer it ;; Don't take it
+cr_more_decline ## para ## ring ## reject ## ## No, decline ;; Dismiss it ;; Send it to voicemail ;; Not right now ;; Reject it please
+cr_more_answer ## para ## ring ## answer ## ## Yes please ;; Yes, answer ;; Go ahead ;; Okay answer it ;; Connect me ;; I'll take it

@@ -16,11 +16,11 @@ class StarterCrewTest {
         id to InstallState.Installed(SampleStarterStates.first { it.entry.id == id }.entry.totalSizeBytes)
 
     @Test
-    fun `the recommended set is the default listener, the wake listener, the small thinker, a voice and the detector`() {
+    fun `the recommended set is the default listener, the wake listener, a voice and the detector`() {
         val crew = buildStarterCrew(models())
 
         assertEquals(
-            listOf(CrewModels.DEFAULT_LISTENER, CrewModels.MOONSHINE_BASE, CrewModels.FUNCTION_GEMMA, CrewModels.PIPER_AMY, CrewModels.SILERO_VAD),
+            listOf(CrewModels.DEFAULT_LISTENER, CrewModels.MOONSHINE_BASE, CrewModels.PIPER_AMY, CrewModels.SILERO_VAD),
             crew.items.map { it.id },
         )
         assertEquals(crew.items.map { it.id }, crew.toRequest)
@@ -35,9 +35,9 @@ class StarterCrewTest {
     fun `total size is the sum of what is still to download`() {
         val crew = buildStarterCrew(models())
 
-        // 482.4 + 111.3 + 253.1 + 67.2 + 0.6 MB
-        assertEquals(StarterDownload.Idle("915 MB"), crew.download)
-        assertEquals("915 MB", crew.totalSize)
+        // 482.4 + 111.3 + 67.2 + 0.6 MB
+        assertEquals(StarterDownload.Idle("662 MB"), crew.download)
+        assertEquals("662 MB", crew.totalSize)
     }
 
     @Test
@@ -45,8 +45,8 @@ class StarterCrewTest {
         val crew = buildStarterCrew(models(mapOf(installed(CrewModels.DEFAULT_LISTENER))))
 
         assertTrue(CrewModels.DEFAULT_LISTENER !in crew.toRequest)
-        assertEquals(StarterDownload.Idle("432 MB"), crew.download)
-        assertEquals("915 MB", crew.totalSize)
+        assertEquals(StarterDownload.Idle("179 MB"), crew.download)
+        assertEquals("662 MB", crew.totalSize)
     }
 
     @Test
@@ -64,9 +64,9 @@ class StarterCrewTest {
 
         val progress = crew.download as StarterDownload.InProgress
         assertEquals(1, progress.done)
-        assertEquals(5, progress.total)
+        assertEquals(4, progress.total)
         assertTrue(progress.fraction > 0f && progress.fraction < 0.5f)
-        assertEquals(listOf(CrewModels.FUNCTION_GEMMA, CrewModels.PIPER_AMY), crew.toRequest)
+        assertEquals(listOf(CrewModels.PIPER_AMY), crew.toRequest)
     }
 
     @Test
@@ -79,15 +79,15 @@ class StarterCrewTest {
     fun `a failure shows when nothing else is running, and can be retried`() {
         val crew = buildStarterCrew(models(mapOf(CrewModels.PIPER_AMY to InstallState.Failed("No network"))))
 
-        assertEquals(StarterDownload.Failed("No network", "915 MB"), crew.download)
+        assertEquals(StarterDownload.Failed("No network", "662 MB"), crew.download)
         assertTrue(CrewModels.PIPER_AMY in crew.toRequest)
     }
 
     @Test
     fun `models missing from the manifest are left out`() {
-        val crew = buildStarterCrew(models().filterNot { it.entry.id == CrewModels.FUNCTION_GEMMA })
+        val crew = buildStarterCrew(models().filterNot { it.entry.id == CrewModels.PIPER_AMY })
 
-        assertTrue(CrewModels.FUNCTION_GEMMA !in crew.items.map { it.id })
-        assertEquals(4, crew.items.size)
+        assertTrue(CrewModels.PIPER_AMY !in crew.items.map { it.id })
+        assertEquals(3, crew.items.size)
     }
 }

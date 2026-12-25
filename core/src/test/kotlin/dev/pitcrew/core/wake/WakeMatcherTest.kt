@@ -112,4 +112,14 @@ class WakeMatcherTest {
         assertEquals(1f, WakeMatcher.editSimilarity("same", "same"), 0f)
         assertEquals(3, WakeMatcher.levenshtein("kitten", "sitting"))
     }
+
+    @Test
+    fun `a word with fewer syllables is not the phrase just because its consonants agree`() {
+        val matcher = WakeMatcher("Ok Buddy")
+        assertNull(matcher.match("Okay, but I told you already."))
+        assertNotNull(matcher.match("Okay, buddy."))
+        // What a speech model wrote for synthetic "Okay buddy".
+        assertNotNull(matcher.match("K body."))
+        assertNotNull(matcher.match("K buddy, pause."))
+    }
 }

@@ -125,4 +125,17 @@ class RetiredModelsTest {
 
         assertTrue(File(root, "stray.txt").exists())
     }
+
+    @Test
+    fun `an upgrade removes FunctionGemma, which the shipped catalogue no longer offers`() {
+        val shipped = ManifestParser.parse(File("src/main/assets/manifest.json").readText())
+        install("functiongemma-270m-it-q4km", 100)
+        install("gemma-3-1b-it-q4km")
+        defaults.setIfAbsent(ModelSlot.THINKER, "functiongemma-270m-it-q4km")
+
+        val report = RetiredModels.cleanUp(root, shipped, store, defaults) { log += it }
+
+        assertEquals(listOf("functiongemma-270m-it-q4km"), report.deleted)
+        assertEquals("gemma-3-1b-it-q4km", report.promoted[ModelSlot.THINKER])
+    }
 }

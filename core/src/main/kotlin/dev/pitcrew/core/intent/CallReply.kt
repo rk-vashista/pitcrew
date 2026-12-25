@@ -116,6 +116,8 @@ public enum class CallReply {
                 negated -> DECLINE
                 // Two real verbs that disagree ("answer it ... no, decline it") cannot be settled: ask again.
                 strongDecline && strongAnswer -> UNKNOWN
+                // "I will answer it later", "the answer is yes": talk about answering, not a reply. Asking again costs little.
+                answerHit && !strongDecline && words.any { it in setOf("is", "was", "later") } -> UNKNOWN
                 declineHit -> DECLINE
                 answerHit -> ANSWER
                 else -> UNKNOWN

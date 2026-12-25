@@ -39,7 +39,7 @@ class ManifestParserTest {
         val manifest = bundled()
 
         assertEquals(ModelSlot.entries.toSet(), manifest.models.map { it.slot }.toSet())
-        assertEquals(7, manifest.models.size)
+        assertEquals(6, manifest.models.size)
         val archives = manifest.models.flatMap { it.files }.filter { it.archive == ArchiveType.TAR_BZ2 }
         assertEquals(4, archives.size)
     }
@@ -49,7 +49,7 @@ class ManifestParserTest {
         val bySlot = bundled().models.groupBy({ it.slot }, { it.id })
 
         assertEquals(listOf(CrewModels.PARAKEET, CrewModels.MOONSHINE_BASE), bySlot[ModelSlot.LISTENER])
-        assertEquals(listOf(CrewModels.FUNCTION_GEMMA, CrewModels.GEMMA), bySlot[ModelSlot.THINKER])
+        assertEquals(listOf(CrewModels.GEMMA), bySlot[ModelSlot.THINKER])
         assertEquals(listOf(CrewModels.PIPER_AMY, "piper-en-us-lessac-medium"), bySlot[ModelSlot.VOICE])
         assertEquals(listOf(CrewModels.SILERO_VAD), bySlot[ModelSlot.VAD])
     }
@@ -60,7 +60,7 @@ class ManifestParserTest {
 
         listOf(
             "whisper-tiny-en", "whisper-base-en", "moonshine-tiny-en", "kws-zipformer-gigaspeech-3.3m-int8",
-            "qwen2.5-1.5b-instruct-q4km", "llama-3.2-1b-instruct-q4km",
+            "qwen2.5-1.5b-instruct-q4km", "llama-3.2-1b-instruct-q4km", "functiongemma-270m-it-q4km",
         ).forEach { assertTrue("$it should be retired", it !in ids) }
     }
 
@@ -71,8 +71,8 @@ class ManifestParserTest {
 
         assertEquals(ModelSlot.LISTENER, parakeet.slot)
         assertEquals(ArchiveType.TAR_BZ2, file.archive)
-        assertEquals(482_440_461L, file.sizeBytes)
-        assertEquals("6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714", file.sha256)
+        assertEquals(482_423_982L, file.sizeBytes)
+        assertEquals("32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", file.sha256)
         assertTrue("the licence shown in the app must carry the attribution", "CC-BY-4.0" in parakeet.license && "NVIDIA" in parakeet.license)
     }
 
@@ -92,7 +92,7 @@ class ManifestParserTest {
 
         val total = CrewModels.Recommended.sumOf { requireNotNull(byId[it]) { "$it is not in the manifest" }.totalSizeBytes }
 
-        assertEquals(914_702_190L, total)
+        assertEquals(661_557_807L, total)
         assertTrue(total < 1_000_000_000L)
     }
 

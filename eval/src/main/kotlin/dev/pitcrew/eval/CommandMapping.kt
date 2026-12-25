@@ -9,6 +9,8 @@ import dev.pitcrew.runtime.llama.FunctionGemmaPrompt
 import dev.pitcrew.runtime.llama.FunctionParameter
 
 /**
+ * Kept for the evaluation only: the app routed with this until rules alone measured better (eval/README.md).
+ *
  * The language model's two ways of naming an [Intent]: as a FunctionGemma function call, or as one line
  * of a tiny text grammar for chat models. Both parse strictly: anything unexpected is [Intent.FreeForm].
  */
