@@ -2,6 +2,7 @@ package dev.pitcrew.runtime.sherpa
 
 import dev.pitcrew.core.Transcriber
 import dev.pitcrew.core.log.PitcrewLog
+import dev.pitcrew.core.wake.WakeEvaluation
 import dev.pitcrew.core.wake.WakeMatch
 import dev.pitcrew.core.wake.WakeMatcher
 import java.io.File
@@ -55,6 +56,11 @@ public data class WakeListenerConfig(
     val cooldownSeconds: Float = 1.5f,
     /** After Pitcrew finishes speaking or a turn ends, the microphone is ignored for this long (the voice's tail). */
     val settleSeconds: Float = 0.8f,
+    /**
+     * A burst the wake model scored within this much below the threshold is heard again by the main listener, when that
+     * is another model, and wakes if the phrase is there. 0 turns the second opinion off.
+     */
+    val secondOpinionReach: Float = 0.35f,
 )
 
 /** Counters for measuring the listener on a device. All times in milliseconds. */
@@ -114,6 +120,9 @@ public class WakeStats {
  *   collecting until the speech ends and so can take the command that follows in the same breath. If they do
  *   not match, the rest of the burst is ignored without being decoded, which bounds the cost of a radio or
  *   a conversation.
+ * - **Second opinion.** The small wake model often writes a near miss of an accented phrase. When the main listener is
+ *   a different model, a burst that came close ([WakeListenerConfig.secondOpinionReach]) is transcribed by it too, and
+ *   wakes if it wrote the phrase. It only ever adds a wake, never takes one away. See eval/README.md for the measurement.
  * - **Command in the same breath.** When text follows the phrase, the whole burst is transcribed again by
  *   [commandTranscriber] (the main listener) unless that is the model that already did it, and the phrase
  *   is cut off the front of the better text.
@@ -286,11 +295,20 @@ public class WakeListener internal constructor(
         }
         // Judge at most the preview length of a COMPLETE or PREVIEW burst; bursts only get longer if they match.
         val audio = AudioNormalizer.normalize(b.pcm)
-        val text = wakeTranscriber.transcribe(audio).trim()
-        val took = clock() - started
+        var text = wakeTranscriber.transcribe(audio).trim()
+        var took = clock() - started
         stats.decode(audio.size * 1000L / MicRecorder.SAMPLE_RATE, took)
         val evaluation = matcher.evaluate(text)
-        val match = evaluation.match
+        var match = evaluation.match
+        var fromListener = false
+        if (match == null && nearly(evaluation)) {
+            secondOpinion(audio)?.let { (heard, found) ->
+                text = heard
+                match = found
+                fromListener = true
+                took = clock() - started
+            }
+        }
         // Misses are as useful as hits when the phrase "never works": what the model wrote and how far it was from the threshold.
         PitcrewLog.user(TAG) {
             "burst ${"%.1f".format(audio.size / 16000f)} s, ${b.kind}, $took ms: heard \"$text\" -> score ${"%.2f".format(evaluation.bestScore)} " +
@@ -305,10 +323,28 @@ public class WakeListener internal constructor(
             return
         }
         if (b.kind == Kind.PREVIEW) {
-            pendingPreview = b.id to match
+            pendingPreview = b.id to match!!
             return
         }
-        wake(b, match, text, started, onWake, accepting)
+        wake(b, match!!, text, started, onWake, accepting, fromListener)
+    }
+
+    private fun nearly(evaluation: WakeEvaluation): Boolean =
+        commandTranscriber !== wakeTranscriber && config.secondOpinionReach > 0f && evaluation.bestScore >= evaluation.threshold - config.secondOpinionReach
+
+    /** What the main listener wrote and where the phrase is in it, or null if it is not there or the model failed. */
+    private suspend fun secondOpinion(audio: FloatArray): Pair<String, WakeMatch>? {
+        val heard = try {
+            commandTranscriber.transcribe(audio).trim()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            PitcrewLog.w(TAG, "the main listener could not check a near miss", e)
+            return null
+        }
+        val found = matcher.match(heard)
+        PitcrewLog.user(TAG) { "near miss checked by the main listener: heard \"$heard\" -> ${if (found != null) "WAKE" else "miss"}" }
+        return found?.let { heard to it }
     }
 
     private suspend fun wake(
@@ -318,6 +354,7 @@ public class WakeListener internal constructor(
         started: Long,
         onWake: suspend (WakeEvent) -> Unit,
         accepting: () -> Boolean,
+        fromListener: Boolean = false,
     ) {
         var heard = wakeText ?: ""
         var match = first
@@ -325,7 +362,7 @@ public class WakeListener internal constructor(
         val audio = AudioNormalizer.normalize(b.pcm)
         val sameModel = commandTranscriber === wakeTranscriber
         // The full burst of a long utterance, or any burst with a command after the phrase, goes to the main listener.
-        if (wakeText == null || (hasWords(command) && !sameModel)) {
+        if (wakeText == null || (hasWords(command) && !sameModel && !fromListener)) {
             PitcrewLog.i(TAG, "re-transcribing the burst with the main listener (${if (wakeText == null) "long burst" else "command after the phrase"})")
             val better = try {
                 commandTranscriber.transcribe(audio).trim()

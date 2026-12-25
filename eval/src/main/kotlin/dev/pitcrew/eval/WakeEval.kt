@@ -74,6 +74,28 @@ object WakeEval {
         return out
     }
 
+    /** What both models wrote for each positive Moonshine missed, and for each negative it woke on, for tuning on development. */
+    private fun dump(file: File, streams: List<Stream>, bursts: Map<String, List<Burst>>, sensitivity: Float) {
+        val rows = ArrayList<List<String>>()
+        for (phrase in streams.filter { it.kind == "pos" }.map { it.phrase }.distinct()) {
+            val m = WakeMatcher(phrase, sensitivity)
+            for (st in streams) {
+                if (st.kind == "pos" && st.phrase != phrase) continue
+                val here = bursts[st.id].orEmpty()
+                if (st.kind == "pos") {
+                    val near = here.filter { it.start < st.end + 0.3 && it.end > st.start }
+                    if (near.none { m.match(it.moonshine) != null }) {
+                        val best = near.maxByOrNull { m.evaluate(it.moonshine).bestScore }
+                        rows += listOf("miss", phrase, st.id, best?.let { "%.2f".format(m.evaluate(it.moonshine).bestScore) }.orEmpty(), best?.moonshine.orEmpty(), best?.parakeet.orEmpty())
+                    }
+                } else {
+                    for (b in here.filter { m.match(it.moonshine) != null }) rows += listOf("false", phrase, st.id, "%.2f".format(m.evaluate(b.moonshine).bestScore), b.moonshine, b.parakeet)
+                }
+            }
+        }
+        Tsv.write(file, listOf("kind", "phrase", "stream", "score", "moonshine", "parakeet"), rows)
+    }
+
     private fun records(file: String) = Tsv.read(File(file)).records()
 
     fun run(args: Map<String, List<String>>) {
@@ -103,6 +125,9 @@ object WakeEval {
         policies["moonshine, parakeet vetoes all"] = burstPolicy(s) { m, b -> vetoed(m, b, 1.01f) }
         policies["veto <0.95 + rescue 0.15"] = burstPolicy(s) { m, b -> vetoedAndRescued(m, b, 0.95f, 0.15f) }
         policies["veto all + rescue 0.15"] = burstPolicy(s) { m, b -> vetoedAndRescued(m, b, 1.01f, 0.15f) }
+        policies["veto <0.95 + rescue 0.35"] = burstPolicy(s) { m, b -> vetoedAndRescued(m, b, 0.95f, 0.35f) }
+        policies["moonshine + rescue 0.35"] = burstPolicy(s) { m, b -> vetoedAndRescued(m, b, 0f, 0.35f) }
+        policies["moonshine + rescue 0.5"] = burstPolicy(s) { m, b -> vetoedAndRescued(m, b, 0f, 0.5f) }
         policies["either model"] = burstPolicy(s) { m, b -> moonshine(m, b) || m.match(b.parakeet) != null }
         for (name in kwsNames) {
             policies["kws $name"] = kws(name)
@@ -115,6 +140,7 @@ object WakeEval {
         val negatives = streams.filter { it.kind == "neg" && it.source != "decoy" }
         val decoys = streams.filter { it.source == "decoy" }
         val hours = negatives.sumOf { it.seconds } / 3600
+        one("dump")?.let { phraseFile -> dump(File(phraseFile), streams, bursts, s) }
         println("Split $split, sensitivity $s: ${streams.count { it.kind == "pos" }} positive clips, %.2f h of negative audio, ${decoys.size} decoy clips.\n".format(hours))
 
         val conditions = streams.filter { it.kind == "pos" }.map { it.source }.distinct().sorted()
@@ -162,9 +188,9 @@ object WakeEval {
                 hits += h
                 total += n
                 falseTotal += f
-                perPhrase += "${pct(h, n)}, %.2f".format(f / hours)
+                perPhrase += "${pct(h, n)}, ${"%.2f".format(f / hours)}"
             }
-            println("| $name | ${pct(hits, total)} (${wilson(hits, total)}), n=$total | %.2f | ${pct(decoyFired, decoyTotal)} | ${perPhrase.joinToString(" | ")} |".format(falseTotal / hours / phrases.size))
+            println("| $name | ${pct(hits, total)} (${wilson(hits, total)}), n=$total | ${"%.2f".format(falseTotal / hours / phrases.size)} | ${pct(decoyFired, decoyTotal)} | ${perPhrase.joinToString(" | ")} |")
             byCondition.appendLine("| $name | ${conditions.joinToString(" | ") { pct(condHits[it] ?: 0, condTotal[it] ?: 0) }} |")
             val sourceHours = negatives.groupBy { it.source }.mapValues { (_, v) -> v.sumOf { it.seconds } / 3600 }
             bySource.appendLine("| $name | ${sources.joinToString(" | ") { "%.2f".format((sourceFalse[it] ?: 0) / sourceHours.getValue(it) / phrases.size) }} |")

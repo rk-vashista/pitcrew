@@ -60,8 +60,13 @@ model transcribes each short burst of speech, which is compared with the phrase:
 - **Matching.** `WakeMatcher` ignores case and punctuation, aligns the phrase to the spoken words (one phrase word
   may be two spoken words and the reverse, so "pitcrew", "pit crew" and "pit-crew" all match) and scores each word
   pair by the better of edit similarity of the letters and edit similarity of a consonant skeleton (blind to vowel
-  spelling and to "c"/"k", "ph"/"f"). The phrase must start within the first two words. `wakeWordSensitivity` maps to
-  the acceptance threshold: 0 is 0.92, 0.5 is 0.79, 1 is 0.65 (`WakeMatcher.thresholdFor`).
+  spelling and to "c"/"k", "ph"/"f"). The skeleton only counts between words of as many syllables, so "but" is not
+  "buddy". The phrase must start within the first two words. `wakeWordSensitivity` maps to
+  the acceptance threshold: 0 is 0.90, 0.5 is 0.75, 1 is 0.60 (`WakeMatcher.thresholdFor`).
+- **Second opinion.** When Parakeet is the main listener, a burst Moonshine scored within 0.35 below the threshold is
+  transcribed by Parakeet as well and wakes if Parakeet wrote the phrase. On held-out synthetic audio this raised the
+  hit rate from 71% to 80% with no false wake in 3.1 h, and ran Parakeet on 13% of burst judgements (`eval/README.md`).
+  Phone CPU and battery cost are not measured.
 - **Command in the same breath.** If words follow the phrase, the whole burst is transcribed again by the main listener
   (skipped when that is the model that already did it), the phrase is cut off the front of the better text, and the
   rest goes to `session.submitText`. If the main listener does not hear the phrase, Moonshine's own remainder is used.

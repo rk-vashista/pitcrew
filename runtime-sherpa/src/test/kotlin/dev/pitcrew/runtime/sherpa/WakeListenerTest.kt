@@ -190,6 +190,43 @@ class WakeListenerTest {
     }
 
     @Test
+    fun aNearMissByTheWakeModelWakesWhenTheMainListenerHearsThePhrase() = runTest(StandardTestDispatcher()) {
+        // "A pick curve" is what Moonshine wrote for a synthetic "Hey Pitcrew".
+        val main = ScriptedTranscriber { _, _ -> "Hey Pitcrew, pause." }
+        val h = Harness(ScriptedTranscriber { _, _ -> "a pick curve" }, main)
+        val job = play(h, frames(-1f, 1.5f, -2f))
+        advanceUntilIdle()
+        job.cancel()
+
+        assertEquals("pause.", h.events.single().command)
+        assertEquals("the second opinion is not asked for twice", 1, main.seen.size)
+    }
+
+    @Test
+    fun aNearMissThatTheMainListenerAlsoMissesStaysAMiss() = runTest(StandardTestDispatcher()) {
+        val main = ScriptedTranscriber { _, _ -> "A pick curve." }
+        val h = Harness(ScriptedTranscriber { _, _ -> "a pick curve" }, main)
+        val job = play(h, frames(-1f, 1.5f, -2f))
+        advanceUntilIdle()
+        job.cancel()
+
+        assertTrue(h.events.isEmpty())
+        assertEquals(1, main.seen.size)
+    }
+
+    @Test
+    fun speechThatIsNowhereNearThePhraseIsNotCheckedAgain() = runTest(StandardTestDispatcher()) {
+        val main = ScriptedTranscriber { _, _ -> "Hey Pitcrew" }
+        val h = Harness(ScriptedTranscriber { _, _ -> "tomorrow" }, main)
+        val job = play(h, frames(-1f, 1.5f, -2f))
+        advanceUntilIdle()
+        job.cancel()
+
+        assertTrue(h.events.isEmpty())
+        assertTrue(main.seen.isEmpty())
+    }
+
+    @Test
     fun speechTooShortToHoldATwoWordPhraseIsNotDecoded() = runTest(StandardTestDispatcher()) {
         val h = Harness(ScriptedTranscriber { _, _ -> "hey pitcrew" }, ScriptedTranscriber { _, _ -> "x" })
         val job = play(h, frames(-1f, 0.25f, -2f))
