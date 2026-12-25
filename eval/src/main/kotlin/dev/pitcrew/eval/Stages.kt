@@ -1,5 +1,6 @@
 package dev.pitcrew.eval
 
+import dev.pitcrew.core.intent.CallReply
 import dev.pitcrew.core.intent.CommandText
 import dev.pitcrew.core.intent.Intent
 import dev.pitcrew.core.intent.RouterContext
@@ -37,12 +38,23 @@ class Chain(val rules: RulesIntentRouter, val stage2: Stage2?, val keepWeakHunch
     fun decide(row: Row, text: String, context: RouterContext): Verdict {
         val command = CommandText.strip(text, WAKE_PHRASE)
         if (command.isEmpty()) return Verdict.Abstain("only the wake phrase")
+        if (context.incomingCall != null) return ringing(text, command, context)
         val fast = rules.match(command, context)
         if (fast.confidence >= 0.7f && fast.intent !is Intent.FreeForm) return Verdict.Act(fast.intent, Source.RULES, fast.confidence)
         val slow = stage2?.decide(row, command, context) ?: Verdict.Abstain()
         if (slow is Verdict.Act) return slow
         if (keepWeakHunch && fast.intent !is Intent.FreeForm) return Verdict.Act(fast.intent, Source.RULES, fast.confidence, "weak rules hunch")
         return slow
+    }
+
+    /** While a call rings the session reads only answer or decline (`handleRingingReply`): CallReply, then the rules. */
+    private fun ringing(text: String, command: String, context: RouterContext): Verdict {
+        val reply = CallReply.parse(text, WAKE_PHRASE)
+        if (reply == CallReply.ANSWER) return Verdict.Act(Intent.AnswerCall, Source.RULES, note = "call reply")
+        if (reply == CallReply.DECLINE) return Verdict.Act(Intent.RejectCall, Source.RULES, note = "call reply")
+        val peek = rules.match(command, context)
+        val call = peek.intent == Intent.AnswerCall || peek.intent == Intent.RejectCall
+        return if (call && peek.confidence >= 0.7f) Verdict.Act(peek.intent, Source.RULES) else Verdict.Abstain("ringing")
     }
 }
 

@@ -1,0 +1,104 @@
+label	text
+pause	hold the song for a minute
+pause	can you stop that music
+pause	turn the song off
+pause	switch the radio off
+pause	enough music for now
+pause	i don't want music right now
+pause	please keep the music off
+pause	let's have some silence
+pause	cut the song
+pause	stop playing that
+pause	shut the music
+play	resume the song
+play	start some songs
+play	put the songs back on
+play	let's have some music
+play	i want some music
+play	music on
+play	carry on with the song
+play	begin playing again
+play	turn the radio on
+play	can we get some tunes
+next	skip this track
+next	change this song
+next	put another one
+next	i don't like this one
+next	move to the following track
+next	give me a different song
+next	not this one please
+next	jump ahead
+next	this one is bad change it
+next	next please
+previous	go back a track
+previous	play the earlier song
+previous	the one before this one
+previous	can i hear the last one again
+previous	back to the old song
+previous	replay the earlier track
+previous	return to the previous one
+volume_up	i can't hear it properly
+volume_up	raise the sound a little
+volume_up	full volume
+volume_up	the music is too low
+volume_up	more sound please
+volume_down	make it softer
+volume_down	it's too loud
+volume_down	bring the sound down a bit
+volume_down	slow down the volume
+volume_down	keep the volume low
+volume_down	not so loud
+mute	make it silent
+mute	sound off
+mute	no volume at all
+unmute	turn the sound on again
+unmute	bring the sound back
+unmute	remove the mute
+time	how late is it
+time	what's the clock saying
+time	time right now
+read_messages	who has texted me
+read_messages	check my whatsapp
+read_messages	did somebody message
+read_messages	what have they sent me
+read_messages	tell me the new texts
+read_messages	open my messages
+repeat	i didn't hear you
+repeat	once more please
+repeat	what was that you said
+help	which commands can i use
+help	how do i use this app
+help	what are you able to help with
+stop_driving	end the driving session
+stop_driving	i have finished driving
+stop_driving	close pitcrew
+answer	accept it
+reject	reject it
+reject	don't pick it up
+none	what's the weather
+none	call my brother
+none	navigate home
+none	set a reminder for tomorrow
+none	how are you doing
+none	thank you so much
+none	i am feeling sleepy
+none	where is the hospital
+none	switch on the headlights
+none	open the window
+none	who is the prime minister
+none	he was telling me about the song
+none	that song reminds me of college
+none	we should stop for lunch
+none	take the next left
+none	i will message him tomorrow
+none	the previous driver was careless
+none	my phone battery is low
+none	let's play a game
+none	it is very noisy outside
+none	i was speaking to my boss
+none	send the money by evening
+none	the time went so fast
+none	increase in petrol price is bad
+none	what do you think about it
+none	please sit properly
+none	we reached early today

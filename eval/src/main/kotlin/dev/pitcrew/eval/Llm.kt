@@ -43,8 +43,12 @@ class LlmClient(private val base: String) {
         put("parse_special", true)
     })["tokens"]!!.jsonArray
 
-    /** Greedy completion of [prompt]. [grammar] is GBNF. */
+    private val seen = HashMap<String, Completion>()
+
+    /** Greedy completion of [prompt]. [grammar] is GBNF. A repeated request is answered from memory, so thresholds can be swept. */
     fun complete(prompt: String, maxTokens: Int, stop: List<String> = emptyList(), grammar: String? = null): Completion {
+        val key = "$maxTokens|$stop|$grammar|$prompt"
+        seen[key]?.let { return it }
         val started = System.nanoTime()
         val tokens = tokenize(prompt)
         val reply = post("/completion", buildJsonObject {
@@ -69,6 +73,7 @@ class LlmClient(private val base: String) {
         val promptN = timings?.get("prompt_n")?.jsonPrimitive?.doubleOrNull?.toInt() ?: 0
         val cached = timings?.get("cache_n")?.jsonPrimitive?.doubleOrNull?.toInt() ?: 0
         return Completion(reply["content"]!!.jsonPrimitive.content, probs, (System.nanoTime() - started) / 1_000_000, promptN, cached)
+            .also { seen[key] = it }
     }
 }
 

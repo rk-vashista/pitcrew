@@ -25,9 +25,12 @@ internal object UtteranceText {
         Regex("""^(?:um+|uh+|er+|erm|hmm+|mm+|so|well|please|hey|hi|ok|okay|alright|all right|oh)\b[\s,.!?:;-]*""", RegexOption.IGNORE_CASE),
         Regex("""^(?:can|could|would|will) you\b[\s,.!?]*""", RegexOption.IGNORE_CASE),
         Regex("""^(?:i|we) (?:need|want|would like|'d like|'ll like) you to\b[\s,.!?]*""", RegexOption.IGNORE_CASE),
-        Regex("""^(?:go ahead and|just)\b[\s,.!?]*""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:go ahead and|just|kindly|actually|do one thing)\b[\s,.!?]*""", RegexOption.IGNORE_CASE),
     )
     private val trailingFillers = Regex("""(?:\s+|^)(?:please|thanks|thank you|for me)[\s.!?,]*$""", RegexOption.IGNORE_CASE)
+
+    /** Words Indian English often ends a request with. They are only dropped from the form used to recognise commands. */
+    private val trailingParticles = Regex("""\s+(?:na|yaar|yar|once)$""")
 
     /** Straightens curly quotes and collapses whitespace. */
     fun tidy(text: String): String = text
@@ -62,7 +65,7 @@ internal object UtteranceText {
             .trim()
         var s = lowered
         while (true) {
-            val next = trailingFillers.replaceFirst(s, "").trim()
+            val next = trailingParticles.replaceFirst(trailingFillers.replaceFirst(s, "").trim(), "")
             if (next == s) return s
             s = next
         }
