@@ -49,6 +49,7 @@ public class DrivingService : Service() {
                 stopSelf()
             }
             ACTION_TALK -> controller.talk()
+            ACTION_END_CALL -> controller.endCall()
             else -> controller.onServiceStarted(this)
         }
         return START_NOT_STICKY
@@ -65,7 +66,8 @@ public class DrivingService : Service() {
             return StartDecision.MIC_DENIED
         }
         return try {
-            val notification = SessionNotifications(this).session(text)
+            // The controller's own builder knows whether a call is up, so a relaunched service shows End call, not Talk.
+            val notification = drivingControllerOrNull()?.notificationFor(text) ?: SessionNotifications(this).session(text)
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             null
         } catch (e: SecurityException) {
@@ -87,6 +89,7 @@ public class DrivingService : Service() {
         public const val ACTION_START: String = "dev.pitcrew.driving.START"
         public const val ACTION_TALK: String = "dev.pitcrew.driving.TALK"
         public const val ACTION_STOP: String = "dev.pitcrew.driving.STOP"
+        public const val ACTION_END_CALL: String = "dev.pitcrew.driving.END_CALL"
         internal const val NOTIFICATION_ID = 7100
         private const val TAG = PitcrewLog.DRIVING
     }

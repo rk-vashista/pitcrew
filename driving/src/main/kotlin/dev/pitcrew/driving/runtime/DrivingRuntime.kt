@@ -54,7 +54,7 @@ internal class DrivingRuntime(
     private val lease: MicLease,
     private val loader: AndroidModelLoader,
     private val cues: ToneCues,
-    private val notifier: (String) -> Unit,
+    private val notifier: (text: String, callActive: Boolean) -> Unit,
     private val onFailure: (message: String, recoverable: Boolean) -> Unit,
     private val onDegraded: (message: String) -> Unit,
 ) : RuntimeHandle {
@@ -88,9 +88,15 @@ internal class DrivingRuntime(
         }
         val started = mutableListOf<Job>()
         started += scope.launch {
-            combine(session.state, settings.map { if (it.wakeWordEnabled) it.wakePhrase else null }.distinctUntilChanged(), mic.failure) { state, wake, failure ->
-                StatusText.of(state, wake, failure != null)
-            }.distinctUntilChanged().collect { notifier(it) }
+            combine(
+                session.state,
+                settings.map { if (it.wakeWordEnabled) it.wakePhrase else null }.distinctUntilChanged(),
+                mic.failure,
+                session.callPhase,
+            ) { state, wake, failure, phase ->
+                val callActive = phase == CallPhase.OFFHOOK
+                StatusText.of(state, wake, failure != null, callActive) to callActive
+            }.distinctUntilChanged().collect { (text, callActive) -> notifier(text, callActive) }
         }
         started += scope.launch {
             // A call owns the microphone from the moment it is answered (or placed): let go of it, and take it back at IDLE.

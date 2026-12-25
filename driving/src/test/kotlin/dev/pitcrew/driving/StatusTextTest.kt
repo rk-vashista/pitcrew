@@ -2,7 +2,9 @@ package dev.pitcrew.driving
 
 import dev.pitcrew.core.assistant.AssistantState
 import dev.pitcrew.core.assistant.PendingAction
+import dev.pitcrew.driving.runtime.SessionAction
 import dev.pitcrew.driving.runtime.StatusText
+import dev.pitcrew.driving.runtime.sessionActions
 import dev.pitcrew.driving.runtime.HeadsetButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +31,18 @@ class StatusTextTest {
     fun aMicrophoneFailureOutranksEverything() {
         assertEquals("Microphone unavailable", StatusText.of(AssistantState.Idle, "Hey Pitcrew", micFailed = true))
         assertEquals("Allow the microphone", StatusText.of(AssistantState.Error("Allow the microphone", false), "Hey Pitcrew", false))
+    }
+
+    @Test
+    fun duringACallTheNotificationSaysPitcrewIsNotListeningAndAFailureStillShows() {
+        assertEquals("On a call. Pitcrew is not listening", StatusText.of(AssistantState.Idle, "Hey Pitcrew", micFailed = false, callActive = true))
+        assertEquals("I couldn't end the call. Use your phone.", StatusText.of(AssistantState.Error("I couldn't end the call. Use your phone.", true), "Hey Pitcrew", false, callActive = true))
+    }
+
+    @Test
+    fun theNotificationOffersEndCallInPlaceOfTalkOnlyDuringACall() {
+        assertEquals(listOf(SessionAction.TALK, SessionAction.STOP), sessionActions(callActive = false))
+        assertEquals(listOf(SessionAction.END_CALL, SessionAction.STOP), sessionActions(callActive = true))
     }
 
     @Test

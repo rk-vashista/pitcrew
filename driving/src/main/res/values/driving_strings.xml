@@ -2,6 +2,7 @@
 <resources>
     <string name="driving_notification_title">Pitcrew</string>
     <string name="driving_action_talk">Talk</string>
+    <string name="driving_action_end_call">End call</string>
     <string name="driving_action_stop">Stop</string>
     <string name="driving_action_start">Start</string>
     <string name="driving_channel_session">Driving session</string>

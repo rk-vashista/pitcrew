@@ -149,8 +149,9 @@ internal class DrivingControllerImpl(
 
         override fun createRuntime(onFailure: (String, Boolean) -> Unit, onDegraded: (String) -> Unit): RuntimeHandle = DrivingRuntime(
             context, scope, sessionImpl, deps.settings.settings, deps.models, mic, lease, loader, cues,
-            notifier = { text ->
+            notifier = { text, callActive ->
                 statusText = text
+                notifications.callActive = callActive
                 notifications.update(text)
             },
             onFailure = onFailure,
