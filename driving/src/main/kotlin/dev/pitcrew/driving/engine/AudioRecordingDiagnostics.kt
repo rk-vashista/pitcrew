@@ -27,8 +27,8 @@ internal fun interface RecordingProbe {
  * only hint at: the frames say the audio was empty, this says the system did it, and to whom.
  *
  * Registered for the whole session, so the call microphone probe is covered too, and read once more where a capture begins
- * and ends ([snapshot]). Android shows other apps' recordings without source or device, so those show as source -1: only this
- * app's own recorder has both. Nothing is kept or sent anywhere, only logged, and only numbers and the names of source and device types.
+ * and ends ([snapshot]). Other apps' recordings may be listed too, and how much Android hides about them is not verified here,
+ * so do not assume a line is this app's own recorder while a call is up. Nothing is kept or sent anywhere, only logged, and only numbers and the names of source and device types.
  */
 internal class AudioRecordingDiagnostics(
     private val audio: AudioManager,

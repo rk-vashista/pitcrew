@@ -388,11 +388,11 @@ None of this exists in a release build, and none of it is logged or uploaded.
 
 - **Recording view.** `AudioRecordingDiagnostics` registers an `AudioRecordingCallback` for the whole session and reads
   `activeRecordingConfigurations` where a capture begins and ends. It logs (tag `PitcrewMic`) how many recordings are active
-  and, for each, the source, `isClientSilenced`, the input device type and the sample rate. Android shows other apps'
-  recordings without source or device (source `hidden`), so only this app's own recorder carries both. It is the check
+  and, for each, the source, `isClientSilenced`, the input device type and the sample rate. Other apps' recordings may be
+  listed too; how much Android hides about them is **not verified**, so during a call a line may be the dialer's recorder
+  rather than this app's. It is the check
   for "does the system silence a third-party recorder during a call", next to `CallMicProbe`, which counts frames that are
-  exactly zero. It cannot name the app's own recorder by session id (the `AudioRecord` lives in `runtime-sherpa`), so it
-  relies on the source and device being present.
+  exactly zero. It cannot name the app's own recorder by session id (the `AudioRecord` lives in `runtime-sherpa`).
 - **Recording session.** `dev.pitcrew.debug.EVAL_START --es label run1` saves, in
   `getExternalFilesDir("debug-eval")/run1`, every captured command as `001.wav` and `001.txt` (and a line in `index.tsv`)
   and, unless `--ez bursts false`, every speech burst the wake listener judged, hit or miss, as `burst-001.wav` and
