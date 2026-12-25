@@ -11,6 +11,7 @@ import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.core.tools.MediaKeyGate
 import dev.pitcrew.driving.engine.AndroidModelLoader
+import dev.pitcrew.driving.engine.AudioRecordingDiagnostics
 import dev.pitcrew.driving.engine.CallMicProbe
 import dev.pitcrew.driving.engine.MicLease
 import dev.pitcrew.driving.engine.ToneCues
@@ -57,6 +58,8 @@ internal class DrivingRuntime(
     private val notifier: (text: String, callActive: Boolean) -> Unit,
     private val onFailure: (message: String, recoverable: Boolean) -> Unit,
     private val onDegraded: (message: String) -> Unit,
+    /** Debug builds: watches what the system makes of the recordings for the length of the session. */
+    private val recordings: AudioRecordingDiagnostics? = null,
 ) : RuntimeHandle {
     private var headset: HeadsetButton? = null
     private val callProbe = CallMicProbe(mic, scope)
@@ -73,6 +76,7 @@ internal class DrivingRuntime(
         private set
 
     override suspend fun start() {
+        recordings?.start()
         lease.acquire()
         headset = try {
             HeadsetButton(context) { session.onTalk() }.also { button ->
@@ -217,6 +221,7 @@ internal class DrivingRuntime(
             PitcrewLog.w(TAG, "the call microphone probe did not stop cleanly", e)
         }
         lease.releaseAll()
+        recordings?.stop()
         val ending = jobs
         jobs = emptyList()
         try {

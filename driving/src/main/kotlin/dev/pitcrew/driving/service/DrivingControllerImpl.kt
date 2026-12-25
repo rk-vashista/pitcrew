@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import dev.pitcrew.core.ModelSlot
@@ -20,6 +21,7 @@ import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.driving.DrivingDependencies
 import dev.pitcrew.driving.announce.ThinkerSummarizer
 import dev.pitcrew.driving.engine.AndroidModelLoader
+import dev.pitcrew.driving.engine.AudioRecordingDiagnostics
 import dev.pitcrew.driving.engine.CarAudioRoute
 import dev.pitcrew.driving.engine.DebugUtteranceStore
 import dev.pitcrew.driving.engine.DelegatingSpeaker
@@ -77,6 +79,7 @@ internal class DrivingControllerImpl(
     private val cues = ToneCues(context)
     private val notifications = SessionNotifications(context)
     private val debugUtterances = DebugUtteranceStore(context)
+    private val recordingDiagnostics = AudioRecordingDiagnostics(context.getSystemService(AudioManager::class.java))
 
     private val rules = RulesIntentRouter()
     private val modelRouter = ModelIntentRouter(thinkers, deps.settings.settings, log = { PitcrewLog.d(TAG, it) }, trace = { line -> PitcrewLog.user(PitcrewLog.TURN, line) })
@@ -90,7 +93,7 @@ internal class DrivingControllerImpl(
             router = CompositeIntentRouter(rules, modelRouter),
             fastRouter = rules,
             chatter = ThinkerChatter(thinkers, deps.settings.settings),
-            capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }, route = carRoute),
+            capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }, route = carRoute, probe = recordingDiagnostics),
             loader = loader,
             cues = cues,
             utterances = debugUtterances,
@@ -156,6 +159,7 @@ internal class DrivingControllerImpl(
             },
             onFailure = onFailure,
             onDegraded = onDegraded,
+            recordings = recordingDiagnostics,
         )
 
         override fun releaseMicrophone() {
