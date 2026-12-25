@@ -717,6 +717,37 @@ class DrivingLifecycleTest {
     }
 
     @Test
+    fun aCancelledLoadThatFinishesLateDoesNotClearTheStartThatReplacedIt() = runTest {
+        val r = rig()
+        val nativeLoad = CompletableDeferred<Unit>()
+        r.session.startBehavior = { withContext(NonCancellable) { nativeLoad.await() } }
+        val first = Any()
+        r.lifecycle.startDriving()
+        r.lifecycle.onServiceStarted(first)
+        testScheduler.runCurrent()
+
+        // Cancel, then Start again at once, while the first load is still running.
+        r.lifecycle.stopDriving()
+        r.lifecycle.onServiceDestroyed(first)
+        r.session.startBehavior = { awaitCancellation() }
+        r.lifecycle.startDriving()
+        val second = Any()
+        r.lifecycle.onServiceStarted(second)
+        testScheduler.runCurrent()
+        nativeLoad.complete(Unit)
+        testScheduler.runCurrent()
+
+        assertTrue("the second start is still starting", r.lifecycle.starting.value)
+        assertFalse(r.lifecycle.active.value)
+
+        // And its watchdog is still armed.
+        advanceTimeBy(60_001)
+        testScheduler.runCurrent()
+        assertFalse(r.lifecycle.starting.value)
+        assertTrue(r.session.errors.any { it.first == DrivingLifecycle.START_TIMED_OUT })
+    }
+
+    @Test
     fun theServiceBeingDestroyedBeforeTheSessionIsLiveClearsStarting() = runTest {
         val r = rig()
         val gate = CompletableDeferred<Unit>()

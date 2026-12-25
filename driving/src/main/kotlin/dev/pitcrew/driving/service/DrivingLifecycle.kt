@@ -113,6 +113,14 @@ internal class DrivingLifecycle(
     @Volatile
     private var startWatchdog: Job? = null
 
+    // Counts accepted starts. A start that was cancelled can finish long after (a model load ignores cancellation), and must
+    // not clear the Starting state or the watchdog of the start that replaced it.
+    @Volatile
+    private var generation = 0
+
+    /** The [generation] of the start that brought up [service]. Guarded by [lock]. */
+    private var serviceGeneration = 0
+
     // Guarded by [lock], except where a plain read is only a hint.
     private var runtime: RuntimeHandle? = null
     @Volatile
@@ -143,6 +151,7 @@ internal class DrivingLifecycle(
         }
         PitcrewLog.i(TAG, "start requested (active=${_active.value}, runtime=${rt != null})")
         session.clearError()
+        generation++
         _starting.value = true
         val refusal = host.requestService()
         if (refusal != null) {
@@ -154,7 +163,8 @@ internal class DrivingLifecycle(
         }
     }
 
-    private fun endStarting() {
+    private fun endStarting(of: Int = generation) {
+        if (of != generation) return
         _starting.value = false
         startWatchdog?.cancel()
         startWatchdog = null
@@ -199,20 +209,22 @@ internal class DrivingLifecycle(
      * here. Called again for a service that is already running, it keeps a healthy session as it is.
      */
     fun onServiceStarted(token: Any) {
+        val started = generation
         val job = scope.launch {
             lock.withLock {
                 service = token
+                serviceGeneration = started
                 val existing = runtime
                 if (existing != null && existing.healthy && _active.value) {
                     PitcrewLog.i(TAG, "service started again: session already running")
-                    endStarting()
+                    endStarting(started)
                     return@withLock
                 }
                 if (existing != null) {
                     PitcrewLog.w(TAG, "found a stale runtime, restarting it")
                     tearDown()
                 }
-                startRuntime()
+                startRuntime(started)
             }
         }
         startJob = job
@@ -227,7 +239,7 @@ internal class DrivingLifecycle(
                     return@withLock
                 }
                 service = null
-                endStarting()
+                endStarting(serviceGeneration)
                 if (runtime != null || _active.value) {
                     PitcrewLog.i(TAG, "service destroyed, tearing the session down")
                     tearDown()
@@ -248,7 +260,7 @@ internal class DrivingLifecycle(
         }
     }
 
-    private suspend fun startRuntime() {
+    private suspend fun startRuntime(started: Int) {
         val rt = host.createRuntime(
             onFailure = { message, recoverable -> onRuntimeFailed(message, recoverable) },
             onDegraded = { message ->
@@ -262,16 +274,16 @@ internal class DrivingLifecycle(
             rt.start()
             session.setDrivingMode(true)
             _active.value = true
-            endStarting()
+            endStarting(started)
             PitcrewLog.i(TAG, "driving session is live")
             startWarmUp()
         } catch (e: CancellationException) {
-            endStarting()
+            endStarting(started)
             tearDown()
             throw e
         } catch (e: Throwable) {
             PitcrewLog.e(TAG, "could not start the driving session", e)
-            endStarting()
+            endStarting(started)
             tearDown()
             session.reportError(START_FAILED, recoverable = true)
             host.stopService()
@@ -298,7 +310,7 @@ internal class DrivingLifecycle(
             lock.withLock {
                 if (runtime == null) return@withLock
                 PitcrewLog.w(TAG, "runtime failed: $message")
-                endStarting()
+                endStarting(serviceGeneration)
                 tearDown()
                 session.reportError(message, recoverable)
                 host.stopService()
