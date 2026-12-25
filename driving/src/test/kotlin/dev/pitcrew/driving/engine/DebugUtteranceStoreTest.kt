@@ -256,7 +256,7 @@ class DebugUtteranceStoreTest {
         val s = store()
         val folder = s.startEval("cap", maxBursts = 3)!!
         repeat(10) { WakeBurstTap.report { judged("burst $it", false) } }
-        s.stopEval()
+        assertEquals("the count is what was kept", 3, s.stopEval()!!.bursts)
         assertEquals(3, folder.listFiles { f -> f.name.startsWith("burst") && f.extension == "wav" }!!.size)
     }
 

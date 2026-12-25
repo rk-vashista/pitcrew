@@ -75,6 +75,7 @@ internal class DebugUtteranceStore(
     private var burstsOn = false
     private var burstSeq = 0
     private var burstCap = BURST_CAP
+    private var burstFullSaid = false
 
     /** True while a recording session runs. */
     val evaluating: Boolean get() = synchronized(lock) { evalDir != null }
@@ -166,6 +167,7 @@ internal class DebugUtteranceStore(
                 evalSeq = File(dir, INDEX).takeIf { it.exists() }?.readLines()?.count { !it.startsWith("MARK") } ?: 0
                 burstSeq = File(dir, BURST_INDEX).takeIf { it.exists() }?.readLines()?.size ?: 0
                 burstCap = maxBursts.coerceAtLeast(1)
+                burstFullSaid = false
                 burstsOn = bursts
                 lastText = null
                 // The listener reports to this tap only while a session records bursts; otherwise no audio is handed to anyone.
@@ -213,8 +215,8 @@ internal class DebugUtteranceStore(
         val dir = evalDir ?: return null
         if (!burstsOn || pcm.isEmpty()) return null
         if (burstSeq >= burstCap) {
-            if (burstSeq == burstCap) {
-                burstSeq++ // say it once
+            if (!burstFullSaid) {
+                burstFullSaid = true
                 PitcrewLog.w(PitcrewLog.DEBUG, "burst recording is full ($burstCap), further bursts are not kept")
             }
             return null
