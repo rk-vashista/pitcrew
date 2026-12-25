@@ -59,6 +59,8 @@ def speak(voice, text, speed=1.0):
     tts = _tts(kind, dirname)
     audio = tts.generate(text, sid=who, speed=speed)
     x = np.asarray(audio.samples, dtype=np.float32)
+    if len(x) == 0 or audio.sample_rate <= 0:  # a text made only of words the voice cannot say
+        return np.zeros(0, np.float32)
     return resample(x, audio.sample_rate, SR)
 
 

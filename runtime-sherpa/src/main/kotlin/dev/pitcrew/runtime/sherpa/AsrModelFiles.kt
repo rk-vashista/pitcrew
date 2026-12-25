@@ -19,8 +19,11 @@ internal sealed interface AsrModelFiles {
     /** Moonshine v2: an encoder, one merged decoder and a vocabulary (`encoder_model.ort`, `decoder_model_merged.ort`). */
     data class MoonshineV2(val encoder: File, val mergedDecoder: File, val tokens: File) : AsrModelFiles
 
-    /** A NeMo transducer such as Parakeet TDT: encoder, decoder and joiner (`encoder.int8.onnx` and so on) and a vocabulary. */
-    data class NemoTransducer(val encoder: File, val decoder: File, val joiner: File, val tokens: File) : AsrModelFiles
+    /**
+     * A NeMo transducer such as Parakeet TDT: encoder, decoder and joiner (`encoder.int8.onnx` and so on) and a vocabulary.
+     * [bpeVocab] (`bpe.vocab`) is what lets command words be favoured; older downloads of Parakeet do not have it.
+     */
+    data class NemoTransducer(val encoder: File, val decoder: File, val joiner: File, val tokens: File, val bpeVocab: File? = null) : AsrModelFiles
 
     companion object {
         /**
@@ -54,7 +57,7 @@ internal sealed interface AsrModelFiles {
             val decoder = names.pickQuantised("decoder", exact = true) ?: return null
             val joiner = names.pickQuantised("joiner", exact = true) ?: return null
             val tokens = names.firstOrNull { it == "tokens.txt" } ?: return null
-            return NemoTransducer(resolve(encoder), resolve(decoder), resolve(joiner), resolve(tokens))
+            return NemoTransducer(resolve(encoder), resolve(decoder), resolve(joiner), resolve(tokens), names.firstOrNull { it == "bpe.vocab" }?.let(resolve))
         }
 
         private fun detectMoonshineV2(names: Collection<String>, resolve: (String) -> File): MoonshineV2? {

@@ -38,7 +38,9 @@ public class SherpaTranscriber(
             loadLock.withLock {
                 val files = AsrModelFiles.detect(modelDir)
                 val started = System.nanoTime()
-                val fresh = NativeResource(OfflineRecognizer(config = recognizerConfig(files)), OfflineRecognizer::release)
+                // Command words can be favoured only with the vocabulary file; without it the decode stays greedy.
+                val hotwords = (files as? AsrModelFiles.NemoTransducer)?.bpeVocab?.let { runCatching { Hotwords.write(modelDir) }.getOrNull() }
+                val fresh = NativeResource(OfflineRecognizer(config = recognizerConfig(files, hotwords)), OfflineRecognizer::release)
                 warmUp(fresh)
                 PitcrewLog.i(TAG, "Loaded ${files::class.simpleName} model in ${(System.nanoTime() - started) / 1_000_000} ms")
                 recognizer.getAndSet(fresh)?.close()
@@ -86,7 +88,7 @@ public class SherpaTranscriber(
         }
     }
 
-    private fun recognizerConfig(files: AsrModelFiles): OfflineRecognizerConfig {
+    private fun recognizerConfig(files: AsrModelFiles, hotwords: File? = null): OfflineRecognizerConfig {
         val model = when (files) {
             is AsrModelFiles.Whisper -> OfflineModelConfig(
                 whisper = OfflineWhisperModelConfig(
@@ -127,7 +129,17 @@ public class SherpaTranscriber(
         }
         model.numThreads = numThreads
         model.provider = "cpu"
-        return OfflineRecognizerConfig(featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80), modelConfig = model)
+        val config = OfflineRecognizerConfig(featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80), modelConfig = model)
+        val vocabulary = (files as? AsrModelFiles.NemoTransducer)?.bpeVocab
+        if (hotwords != null && vocabulary != null) {
+            model.modelingUnit = "bpe"
+            model.bpeVocab = vocabulary.path
+            config.decodingMethod = "modified_beam_search"
+            config.maxActivePaths = BEAM
+            config.hotwordsFile = hotwords.path
+            config.hotwordsScore = Hotwords.SCORE
+        }
+        return config
     }
 
     public companion object {
@@ -135,6 +147,7 @@ public class SherpaTranscriber(
         public const val DEFAULT_THREADS: Int = 2
         private const val SAMPLE_RATE = 16_000
         private const val WHISPER_TAIL_PADDINGS = 1000
+        private const val BEAM = 4
         private const val TAG = PitcrewLog.SPEECH
     }
 }

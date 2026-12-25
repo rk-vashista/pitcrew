@@ -66,6 +66,17 @@ class AsrModelFilesTest {
     }
 
     @Test
+    fun `finds the vocabulary that command words are favoured with, when the download has it`() {
+        val names = listOf("encoder.int8.onnx", "encoder.int8.weights", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.vocab")
+
+        val files = AsrModelFiles.detect(names) as AsrModelFiles.NemoTransducer
+        val older = AsrModelFiles.detect(names - "bpe.vocab") as AsrModelFiles.NemoTransducer
+
+        assertEquals("bpe.vocab", files.bpeVocab?.name)
+        assertEquals(null, older.bpeVocab)
+    }
+
+    @Test
     fun `detects moonshine v2 from its ort files`() {
         val names = listOf("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt")
 

@@ -40,6 +40,8 @@ def render(job):
     rid, split, voice, condition, text = job
     v = next(v for v in VOICES if v[0] == voice)
     speech = speak(v, text, random.Random(seed(rid, voice)).choice([0.95, 1.0, 1.1]))
+    if len(speech) == 0:
+        return None
     pad = np.zeros(int(0.4 * SR), np.float32)
     x = np.concatenate([pad, speech, pad])
     rng = random.Random(seed(rid, voice, condition))
@@ -57,10 +59,10 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     work = sorted(jobs(), key=lambda j: j[2])  # one voice after another, so each worker loads few models
     with mp.get_context("spawn").Pool(5) as pool:
-        out = pool.map(render, work, chunksize=20)
+        out = [r for r in pool.map(render, work, chunksize=20) if r]
     head = ["key", "row", "split", "voice", "condition", "path"]
     (OUT / "index.tsv").write_text("\n".join("\t".join(r) for r in [head] + out) + "\n")
-    print("clips", len(out))
+    print("clips", len(out), "skipped (the voice could not say it)", len(work) - len(out))
 
 
 if __name__ == "__main__":

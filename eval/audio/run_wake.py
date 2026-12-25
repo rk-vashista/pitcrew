@@ -10,10 +10,11 @@ import time
 
 import numpy as np
 
-from common import AUDIO, RESULTS, SR, read_wav
+from common import AUDIO, REPO_EVAL, RESULTS, SR, read_wav
 from texts import PHRASES
 
 _models = None
+HOTWORDS = REPO_EVAL / "audio" / "hotwords.txt"
 
 
 def streams():
@@ -26,7 +27,7 @@ def bursts_of(row):
     global _models
     from recognisers import bursts, moonshine, normalize, parakeet, transcribe
     if _models is None:
-        _models = (moonshine(2), parakeet(2))
+        _models = (moonshine(2), parakeet(2, hotwords_file=HOTWORDS, hotwords_score=1.0))
     moon, para = _models
     out = []
     for i, (t0, closed, audio) in enumerate(bursts(read_wav(AUDIO / row["path"]))):
