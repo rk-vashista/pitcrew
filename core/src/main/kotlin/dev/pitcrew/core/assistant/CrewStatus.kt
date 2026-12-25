@@ -15,10 +15,10 @@ public data class CrewStatus(
     val thinker: CrewMember,
     val voice: CrewMember,
 ) {
-    /** True when every member is [LoadState.LOADED]. */
+    /** True when the listener and voice are loaded. The thinker is optional, so none installed is fine. */
     public val isReady: Boolean
         get() = listener.state == LoadState.LOADED &&
-            thinker.state == LoadState.LOADED &&
+            (thinker.state == LoadState.LOADED || thinker.state == LoadState.MISSING) &&
             voice.state == LoadState.LOADED
 
     public companion object {

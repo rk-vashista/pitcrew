@@ -190,7 +190,7 @@ private fun CaptionText(state: DriveUiState) {
 
 private val previewCrew = listOf(
     CrewChip(ModelSlot.LISTENER, "Moonshine tiny", ChipStatus.Loaded),
-    CrewChip(ModelSlot.THINKER, "FunctionGemma 270M", ChipStatus.Loaded),
+    CrewChip(ModelSlot.THINKER, "Gemma 3 1B", ChipStatus.Loaded),
     CrewChip(ModelSlot.VOICE, "Piper Amy", ChipStatus.Loaded),
 )
 
@@ -325,7 +325,7 @@ private fun DriveSpeakingPreview() {
 private fun DriveLongModelNamesPreview() {
     val crew = listOf(
         CrewChip(ModelSlot.LISTENER, "Whisper large v3 turbo (multilingual)", ChipStatus.Loaded),
-        CrewChip(ModelSlot.THINKER, "FunctionGemma 270M instruct Q4_K_M", ChipStatus.Loading),
+        CrewChip(ModelSlot.THINKER, "Gemma 3 1B instruct Q4_K_M", ChipStatus.Loading),
         CrewChip(ModelSlot.VOICE, null, ChipStatus.Missing),
     )
     PitcrewTheme {

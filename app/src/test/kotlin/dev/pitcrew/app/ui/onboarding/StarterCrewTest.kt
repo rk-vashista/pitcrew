@@ -35,9 +35,9 @@ class StarterCrewTest {
     fun `total size is the sum of what is still to download`() {
         val crew = buildStarterCrew(models())
 
-        // 482.4 + 111.3 + 67.2 + 0.6 MB
-        assertEquals(StarterDownload.Idle("662 MB"), crew.download)
-        assertEquals("662 MB", crew.totalSize)
+        // 661.3 + 111.3 + 67.2 + 0.6 MB
+        assertEquals(StarterDownload.Idle("840 MB"), crew.download)
+        assertEquals("840 MB", crew.totalSize)
     }
 
     @Test
@@ -46,12 +46,12 @@ class StarterCrewTest {
 
         assertTrue(CrewModels.DEFAULT_LISTENER !in crew.toRequest)
         assertEquals(StarterDownload.Idle("179 MB"), crew.download)
-        assertEquals("662 MB", crew.totalSize)
+        assertEquals("840 MB", crew.totalSize)
     }
 
     @Test
     fun `progress covers the whole set and counts finished models`() {
-        val total = 482_440_461L
+        val total = 661_300_967L
         val crew = buildStarterCrew(
             models(
                 mapOf(
@@ -79,7 +79,7 @@ class StarterCrewTest {
     fun `a failure shows when nothing else is running, and can be retried`() {
         val crew = buildStarterCrew(models(mapOf(CrewModels.PIPER_AMY to InstallState.Failed("No network"))))
 
-        assertEquals(StarterDownload.Failed("No network", "662 MB"), crew.download)
+        assertEquals(StarterDownload.Failed("No network", "840 MB"), crew.download)
         assertTrue(CrewModels.PIPER_AMY in crew.toRequest)
     }
 

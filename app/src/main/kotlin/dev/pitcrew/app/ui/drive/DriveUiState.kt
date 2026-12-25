@@ -23,7 +23,8 @@ data class StartProgress(val ready: Int, val total: Int)
 data class VoiceVisual(val orb: OrbPhase, val caption: Caption)
 
 /** How far a crew member is on its way to being usable, as the status chips show it. */
-enum class ChipStatus { Missing, Ready, Loading, Loaded, Failed }
+/** [Optional] is an empty slot that nothing depends on: the thinker. */
+enum class ChipStatus { Missing, Optional, Ready, Loading, Loaded, Failed }
 
 /** One status chip: a crew slot, its model and how ready it is. */
 @Immutable

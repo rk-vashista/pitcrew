@@ -254,7 +254,6 @@ private val previewResults = listOf(
         BenchSlot.THINKER,
         listOf(
             BenchRow("g", "Gemma 3 1B", "806 MB", RowState.Idle, ResultUi.Thinker("14.2", "41.0", "3.1 s", 0.3f, "19 Dec 2026, 16:43")),
-            BenchRow("f", "FunctionGemma 270M", "253 MB", RowState.Idle, null),
         ),
     ),
     BenchSection(BenchSlot.VOICE, listOf(BenchRow("p", "Piper Amy (US English)", "67 MB", RowState.Idle, ResultUi.Voice("0.08", "12.5×", "1.3 s", 1f, "19 Dec 2026, 16:44")))),

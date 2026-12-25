@@ -59,7 +59,7 @@
     <string name="welcome_get_started">Get started</string>
 
     <string name="crew_step_title">Pick your crew</string>
-    <string name="crew_step_body">Pitcrew needs a few models: the ears, the brain, a voice and a voice detector. They download once (%1$s) and then work with no connection.</string>
+    <string name="crew_step_body">Pitcrew needs a few models: the ears, a voice and a voice detector. They download once (%1$s) and then work with no connection.</string>
     <string name="crew_step_recommended">Recommended</string>
     <string name="crew_step_wifi">Use Wi-Fi if you can. Downloads resume if they are interrupted, and you can carry on while they run.</string>
     <string name="crew_step_download">Download recommended crew · %1$s</string>
@@ -195,8 +195,10 @@
     <string name="chip_listener">Listener</string>
     <string name="chip_thinker">Thinker</string>
     <string name="chip_voice">Voice</string>
+    <string name="chip_optional">Optional</string>
     <string name="chip_missing">Install</string>
     <string name="chip_cd">%1$s: %2$s, %3$s</string>
+    <string name="chip_state_optional">optional, not installed</string>
     <string name="chip_state_missing">not installed</string>
     <string name="chip_state_ready">installed</string>
     <string name="chip_state_loading">loading</string>
@@ -218,13 +220,13 @@
     <string name="slot_listener">The listener</string>
     <string name="slot_listener_role">Speech to text</string>
     <string name="slot_thinker">The thinker</string>
-    <string name="slot_thinker_role">Understands and replies</string>
+    <string name="slot_thinker_role">Optional. Open questions and summaries</string>
     <string name="slot_voice">The voice</string>
     <string name="slot_voice_role">Text to speech</string>
     <string name="slot_vad">Voice detector</string>
     <string name="slot_vad_role">Detects when you speak</string>
     <string name="recommended_title">Download the recommended crew</string>
-    <string name="recommended_body">The listener, the brain, a voice and a voice detector, so Pitcrew works on its own.</string>
+    <string name="recommended_body">The listeners, a voice and a voice detector, so Pitcrew works on its own.</string>
     <string name="support_title">Support crew</string>
     <string name="support_subtitle">Voice detector and wake phrase</string>
     <string name="support_wake_title">Wake phrase</string>
@@ -328,7 +330,7 @@
     <string name="setting_system_voice">Use the system voice</string>
     <string name="setting_system_voice_summary">Speak with Android’s own voice instead of the Piper voice from your crew. Lighter, but less natural.</string>
     <string name="setting_use_thinker">Use the thinker</string>
-    <string name="setting_use_thinker_summary">Let the language model handle requests that simple rules miss. Off is faster and uses less memory.</string>
+    <string name="setting_use_thinker_summary">Answer open questions and summarise long messages with the thinker, if you installed one. Commands never need it.</string>
 
     <string name="setting_car_devices">Car devices</string>
     <string name="setting_car_devices_summary">Bluetooth devices that count as your car.</string>

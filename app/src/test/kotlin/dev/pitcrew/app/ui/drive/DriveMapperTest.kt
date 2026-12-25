@@ -52,6 +52,8 @@ class DriveMapperTest {
             CrewChip(dev.pitcrew.core.ModelSlot.VOICE, null, ChipStatus.Missing),
         )
         assertEquals(StartProgress(1, 2), startProgressOf(chips))
+        // No thinker installed is nothing to wait for.
+        assertEquals(StartProgress(1, 1), startProgressOf(listOf(chips[0], chips[1].copy(status = ChipStatus.Optional))))
         assertEquals(null, startProgressOf(chips.map { it.copy(status = ChipStatus.Missing) }))
     }
 
@@ -135,7 +137,7 @@ class DriveMapperTest {
         val chips = crewChips(active = false, session = CrewStatus.Empty, catalogue = catalogue)
 
         assertEquals(CrewChip(ModelSlot.LISTENER, "Moonshine base (English)", ChipStatus.Ready), chips[0])
-        assertEquals(CrewChip(ModelSlot.THINKER, null, ChipStatus.Missing), chips[1])
+        assertEquals(CrewChip(ModelSlot.THINKER, null, ChipStatus.Optional), chips[1])
         assertEquals(ChipStatus.Ready, chips[2].status)
     }
 
@@ -171,7 +173,7 @@ class DriveMapperTest {
 
     @Test
     fun `a missing thinker alone is not a warning`() {
-        assertNull(driveWarning(allGranted, chips(ChipStatus.Loaded, ChipStatus.Missing, ChipStatus.Loaded)))
+        assertNull(driveWarning(allGranted, chips(ChipStatus.Loaded, ChipStatus.Optional, ChipStatus.Loaded)))
     }
 
     @Test

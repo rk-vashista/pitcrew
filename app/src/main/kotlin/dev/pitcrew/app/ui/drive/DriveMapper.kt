@@ -97,6 +97,10 @@ internal fun String.truncated(limit: Int = MaxTurnCharacters): String =
  * from the model catalogue, "ready" but not yet loaded.
  */
 fun crewChips(active: Boolean, session: CrewStatus, catalogue: List<ModelState>): List<CrewChip> {
+    // Commands never need the thinker, so having none is a choice, not a fault.
+    fun missing(slot: ModelSlot) =
+        CrewChip(slot, null, if (slot == ModelSlot.THINKER) ChipStatus.Optional else ChipStatus.Missing)
+
     fun chip(slot: ModelSlot, member: CrewMember): CrewChip {
         if (active && member.state != LoadState.MISSING) {
             val status = when (member.state) {
@@ -108,7 +112,7 @@ fun crewChips(active: Boolean, session: CrewStatus, catalogue: List<ModelState>)
             return CrewChip(slot, member.name, status)
         }
         val installed = catalogue.firstOrNull { it.entry.slot == slot && it.isDefault && it.install is InstallState.Installed }
-        return if (installed != null) CrewChip(slot, installed.entry.name, ChipStatus.Ready) else CrewChip(slot, null, ChipStatus.Missing)
+        return if (installed != null) CrewChip(slot, installed.entry.name, ChipStatus.Ready) else missing(slot)
     }
     return listOf(
         chip(ModelSlot.LISTENER, session.listener),
@@ -122,7 +126,7 @@ fun crewChips(active: Boolean, session: CrewStatus, catalogue: List<ModelState>)
  * installed (nothing to load). The chips must be the session's own view, which [crewChips] gives while a start is in progress.
  */
 fun startProgressOf(chips: List<CrewChip>): StartProgress? {
-    val installed = chips.filter { it.status != ChipStatus.Missing }
+    val installed = chips.filter { it.status != ChipStatus.Missing && it.status != ChipStatus.Optional }
     if (installed.isEmpty()) return null
     return StartProgress(ready = installed.count { it.status == ChipStatus.Loaded }, total = installed.size)
 }

@@ -18,12 +18,19 @@ class CrewStatusTest {
 
     @Test
     fun `crew is ready only when every member is loaded`() {
-        val ready = CrewStatus(loaded("Moonshine tiny"), loaded("FunctionGemma 270M"), loaded("Piper Amy"))
-        val loading = ready.copy(thinker = CrewMember("FunctionGemma 270M", LoadState.LOADING))
+        val ready = CrewStatus(loaded("Moonshine tiny"), loaded("Gemma 3 1B"), loaded("Piper Amy"))
+        val loading = ready.copy(thinker = CrewMember("Gemma 3 1B", LoadState.LOADING))
         val failed = ready.copy(voice = CrewMember("Piper Amy", LoadState.FAILED, detail = "file missing"))
 
         assertTrue(ready.isReady)
         assertFalse(loading.isReady)
         assertFalse(failed.isReady)
+    }
+
+    @Test
+    fun `no thinker installed does not make the crew unready`() {
+        val crew = CrewStatus(loaded("Moonshine tiny"), CrewMember.Missing, loaded("Piper Amy"))
+
+        assertTrue(crew.isReady)
     }
 }

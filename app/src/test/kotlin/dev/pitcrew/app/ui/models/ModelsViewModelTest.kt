@@ -16,7 +16,7 @@ import org.junit.Test
 
 private const val PARAKEET = "parakeet-tdt-0.6b-v2-int8"
 private const val MOONSHINE = "moonshine-base-en"
-private const val FLAKY = "gemma-3-1b-it-q4km"
+private const val FLAKY = "piper-en-us-lessac-medium"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModelsViewModelTest {
@@ -56,7 +56,7 @@ class ModelsViewModelTest {
             assertTrue(slot.installed.single().isDefault)
         }
         assertEquals("111 MB", state.slot(ModelSlot.LISTENER).usedStorage)
-        assertEquals("11.6 GB", state.freeStorage)
+        assertEquals("11.0 GB", state.freeStorage)
     }
 
     @Test
@@ -77,14 +77,14 @@ class ModelsViewModelTest {
         runCurrent()
         val downloading = viewModel.uiState.value.item(PARAKEET).status as ModelStatus.Downloading
         assertEquals("15%", downloading.percent)
-        assertEquals("72 / 482 MB", downloading.bytes)
+        assertEquals("99 / 661 MB", downloading.bytes)
 
         finishDownloads()
         val state = viewModel.uiState.value
         assertEquals(ModelStatus.Installed, state.item(PARAKEET).status)
         assertFalse(state.item(PARAKEET).isDefault)
         assertEquals(2, state.slot(ModelSlot.LISTENER).installed.size)
-        assertEquals("593 MB", state.slot(ModelSlot.LISTENER).usedStorage)
+        assertEquals("772 MB", state.slot(ModelSlot.LISTENER).usedStorage)
     }
 
     @Test

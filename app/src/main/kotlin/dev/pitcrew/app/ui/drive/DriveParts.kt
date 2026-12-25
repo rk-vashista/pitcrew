@@ -184,6 +184,7 @@ private fun CrewChipView(chip: CrewChip, onClick: () -> Unit, modifier: Modifier
         ChipStatus.Ready -> MaterialTheme.colorScheme.onSurfaceVariant
         ChipStatus.Loading -> colors.thinking
         ChipStatus.Missing -> colors.warning
+        ChipStatus.Optional -> MaterialTheme.colorScheme.outline
         ChipStatus.Failed -> colors.error
     }
     val slot = stringResource(
@@ -193,11 +194,13 @@ private fun CrewChipView(chip: CrewChip, onClick: () -> Unit, modifier: Modifier
             else -> R.string.chip_voice
         },
     )
-    val name = chip.name ?: stringResource(R.string.chip_missing)
+    val name = chip.name
+        ?: stringResource(if (chip.status == ChipStatus.Optional) R.string.chip_optional else R.string.chip_missing)
     val shortName = chipDisplayName(name)
     val state = stringResource(
         when (chip.status) {
             ChipStatus.Missing -> R.string.chip_state_missing
+            ChipStatus.Optional -> R.string.chip_state_optional
             ChipStatus.Ready -> R.string.chip_state_ready
             ChipStatus.Loading -> R.string.chip_state_loading
             ChipStatus.Loaded -> R.string.chip_state_loaded

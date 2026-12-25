@@ -48,7 +48,7 @@ private fun installed(entry: ModelEntry, isDefault: Boolean = false) =
 private fun available(entry: ModelEntry) = ModelState(entry, InstallState.NotInstalled, isDefault = false)
 
 /**
- * A small hardcoded catalogue for previews and tests, in the shape of the real one: two listeners, two thinkers,
+ * A small hardcoded catalogue for previews and tests, in the shape of the real one: two listeners, one thinker,
  * two voices and the voice detector, with one installed default model per slot. Sizes and descriptions are
  * illustrative except that the ids match the real manifest.
  */
@@ -57,12 +57,11 @@ internal val SampleModelStates: List<ModelState> = listOf(
         sampleEntry("moonshine-base-en", ModelSlot.LISTENER, "Moonshine base (English)", "Light and quick. Also listens for your wake phrase", "int8", 111 * MB, 700),
         isDefault = true,
     ),
-    available(sampleEntry("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet TDT 0.6B (English)", "Most accurate. Adds punctuation and capitals", "int8", 482 * MB, 2_500)),
+    available(sampleEntry("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet TDT 0.6B (English)", "Most accurate. Adds punctuation and capitals", "int8", 661 * MB, 2_500)),
     installed(
-        sampleEntry("functiongemma-270m-it-q4km", ModelSlot.THINKER, "FunctionGemma 270M", "Tiny and fast. Built for commands", "Q4_K_M", 253 * MB, 600),
+        sampleEntry("gemma-3-1b-it-q4km", ModelSlot.THINKER, "Gemma 3 1B", "A smarter thinker for open questions. Larger and slower", "Q4_K_M", 806 * MB, 1_600),
         isDefault = true,
     ),
-    available(sampleEntry("gemma-3-1b-it-q4km", ModelSlot.THINKER, "Gemma 3 1B", "A smarter thinker for open questions. Larger and slower", "Q4_K_M", 806 * MB, 1_600)),
     installed(
         sampleEntry("piper-en-us-amy-medium", ModelSlot.VOICE, "Piper Amy (US English)", "Clear and friendly", "fp32", 67 * MB, 500),
         isDefault = true,
@@ -76,9 +75,8 @@ internal val SampleModelStates: List<ModelState> = listOf(
 
 /** The recommended crew as the real manifest lists it, nothing installed, for previews and tests. */
 internal val SampleStarterStates: List<ModelState> = listOf(
-    available(sampleEntry("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet TDT 0.6B (English)", "Most accurate. Adds punctuation and capitals", "int8", 482_440_461L, 2_500)),
+    available(sampleEntry("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet TDT 0.6B (English)", "Most accurate. Adds punctuation and capitals", "int8", 661_300_967L, 2_500)),
     available(sampleEntry("moonshine-base-en", ModelSlot.LISTENER, "Moonshine base (English)", "Light and quick. Also listens for your wake phrase", "int8", 111_266_225L, 700)),
-    available(sampleEntry("functiongemma-270m-it-q4km", ModelSlot.THINKER, "FunctionGemma 270M", "Tiny and fast. Built for commands", "Q4_K_M", 253_127_904L, 600)),
     available(sampleEntry("gemma-3-1b-it-q4km", ModelSlot.THINKER, "Gemma 3 1B", "A smarter thinker for open questions. Larger and slower", "Q4_K_M", 806_058_272L, 1_600)),
     available(sampleEntry("piper-en-us-amy-medium", ModelSlot.VOICE, "Piper Amy (US English)", "Clear and friendly", "fp32", 67_223_746L, 500)),
     available(sampleEntry("silero-vad", ModelSlot.VAD, "Silero VAD", "Tiny and fast. Works in any language", "fp32", 643_854L, 200)),

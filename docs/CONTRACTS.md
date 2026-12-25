@@ -338,7 +338,7 @@ it.
 | `followUpSeconds` | `6` | Listen window after Pitcrew speaks, 0 to 30 | Keep the mic open without a wake word |
 | `speechRate` | `1.0` | Voice speed, 0.7 to 1.5 | Set the speaking rate |
 | `preferSystemVoice` | `false` | Android TTS instead of Piper | Choose the `Speaker` |
-| `useThinker` | `true` | Allow the language model for fuzzy requests | Skip the `Reasoner` when false |
+| `useThinker` | `true` | Allow the optional language model for open questions and summaries | Skip the `Reasoner` when false |
 | `carDevices` | empty | Bluetooth devices that count as "the car" | Match connect and disconnect events |
 | `promptOnCarConnect` | `true` | Post "Start driving mode" on connect | Decide whether to post the notification |
 | `stopOnCarDisconnect` | `true` | End the session when the car disconnects | Decide whether to stop the session |

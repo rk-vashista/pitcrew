@@ -84,7 +84,7 @@ class BenchmarkViewModelTest {
         return Rig(viewModel, engine, store, temperature)
     }
 
-    private val crew = setOf("moonshine-base-en", "parakeet-tdt-0.6b-v2-int8", "functiongemma-270m-it-q4km", "piper-en-us-amy-medium")
+    private val crew = setOf("moonshine-base-en", "parakeet-tdt-0.6b-v2-int8", "gemma-3-1b-it-q4km", "piper-en-us-amy-medium")
 
     @Test
     fun `only installed listeners, thinkers and voices are listed`() = runTest {
@@ -94,7 +94,7 @@ class BenchmarkViewModelTest {
         assertEquals(
             listOf(
                 BenchSlot.LISTENER to listOf("moonshine-base-en", "parakeet-tdt-0.6b-v2-int8"),
-                BenchSlot.THINKER to listOf("functiongemma-270m-it-q4km"),
+                BenchSlot.THINKER to listOf("gemma-3-1b-it-q4km"),
                 BenchSlot.VOICE to listOf("piper-en-us-amy-medium"),
             ),
             slots,
@@ -145,7 +145,7 @@ class BenchmarkViewModelTest {
         runCurrent()
 
         assertEquals(
-            listOf("moonshine-base-en", "parakeet-tdt-0.6b-v2-int8", "functiongemma-270m-it-q4km", "piper-en-us-amy-medium"),
+            listOf("moonshine-base-en", "parakeet-tdt-0.6b-v2-int8", "gemma-3-1b-it-q4km", "piper-en-us-amy-medium"),
             rig.engine.measured,
         )
         assertEquals(4, rig.engine.released)

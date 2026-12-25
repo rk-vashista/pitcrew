@@ -33,7 +33,7 @@ CI runs `./gradlew assembleDebug test` on every pull request; both must pass.
 | `models/` | The model manifest, WorkManager downloader (resumable, SHA-256 verified) and repository. |
 | `runtime-sherpa/` | Speech to text, voice activity detection and text to speech on sherpa-onnx. |
 | `runtime-llama/` | The language model on llama.cpp (JNI). |
-| `driving/` | Driving-mode session: the voice pipeline, model router, confirmation flows, foreground service, tile and car receiver. |
+| `driving/` | Driving-mode session: the voice pipeline, confirmation flows, foreground service, tile and car receiver. |
 | `tools/` | Android adapters for messages (notification listener), media and calls. |
 | `app/` | Compose UI and navigation. |
 

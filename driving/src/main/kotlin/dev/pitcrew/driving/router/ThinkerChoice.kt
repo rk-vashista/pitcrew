@@ -4,10 +4,8 @@ package dev.pitcrew.driving.router
 internal data class ThinkerModel(val id: String)
 
 /**
- * Which installed thinker does which job. A FunctionGemma model is the router when one is installed:
- * it prefills about five times faster than a chat model and is trained to call functions. A chat model
- * answers free-form questions; FunctionGemma is not a conversationalist, so it never does. With only
- * FunctionGemma installed, free-form questions get "I can't help with that one yet".
+ * Which installed thinker does which job. The app only asks for [chat]: commands are understood by rules alone, and
+ * the FunctionGemma router is retired. A FunctionGemma file still lying around is never used to answer questions.
  *
  * The manifest labels both Gemma models with family "gemma", so the choice goes by model id.
  */

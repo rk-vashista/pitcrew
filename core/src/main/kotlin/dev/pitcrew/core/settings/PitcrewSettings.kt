@@ -22,7 +22,7 @@ import dev.pitcrew.core.wake.WakePhrase
  * word. Zero turns the follow-up window off.
  * @property speechRate speaking speed of the voice, from 0.7 to 1.5, where 1 is normal.
  * @property preferSystemVoice speak with the Android text-to-speech engine instead of Piper.
- * @property useThinker allow the language model to handle fuzzy requests that no rule matched.
+ * @property useThinker allow the optional language model to answer open questions and summarise long messages.
  * @property carDevices Bluetooth devices that count as "the car".
  * @property promptOnCarConnect post the "Start driving mode" notification when a car device connects.
  * @property stopOnCarDisconnect end the session when the last car device disconnects.
