@@ -35,9 +35,7 @@
     <string name="dialog_cancel">Cancel</string>
 
     <string name="add_title">Add your own models</string>
-    <string name="add_explanation">Pitcrew finds models in a JSON manifest. Each entry names a model, the crew slot it fills, where to download it, its size and its SHA-256 checksum, so every download is verified.</string>
-    <string name="add_manifest_label">Custom manifest URL</string>
-    <string name="add_coming_soon">Coming soon</string>
+    <string name="add_explanation">Pitcrew finds models in a JSON manifest that ships inside the app. Each entry names a model, the crew slot it fills, where to download it, its size and its SHA-256 checksum, so every download is verified. A model is added by adding an entry to that manifest in the source, as a pull request.</string>
     <string name="add_contribute">Add a model by pull request</string>
     <string name="contributing_url" translatable="false">https://github.com/rk-vashista/pitcrew/blob/main/CONTRIBUTING.md</string>
 

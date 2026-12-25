@@ -64,5 +64,5 @@ fun AboutScreen(
 @Preview(showBackground = true, widthDp = 411, heightDp = 860)
 @Composable
 private fun AboutPreview() {
-    PitcrewTheme { AboutScreen("0.1.0", {}, {}, {}, {}) }
+    PitcrewTheme { AboutScreen("0.1.0-beta.2", {}, {}, {}, {}) }
 }
