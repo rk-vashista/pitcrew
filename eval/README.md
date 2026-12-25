@@ -70,9 +70,10 @@ earned its place: at safe thresholds the best added two answers (and Model2Vec w
 The one held-out wrong action is "Reply all is a bad idea" read as a reply; a reply is read back before it is sent.
 Call replies, held out: 40 of 42, no wrong answer or decline.
 
-The same rules on what Parakeet heard (held out, 314 clips, two voices a row): 74.8% correct, 19 wrong actions, all
-checked categories on development being wrong names or texts and mute heard as pause. Call replies on audio: 84.7% of 72,
-one wrong.
+The same rules on what Parakeet heard (held out, 314 clips, two voices a row): 74.8% correct, 19 wrong actions. In a
+development run (command words at 1.5) 23 of 33 wrong actions were a misheard name, song title or message text, and the
+rest a different media or driving command. Messages are read back before they are sent. Call replies on held-out audio:
+84.7% of 72, one wrong.
 
 ## Listener
 
