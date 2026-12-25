@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,7 +45,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -225,24 +230,72 @@ private fun CrewChipView(chip: CrewChip, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-/** Shown while not driving: a short hint and the big Start button. */
+/**
+ * Shown while not driving: a short hint and the big Start button. From the tap until the session is live the button is disabled
+ * and says "Starting", with how far the crew has loaded under it. A failed start puts its reason in place of the hint.
+ */
 @Composable
-internal fun StartPanel(onStart: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StartPanel(
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+    starting: Boolean = false,
+    progress: StartProgress? = null,
+    error: String? = null,
+) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         Text(
-            text = stringResource(R.string.drive_not_driving_hint),
+            text = when {
+                starting && progress != null -> stringResource(R.string.drive_starting_progress, progress.ready, progress.total)
+                starting -> stringResource(R.string.drive_starting_hint)
+                error != null -> error
+                else -> stringResource(R.string.drive_not_driving_hint)
+            },
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (error != null && !starting) PitcrewTheme.colors.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (starting && progress != null && progress.total > 0) {
+            LinearProgressIndicator(progress = { progress.ready.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth())
+        } else if (starting) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        PrimaryButton(
+            text = stringResource(if (starting) R.string.drive_starting else R.string.drive_start),
+            onClick = onStart,
+            modifier = Modifier.fillMaxWidth(),
+            height = 80.dp,
+            icon = if (starting) null else R.drawable.ic_play_arrow,
+            enabled = !starting,
+        )
+    }
+}
+
+/** What replaces the talk controls during a call: why Pitcrew is quiet, and a large End call button. */
+@Composable
+internal fun EndCallPanel(onEndCall: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+        Text(
+            text = stringResource(R.string.drive_on_call_hint),
             modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        PrimaryButton(
-            text = stringResource(R.string.drive_start),
-            onClick = onStart,
-            modifier = Modifier.fillMaxWidth(),
-            height = 80.dp,
-            icon = R.drawable.ic_play_arrow,
-        )
+        Button(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onEndCall()
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+            shape = PillShape,
+            colors = ButtonDefaults.buttonColors(containerColor = PitcrewTheme.colors.error, contentColor = MaterialTheme.colorScheme.onError),
+        ) {
+            Icon(painterResource(R.drawable.ic_phone), contentDescription = null, modifier = Modifier.size(32.dp))
+            Box(Modifier.size(Spacing.Xs))
+            Text(stringResource(R.string.drive_end_call), style = PitcrewTheme.text.driveLabel.copy(color = Color.Unspecified))
+        }
     }
 }
 

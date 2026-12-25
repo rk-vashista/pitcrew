@@ -50,6 +50,8 @@ private val MinOrbSize = 96.dp
 class DriveActions(
     val onStart: () -> Unit,
     val onStop: () -> Unit,
+    /** Ends the call in progress. Only offered while one is. */
+    val onEndCall: () -> Unit = {},
     val onTalkDown: () -> Unit,
     val onTalkUp: () -> Unit,
     val onConfirm: (Boolean) -> Unit,
@@ -63,7 +65,7 @@ class DriveActions(
     val onDismissReservedNotice: () -> Unit = {},
 ) {
     companion object {
-        val None = DriveActions({}, {}, {}, {}, {}, {}, {}, {}, {})
+        val None = DriveActions(onStart = {}, onStop = {}, onTalkDown = {}, onTalkUp = {}, onConfirm = {}, onQuickAction = {}, onDismissError = {}, onOpenCrew = {}, onFixWarning = {})
     }
 }
 
@@ -117,7 +119,7 @@ private fun DriveContent(state: DriveUiState, level: () -> Float, actions: Drive
                 label = "drive-panel",
             ) { panel ->
                 when (panel) {
-                    Panel.Start -> StartPanel(onStart = actions.onStart)
+                    Panel.Start -> StartPanel(onStart = actions.onStart, starting = state.starting, progress = state.startProgress, error = state.error?.message)
                     Panel.Confirm -> state.confirmation?.let { ConfirmationCard(it, onConfirm = actions.onConfirm) }
                     Panel.Error -> state.error?.let { ErrorPanel(it, onTryAgain = actions.onDismissError, onOpenCrew = actions.onOpenCrew) }
                     Panel.Transcript -> TranscriptPanel(state.turns)
@@ -125,12 +127,17 @@ private fun DriveContent(state: DriveUiState, level: () -> Float, actions: Drive
             }
         }
         if (state.active) {
-            HoldToTalk(
-                listening = state.visual.orb == OrbPhase.Listening,
-                onDown = actions.onTalkDown,
-                onUp = actions.onTalkUp,
-            )
-            QuickActions(onAction = actions.onQuickAction)
+            if (state.callActive) {
+                // Pitcrew does not listen during a call, so the talk controls give way to the one thing that is useful.
+                EndCallPanel(onEndCall = actions.onEndCall)
+            } else {
+                HoldToTalk(
+                    listening = state.visual.orb == OrbPhase.Listening,
+                    onDown = actions.onTalkDown,
+                    onUp = actions.onTalkUp,
+                )
+                QuickActions(onAction = actions.onQuickAction)
+            }
         }
         Box(Modifier.height(Spacing.Xxs))
     }
@@ -148,6 +155,8 @@ private fun DriveUiState.panel(): Panel = when {
 @Composable
 private fun captionText(state: DriveUiState): String = when (state.visual.caption) {
     Caption.NotDriving -> stringResource(R.string.caption_not_driving)
+    Caption.Starting -> stringResource(R.string.caption_starting)
+    Caption.OnCall -> stringResource(R.string.caption_on_call)
     Caption.Loading -> stringResource(R.string.caption_loading)
     Caption.ReadyWakeWord -> stringResource(R.string.caption_wake_word, state.wakePhrase)
     Caption.ReadyPushToTalk -> stringResource(R.string.caption_push_to_talk)
@@ -194,7 +203,7 @@ private fun previewState(
     error: DriveError? = null,
     warning: DriveWarning? = null,
     crew: List<CrewChip> = previewCrew,
-) = DriveUiState(active, VoiceVisual(orb, caption), turns, confirmation, error, crew, warning)
+) = DriveUiState(active = active, visual = VoiceVisual(orb, caption), turns = turns, confirmation = confirmation, error = error, crew = crew, warning = warning)
 
 private val previewTurns = listOf(
     TurnLine(1, TurnRole.SYSTEM_EVENT, "Rahul says: where are you", null),
@@ -207,6 +216,36 @@ private fun DriveNotDrivingPreview() {
     PitcrewTheme {
         DriveScreen(
             previewState(OrbPhase.Off, Caption.NotDriving, active = false, crew = previewCrew.map { it.copy(status = ChipStatus.Ready) }),
+            level = { 0f },
+            actions = DriveActions.None,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 411, heightDp = 780)
+@Composable
+private fun DriveStartingPreview() {
+    PitcrewTheme {
+        DriveScreen(
+            DriveUiState(
+                active = false,
+                starting = true,
+                startProgress = StartProgress(ready = 1, total = 3),
+                visual = VoiceVisual(OrbPhase.Working, Caption.Starting),
+                crew = listOf(previewCrew[0], previewCrew[1].copy(status = ChipStatus.Loading), previewCrew[2].copy(status = ChipStatus.Ready)),
+            ),
+            level = { 0f },
+            actions = DriveActions.None,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 411, heightDp = 780)
+@Composable
+private fun DriveOnCallPreview() {
+    PitcrewTheme {
+        DriveScreen(
+            DriveUiState(active = true, callActive = true, visual = VoiceVisual(OrbPhase.Off, Caption.OnCall), crew = previewCrew, turns = previewTurns),
             level = { 0f },
             actions = DriveActions.None,
         )

@@ -146,11 +146,18 @@
     <!-- Drive -->
     <string name="drive_start">Start driving</string>
     <string name="drive_stop">End drive</string>
+    <string name="drive_starting">Starting…</string>
+    <string name="drive_starting_hint">Starting. This takes a few seconds.</string>
+    <string name="drive_starting_progress">Loading the crew: %1$d of %2$d ready</string>
+    <string name="drive_end_call">End call</string>
+    <string name="drive_on_call_hint">You are on a call. Pitcrew does not listen during a call.</string>
     <string name="drive_driving">Driving</string>
     <string name="drive_private">Everything stays on this phone</string>
     <string name="drive_not_driving_hint">Tap Start, then put your phone away. Pitcrew talks to you from there.</string>
 
     <string name="caption_not_driving">Ready when you are</string>
+    <string name="caption_starting">Starting…</string>
+    <string name="caption_on_call">On a call</string>
     <string name="caption_loading">Waking the crew</string>
     <string name="caption_wake_word">Say “%1$s”</string>
     <string name="caption_push_to_talk">Hold to talk</string>

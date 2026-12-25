@@ -13,7 +13,11 @@ import dev.pitcrew.core.assistant.TurnRole
 enum class OrbPhase { Off, Ready, Listening, Working, Speaking, Confirming, Error }
 
 /** The large line under the orb. Resolved to text in the UI; [Error] carries its own message. */
-enum class Caption { NotDriving, Loading, ReadyWakeWord, ReadyPushToTalk, Listening, Transcribing, Thinking, Speaking, Confirming, Error }
+enum class Caption { NotDriving, Starting, OnCall, Loading, ReadyWakeWord, ReadyPushToTalk, Listening, Transcribing, Thinking, Speaking, Confirming, Error }
+
+/** How far the crew has got while a start is in progress: [ready] of [total] members loaded. */
+@Immutable
+data class StartProgress(val ready: Int, val total: Int)
 
 /** The orb and its caption for one moment. */
 data class VoiceVisual(val orb: OrbPhase, val caption: Caption)
@@ -47,6 +51,11 @@ data class DriveError(val message: String, val recoverable: Boolean)
 @Immutable
 data class DriveUiState(
     val active: Boolean = false,
+    /** A start was accepted and the crew is loading: the Start control is disabled and says "Starting". */
+    val starting: Boolean = false,
+    val startProgress: StartProgress? = null,
+    /** A phone call is in progress: the talk controls give way to End call, and Pitcrew does not listen. */
+    val callActive: Boolean = false,
     val visual: VoiceVisual = VoiceVisual(OrbPhase.Off, Caption.NotDriving),
     val turns: List<TurnLine> = emptyList(),
     val confirmation: Confirmation? = null,

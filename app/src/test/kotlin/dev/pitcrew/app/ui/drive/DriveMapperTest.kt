@@ -28,6 +28,34 @@ class DriveMapperTest {
     }
 
     @Test
+    fun `a start in progress shows Starting, and an error still outranks it`() {
+        assertEquals(VoiceVisual(OrbPhase.Working, Caption.Starting), voiceVisualOf(false, idle, crewLoading = true, wakeWordEnabled = true, starting = true))
+        assertEquals(VoiceVisual(OrbPhase.Error, Caption.Error), voiceVisualOf(false, SessionPhase.Failed(DriveError("No", true)), false, true, starting = true))
+        // Once live, starting no longer matters.
+        assertEquals(VoiceVisual(OrbPhase.Ready, Caption.ReadyWakeWord), voiceVisualOf(true, idle, false, true, starting = true))
+    }
+
+    @Test
+    fun `during a call the orb is off and says so, but a failed End call is shown first`() {
+        assertEquals(VoiceVisual(OrbPhase.Off, Caption.OnCall), voiceVisualOf(true, idle, false, true, callActive = true))
+        assertEquals(VoiceVisual(OrbPhase.Off, Caption.OnCall), voiceVisualOf(true, SessionPhase.Listening, false, true, callActive = true))
+        assertEquals(VoiceVisual(OrbPhase.Error, Caption.Error), voiceVisualOf(true, SessionPhase.Failed(DriveError("No", true)), false, true, callActive = true))
+        assertEquals(VoiceVisual(OrbPhase.Off, Caption.NotDriving), voiceVisualOf(false, idle, false, true, callActive = true))
+    }
+
+    @Test
+    fun `start progress counts the installed crew that has loaded`() {
+        fun chip(slot: dev.pitcrew.core.ModelSlot, status: ChipStatus) = CrewChip(slot, "x", status)
+        val chips = listOf(
+            chip(dev.pitcrew.core.ModelSlot.LISTENER, ChipStatus.Loaded),
+            chip(dev.pitcrew.core.ModelSlot.THINKER, ChipStatus.Loading),
+            CrewChip(dev.pitcrew.core.ModelSlot.VOICE, null, ChipStatus.Missing),
+        )
+        assertEquals(StartProgress(1, 2), startProgressOf(chips))
+        assertEquals(null, startProgressOf(chips.map { it.copy(status = ChipStatus.Missing) }))
+    }
+
+    @Test
     fun `a failed start shows as an error even when not driving`() {
         assertEquals(VoiceVisual(OrbPhase.Error, Caption.Error), voiceVisualOf(false, SessionPhase.Failed(DriveError("No mic", false)), false, true))
     }

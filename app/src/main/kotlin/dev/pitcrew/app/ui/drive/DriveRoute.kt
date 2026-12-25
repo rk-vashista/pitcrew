@@ -3,9 +3,7 @@ package dev.pitcrew.app.ui.drive
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -25,19 +23,9 @@ fun DriveRoute(viewModel: DriveViewModel, onOpenCrew: () -> Unit, onOpenSettings
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val level = viewModel.micLevel.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var startWhenAllowed by remember { mutableStateOf(false) }
-    val permissions = rememberPermissionActions(
-        onChanged = {
-            viewModel.refreshPermissions()
-            // Start only for the tap that asked, and only if the dialog ended in "allow". A permission
-            // granted later in system settings must never start a session by itself.
-            if (startWhenAllowed) {
-                startWhenAllowed = false
-                if (viewModel.microphoneGranted()) viewModel.startDriving()
-            }
-        },
-    )
-    val micAllowed = state.warning != DriveWarning.MicrophoneOff
+    // The dialog's answer continues the tap that asked for it (the view model keeps that across a rotation). A permission
+    // granted later in system settings must never start a session by itself.
+    val permissions = rememberPermissionActions(onChanged = viewModel::permissionDialogClosed)
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPermissions() }
     val view = LocalView.current
@@ -46,18 +34,15 @@ fun DriveRoute(viewModel: DriveViewModel, onOpenCrew: () -> Unit, onOpenSettings
         onDispose { view.keepScreenOn = false }
     }
 
-    val actions = remember(viewModel, permissions, context, micAllowed, onOpenCrew, onOpenSettings) {
+    val actions = remember(viewModel, permissions, context, onOpenCrew, onOpenSettings) {
         DriveActions(
             onStart = {
-                if (micAllowed) {
-                    viewModel.startDriving()
-                } else {
-                    // A blocked permission opens App info instead of a dialog, so there is no answer to wait for.
-                    startWhenAllowed = !permissions.isBlocked(AppPermission.Microphone)
+                if (viewModel.startTapped(permissionBlocked = permissions.isBlocked(AppPermission.Microphone))) {
                     permissions.request(AppPermission.Microphone)
                 }
             },
             onStop = viewModel::stopDriving,
+            onEndCall = viewModel::endCall,
             onTalkDown = viewModel::pushToTalkDown,
             onTalkUp = viewModel::pushToTalkUp,
             onConfirm = viewModel::confirm,

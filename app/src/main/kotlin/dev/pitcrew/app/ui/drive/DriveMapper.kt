@@ -51,10 +51,21 @@ private fun PendingAction.toConfirmation(): Confirmation = when (this) {
  *   a start that failed leaves the session off, and the reason must show.
  * @param crewLoading some crew member is still being read into memory.
  * @param wakeWordEnabled whether "Hey Pitcrew" is how the user talks, which decides the idle caption.
+ * @param starting a start was accepted and is not live yet: the orb works and the caption says so, unless an error came first.
+ * @param callActive a phone call is in progress: Pitcrew is not listening, and the caption says that.
  */
-fun voiceVisualOf(active: Boolean, phase: SessionPhase, crewLoading: Boolean, wakeWordEnabled: Boolean): VoiceVisual = when {
+fun voiceVisualOf(
+    active: Boolean,
+    phase: SessionPhase,
+    crewLoading: Boolean,
+    wakeWordEnabled: Boolean,
+    starting: Boolean = false,
+    callActive: Boolean = false,
+): VoiceVisual = when {
     phase is SessionPhase.Failed -> VoiceVisual(OrbPhase.Error, Caption.Error)
+    starting && !active -> VoiceVisual(OrbPhase.Working, Caption.Starting)
     !active -> VoiceVisual(OrbPhase.Off, Caption.NotDriving)
+    callActive -> VoiceVisual(OrbPhase.Off, Caption.OnCall)
     crewLoading && phase == SessionPhase.Idle -> VoiceVisual(OrbPhase.Working, Caption.Loading)
     else -> when (phase) {
         SessionPhase.Idle -> VoiceVisual(OrbPhase.Ready, if (wakeWordEnabled) Caption.ReadyWakeWord else Caption.ReadyPushToTalk)
@@ -104,6 +115,16 @@ fun crewChips(active: Boolean, session: CrewStatus, catalogue: List<ModelState>)
         chip(ModelSlot.THINKER, session.thinker),
         chip(ModelSlot.VOICE, session.voice),
     )
+}
+
+/**
+ * How many of the crew members that are installed have finished loading, for the line under the Start button. Null when none is
+ * installed (nothing to load). The chips must be the session's own view, which [crewChips] gives while a start is in progress.
+ */
+fun startProgressOf(chips: List<CrewChip>): StartProgress? {
+    val installed = chips.filter { it.status != ChipStatus.Missing }
+    if (installed.isEmpty()) return null
+    return StartProgress(ready = installed.count { it.status == ChipStatus.Loaded }, total = installed.size)
 }
 
 /**
