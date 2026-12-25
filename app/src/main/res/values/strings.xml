@@ -211,7 +211,7 @@
     <string name="warning_fix_mic">Allow</string>
     <string name="warning_fix_crew">Open Crew</string>
     <string name="warning_fix_access">Fix</string>
-    <string name="notice_reserved_phrase">“%1$s” also wakes another assistant on this phone, so it may start that one instead of Pitcrew. Pick another phrase, such as “Hey Pitcrew”.</string>
+    <string name="notice_reserved_phrase">“%1$s” also wakes another assistant on this phone, so it may start that one instead of Pitcrew. Pick another phrase, such as “Ok Buddy”.</string>
     <string name="notice_reserved_change">Change</string>
     <string name="notice_reserved_dismiss">Dismiss</string>
 

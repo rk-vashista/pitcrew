@@ -18,8 +18,11 @@ public object WakePhrase {
     /** Longest word, in letters. */
     public const val MAX_WORD_LENGTH: Int = 20
 
-    /** Phrases offered as one-tap suggestions. All are valid. */
-    public val Suggestions: List<String> = listOf("Hey Pitcrew", "OK Crew", "Hey Copilot")
+    /**
+     * Phrases offered as one-tap suggestions. All are valid. The order is by how often each was heard on synthetic
+     * held-out audio (eval/README.md): 99%, 92%, 65% and 62%; "OK Crew" was not measured. Real voices may differ.
+     */
+    public val Suggestions: List<String> = listOf("Ok Buddy", "Hey Rocket", "Hey Copilot", "Hey Pitcrew", "OK Crew")
 
     /** Collapses runs of whitespace to one space and trims the ends. Letters are left as typed. */
     public fun normalize(text: String): String = text.trim().split(WHITESPACE).filter { it.isNotEmpty() }.joinToString(" ")
