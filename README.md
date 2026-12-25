@@ -36,13 +36,13 @@ Models are downloaded on demand, checked against a SHA-256, and stored in the ap
 
 | Crew member | Job | Runtime | Models you can choose |
 |---|---|---|---|
-| Listener | Speech to text | sherpa-onnx | Parakeet TDT 0.6B (482 MB, most accurate, recommended), Moonshine base (111 MB, fast; also hears the wake phrase). Both English |
+| Listener | Speech to text | sherpa-onnx | Parakeet TDT 0.6B (661 MB, most accurate, recommended), Moonshine base (111 MB, fast; also hears the wake phrase). Both English |
 | Thinker | Open questions and message summaries (commands never need it) | llama.cpp | Gemma 3 1B (806 MB, optional) |
 | Voice | Text to speech | sherpa-onnx with Piper | Piper Amy and Piper Lessac (US English, 67 MB each). Falls back to the phone's own voice |
 | Voice detector | Finds where you stop speaking | sherpa-onnx | Silero VAD (0.6 MB) |
 | Wake phrase | Hears the phrase you chose | sherpa-onnx | Moonshine base again (no extra download) |
 
-The recommended crew (Parakeet, Moonshine base, Piper Amy, Silero) is 662 MB. Onboarding downloads it
+The recommended crew (Parakeet, Moonshine base, Piper Amy, Silero) is 840 MB. Onboarding downloads it
 with one button, and "Customize" opens the Crew screen.
 
 Common commands (read messages, reply, answer, decline, play, pause, next, time, stop) are matched by rules in
@@ -84,7 +84,7 @@ Pitcrew needs Android 10 or later on an arm64 phone. There is no Play Store buil
    browser; allow it for this install.
 3. Open Pitcrew. Setup asks for the microphone, notifications, notification access, calls and car
    Bluetooth, one at a time, and explains each. All of them can be skipped; the matching feature is then off.
-4. Download a crew on the Crew screen (setup offers a starter crew of about 460 MB, best on Wi-Fi).
+4. Download a crew on the Crew screen (setup offers a starter crew of about 840 MB, best on Wi-Fi).
 
 ### Notification access and "restricted settings"
 

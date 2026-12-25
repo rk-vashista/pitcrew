@@ -47,7 +47,7 @@ carries its own licence, which the app shows next to the model:
 
 | Model | Licence shown in the app |
 |---|---|
-| Parakeet TDT 0.6B v2 (int8) | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution: "Parakeet TDT 0.6B v2" by NVIDIA (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), licensed under CC BY 4.0, converted to int8 ONNX by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx). The model is not modified by Pitcrew. |
+| Parakeet TDT 0.6B v2 (int8) | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution: "Parakeet TDT 0.6B v2" by NVIDIA (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), licensed under CC BY 4.0, converted to int8 ONNX by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx) and downloaded from https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8 at a fixed commit. The model is not modified by Pitcrew. |
 | Moonshine base (English, v2) | MIT |
 | Silero VAD | MIT |
 | Gemma 3 1B | Gemma Terms of Use (https://ai.google.dev/gemma/terms) |

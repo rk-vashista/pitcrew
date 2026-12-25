@@ -41,7 +41,7 @@ class ManifestParserTest {
         assertEquals(ModelSlot.entries.toSet(), manifest.models.map { it.slot }.toSet())
         assertEquals(6, manifest.models.size)
         val archives = manifest.models.flatMap { it.files }.filter { it.archive == ArchiveType.TAR_BZ2 }
-        assertEquals(4, archives.size)
+        assertEquals(3, archives.size)
     }
 
     @Test
@@ -65,14 +65,18 @@ class ManifestParserTest {
     }
 
     @Test
-    fun `parakeet is a CC-BY archive with the verified size and checksum`() {
+    fun `parakeet is CC-BY, pinned file by file to one Hugging Face commit`() {
         val parakeet = bundled().models.single { it.id == CrewModels.PARAKEET }
-        val file = parakeet.files.single()
 
         assertEquals(ModelSlot.LISTENER, parakeet.slot)
-        assertEquals(ArchiveType.TAR_BZ2, file.archive)
-        assertEquals(482_423_982L, file.sizeBytes)
-        assertEquals("32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", file.sha256)
+        assertEquals(
+            listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.vocab"),
+            parakeet.files.map { it.path },
+        )
+        // A branch name would let the bytes change under the pinned hashes, as the GitHub release asset did.
+        val commit = Regex("/resolve/[0-9a-f]{40}/")
+        assertTrue(parakeet.files.all { commit.containsMatchIn(it.url) && it.archive == ArchiveType.NONE })
+        assertEquals(661_300_967L, parakeet.totalSizeBytes)
         assertTrue("the licence shown in the app must carry the attribution", "CC-BY-4.0" in parakeet.license && "NVIDIA" in parakeet.license)
     }
 
@@ -92,7 +96,7 @@ class ManifestParserTest {
 
         val total = CrewModels.Recommended.sumOf { requireNotNull(byId[it]) { "$it is not in the manifest" }.totalSizeBytes }
 
-        assertEquals(661_557_807L, total)
+        assertEquals(840_434_792L, total)
         assertTrue(total < 1_000_000_000L)
     }
 

@@ -26,7 +26,7 @@ the language model and the voice all run locally, and the only network use is do
 | `runtime-sherpa` | Android library | `core` | done | `SherpaTranscriber` (Parakeet and other NeMo transducers, Moonshine v2, Whisper, Moonshine v1), `SherpaVad` (Silero), `WakeListener` (the wake phrase), `UtteranceCapture` and `MicRecorder`, `SherpaSpeaker` (Piper) and `SystemSpeaker` fallback, and `SharedMic` (one microphone for everything), on sherpa-onnx 2.0.4. |
 | `runtime-llama` | Android library, C++ | `core` | done | `LlamaReasoner` on llama.cpp over JNI, plus the FunctionGemma prompt builder. |
 | `tools` | Android library | `core` | done, device checks pending | `PitcrewNotificationListener`, `AnnouncePolicy` and `ConversationTracker` (which messages are announced, and which are new), `MessagesTool` (inline reply through `RemoteInput`), `MediaTool` (active media sessions), `CallTool` (`TelephonyCallback`, `TelecomManager`), `ToolAvailability`, and `createToolbox(context)`. Debug builds add a fake-message receiver. |
-| `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | done, device checks pending | `DrivingAssistantSession` (state machine, confirmation, follow-ups), `ModelIntentRouter`, `DrivingService`, the tile, the car receiver, the headset button and `drivingController(...)`. Receives the tools as a `Toolbox`. |
+| `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | done, device checks pending | `DrivingAssistantSession` (state machine, confirmation, follow-ups), `ThinkerChatter`, `DrivingService`, the tile, the car receiver, the headset button and `drivingController(...)`. Receives the tools as a `Toolbox`. |
 | `app` | Android application | everything above | done, device checks pending | Onboarding, Drive, Crew, Benchmark, Settings, About, Privacy and Licences (see `DESIGN.md`). `AppContainer` is built in `PitcrewApplication.onCreate`, which creates the driving controller before any activity, tile or receiver runs. |
 
 Rules: `core` has no Android dependency. Runtime modules know nothing about each other. `tools` knows
@@ -66,7 +66,8 @@ model transcribes each short burst of speech, which is compared with the phrase:
 - **Second opinion.** When Parakeet is the main listener, a burst Moonshine scored within 0.35 below the threshold is
   transcribed by Parakeet as well and wakes if Parakeet wrote the phrase. On held-out synthetic audio this raised the
   hit rate from 71% to 79% with no false wake in 3.1 h, and ran Parakeet on 13% of burst judgements (`eval/README.md`).
-  Phone CPU and battery cost are not measured.
+  Phone CPU and battery cost are not measured. `WakeDecider` holds this decision, and "Test it" in Settings uses the
+  same one.
 - **Command in the same breath.** If words follow the phrase, the whole burst is transcribed again by the main listener
   (skipped when that is the model that already did it), the phrase is cut off the front of the better text, and the
   rest goes to `session.submitText`. If the main listener does not hear the phrase, Moonshine's own remainder is used.
@@ -117,9 +118,11 @@ recording, not that the room was quiet.
    s maximum. Leading and trailing silence is trimmed with 0.5 s padding. If the VAD heard nothing,
    transcription is skipped, because ASR models invent words for silence.
 2. **Transcribe.** `Transcriber.transcribe(pcm)` returns text (state `Transcribing`). Long audio is
-   chunked inside the runtime. When the Parakeet download
-   carries `bpe.vocab` (the current one does), it decodes with beam search and favours the command words
-   (`Hotwords`), otherwise greedily as before.
+   chunked inside the runtime. With `bpe.vocab` beside it, Parakeet decodes with beam search and favours the
+   command words (`Hotwords`), otherwise greedily. New downloads carry the file; an install that predates it gets
+   one made on the phone from its `tokens.txt` (`BpeVocab`, byte for byte the published file), so nothing is
+   downloaded again. The download is five files from one Hugging Face commit, each with its own SHA-256, because
+   the sherpa-onnx release archive was replaced under the same URL.
 3. **Route.** `IntentRouter` maps the text to an `Intent`. Rules handle the common commands (play,
    pause, next, read messages, answer, reject, time, stop, repeat, help) without any model. No model has a say
    in which action runs: an utterance that matches no rule becomes `FreeForm`. State is `Thinking`.
