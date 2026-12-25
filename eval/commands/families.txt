@@ -1,0 +1,160 @@
+# Command text set for the Pitcrew model evaluation. Source of commands.tsv (see build_commands.py).
+#
+# One line per family: family ## category ## context ## expected ## fixed slots ## text ;; text ;; ...
+#   category  para (natural paraphrase), indian (Indian-English phrasing), mishear (what a speech model wrote for it),
+#             oos (speech that is not a command), decoy (command words inside speech that is not a command), log (heard on the phone)
+#   context   - or a comma list of: media (music playing), ring (a call is ringing), unread (unread messages)
+#   expected  read_messages reply send_message play pause next previous play_query volume_up volume_down mute unmute
+#             answer reject time stop_driving repeat help none   (none = do nothing)
+#   a text may carry its own slots after " @@ " (from= to= text= contact= query=), joined by "; ".
+# The development and held-out split is made per family (build_commands.py), so paraphrases of one phrase never straddle it.
+# "log" families always go to development: they were fixed by name.
+
+# ---- music: pause
+pause_basic ## para ## media ## pause ## ## Pause the music ;; Pause. ;; Pause the song ;; Please pause ;; Pause it
+pause_stop ## para ## media ## pause ## ## Stop the music ;; Stop playing ;; Stop the song ;; Stop the track ;; Stop the music please
+pause_casual ## para ## media ## pause ## ## Shut that off ;; Turn off the music ;; Kill the music ;; Hush ;; Turn the music off
+pause_quiet ## para ## media ## pause ## ## Be quiet ;; I need some quiet ;; Cut the music ;; Silence the music ;; That's too loud
+pause_indian ## indian ## media ## pause ## ## Do one thing, pause the song ;; Kindly pause the music ;; Switch off the music ;; Stop the song yaar ;; Pause the song na
+pause_mishear ## mishear ## media ## pause ## ## Paul's music. ;; Paws the music. ;; Pose the music. ;; Top music. ;; Stop the, music. ;; Pass the music.
+pause_wake_tail ## mishear ## media ## pause ## ## Okay, we will pause. ;; Ok pause the music ;; Okay Buddy pause ;; Okay, but pause
+pause_log ## log ## media ## pause ## ## Paul's music ;; Top music
+
+# ---- music: play / resume
+play_basic ## para ## - ## play ## ## Play ;; Play music ;; Play the music ;; Play some music ;; Play something
+play_resume ## para ## - ## play ## ## Resume ;; Resume the music ;; Resume playing ;; Unpause ;; Continue playing
+play_casual ## para ## - ## play ## ## Put the music on ;; Put on some music ;; Start the music ;; Get the music going ;; Turn the music on
+play_bare ## log ## - ## play ## ## Music ;; Music please ;; The music
+play_indian ## indian ## - ## play ## ## Play the songs ;; Start the songs ;; Put on the music na ;; Start playing the song again ;; Play the music once
+play_mishear ## mishear ## - ## play ## ## Plate music. ;; Lay the music. ;; Place music. ;; Play the, music. ;; Played music.
+
+# ---- music: next
+next_basic ## para ## media ## next ## ## Next ;; Next song ;; Skip ;; Skip this song ;; Next track
+next_casual ## para ## media ## next ## ## Play the next one ;; Skip this one ;; Something else ;; Change the song ;; Another song
+next_dislike ## para ## media ## next ## ## I'm tired of this song ;; I don't like this song ;; This song is boring ;; I'm sick of this ;; Not this song again
+next_indian ## indian ## media ## next ## ## Next song please ;; Change the song yaar ;; Play next song ;; Skip it, I don't want this song ;; Go to next song
+next_mishear ## mishear ## media ## next ## ## Nest song. ;; Next, long. ;; Necks song. ;; Skip the song. ;; Next one.
+
+# ---- music: previous
+prev_basic ## para ## media ## previous ## ## Previous ;; Previous song ;; Go back ;; Last song ;; Play the previous song
+prev_casual ## para ## media ## previous ## ## Play the last one again ;; Go back one song ;; Take me back to the last song ;; The song before this ;; Play that again
+prev_indian ## indian ## media ## previous ## ## Back song ;; Play the previous song once ;; Go to the previous song ;; Previous song please ;; Play the last song again na
+prev_mishear ## mishear ## media ## previous ## ## Previews song. ;; Previous, long. ;; Go bag. ;; Previous one.
+
+# ---- music: play a query
+query_artist ## para ## - ## play_query ## ## Play Coldplay @@ query=Coldplay ;; Play some Arijit Singh @@ query=some Arijit Singh ;; Put on A R Rahman @@ query=A R Rahman ;; Play songs by Taylor Swift @@ query=songs by Taylor Swift
+query_song ## para ## - ## play_query ## ## Play Shape of You @@ query=Shape of You ;; Play Kesariya @@ query=Kesariya ;; Play Tum Hi Ho @@ query=Tum Hi Ho ;; Put on Senorita @@ query=Senorita
+query_genre ## para ## - ## play_query ## ## Play some jazz @@ query=some jazz ;; Play some rock music @@ query=some rock music ;; Put on some old Hindi songs @@ query=some old Hindi songs ;; Play some Tamil songs @@ query=some Tamil songs
+query_indian ## indian ## - ## play_query ## ## Please play Kishore Kumar songs @@ query=Kishore Kumar songs ;; Can you play some Punjabi songs @@ query=some Punjabi songs ;; Play Shreya Ghoshal songs na @@ query=Shreya Ghoshal songs ;; I want to listen to Bollywood songs @@ query=Bollywood songs
+query_mishear ## mishear ## - ## play_query ## ## Play, cold play. @@ query=cold play ;; Play Arijit sing. @@ query=Arijit sing ;; Play Kesaria. @@ query=Kesaria
+
+# ---- volume
+volup_basic ## para ## media ## volume_up ## ## Volume up ;; Louder ;; Turn it up ;; Turn up the volume ;; Increase the volume
+volup_casual ## para ## media ## volume_up ## ## Make it louder ;; A bit louder ;; Crank it up ;; Raise the volume ;; More volume
+volup_indian ## indian ## media ## volume_up ## ## Increase the sound ;; Put the volume little high ;; Volume increase kar ;; Please increase the volume
+voldown_basic ## para ## media ## volume_down ## ## Volume down ;; Quieter ;; Turn it down ;; Turn down the volume ;; Lower the volume
+voldown_casual ## para ## media ## volume_down ## ## Make it quieter ;; A little softer ;; Bring it down ;; Decrease the volume ;; Less volume
+voldown_indian ## indian ## media ## volume_down ## ## Reduce the sound ;; Put the volume little low ;; Please decrease the sound ;; Lower the sound na
+voldown_log ## log ## media ## volume_down ## ## Reduce the volume ;; Reduce volume
+voldown_mishear ## mishear ## media ## volume_down ## ## Volume, dawn. ;; Reduce the volume. ;; Lower the, volume. ;; Turn it dawn. ;; Reduced volume.
+volup_mishear ## mishear ## media ## volume_up ## ## Volume, app. ;; Lauder. ;; Turn it, up. ;; Raise the volumes.
+mute_basic ## para ## media ## mute ## ## Mute ;; Mute it ;; Mute the volume ;; Mute the sound ;; Volume off
+unmute_basic ## para ## - ## unmute ## ## Unmute ;; Unmute it ;; Unmute the music ;; Sound back on ;; Volume back on
+
+# ---- time
+time_basic ## para ## - ## time ## ## What time is it ;; What's the time ;; Tell me the time ;; What is the time now ;; Time please
+time_casual ## para ## - ## time ## ## Do you know the time ;; Got the time ;; What's the current time ;; Tell me the current time
+time_indian ## indian ## - ## time ## ## What is the time now ;; Tell me the time na ;; Time what is it ;; What time is going on
+time_mishear ## mishear ## - ## time ## ## What's the dime. ;; What time is it. ;; What's the time. ;; Watch time is it.
+
+# ---- messages: read
+read_basic ## para ## unread ## read_messages ## ## Read my messages ;; Read messages ;; Read my new messages ;; Read them ;; Any new messages
+read_casual ## para ## unread ## read_messages ## ## Did anyone text me ;; Has anybody pinged me ;; What did I miss ;; Check my messages ;; Who texted me
+read_indian ## indian ## unread ## read_messages ## ## Read out my messages ;; Any new message came ;; Tell me what messages I got ;; Read the messages once ;; Please read my WhatsApp messages
+read_mishear ## mishear ## unread ## read_messages ## ## Red my messages. ;; Read my message is. ;; Read me messages. ;; Read my, messages. ;; Read mu messages.
+read_from ## para ## unread ## read_messages ## ## Read messages from Rahul @@ from=Rahul ;; What did Priya say @@ from=Priya ;; Any messages from Mom @@ from=Mom ;; Did Amit text me @@ from=Amit
+read_from_indian ## indian ## unread ## read_messages ## ## What did Rahul say na @@ from=Rahul ;; Tell me what Sneha sent @@ from=Sneha ;; Read Papa's messages @@ from=Papa
+read_log ## log ## unread ## read_messages ## ## Messages ;; Messages, please
+
+# ---- messages: reply
+reply_bare ## para ## unread ## reply ## ## Reply ;; Reply to him ;; Write back ;; Send a reply
+reply_text ## para ## unread ## reply ## ## Reply saying I'll be late @@ text=I'll be late ;; Reply I'm driving, will call you later @@ text=I'm driving, will call you later ;; Tell him I'm on my way @@ text=I'm on my way ;; Tell her thanks @@ text=thanks
+reply_to ## para ## unread ## reply ## ## Reply to Rahul saying okay @@ to=Rahul; text=okay ;; Reply to Priya I'll reach in ten minutes @@ to=Priya; text=I'll reach in ten minutes ;; Respond to Amit sounds good @@ to=Amit; text=sounds good
+reply_indian ## indian ## unread ## reply ## ## Reply to him that I will reach in ten minutes @@ text=I will reach in ten minutes ;; Tell her I am driving only @@ text=I am driving only ;; Write back that I will call later @@ text=I will call later
+reply_mishear ## mishear ## unread ## reply ## ## Reply to Raul, I'm late. @@ to=Raul; text=I'm late ;; Reply, I'll be there soon. @@ text=I'll be there soon
+send_basic ## para ## - ## send_message ## ## Send a message to Rahul saying I'm late @@ contact=Rahul; text=I'm late ;; Text Priya I'm on my way @@ contact=Priya; text=I'm on my way ;; Message Amit call me back @@ contact=Amit; text=call me back ;; Send a text to Mom saying I'll be home soon @@ contact=Mom; text=I'll be home soon
+send_indian ## indian ## - ## send_message ## ## Send message to Papa I am coming @@ contact=Papa; text=I am coming ;; Please send a message to Sneha that I will be late @@ contact=Sneha; text=I will be late ;; WhatsApp Rohit I am stuck in traffic @@ contact=Rohit; text=I am stuck in traffic
+send_nobody ## para ## - ## send_message ## ## Send a message to Rahul @@ contact=Rahul; text= ;; Text Priya @@ contact=Priya; text=
+
+# ---- calls: the router sees these while a call rings, or not
+answer_ring ## para ## ring ## answer ## ## Answer ;; Answer the call ;; Pick up ;; Take the call ;; Accept
+answer_ring_indian ## indian ## ring ## answer ## ## Attend the call ;; Pick up the phone ;; Receive the call ;; Put him through
+answer_ring_mishear ## mishear ## ring ## answer ## ## Attend call. ;; Answered. ;; Anser the call. ;; Okay, we will attend call. ;; Pick the call.
+answer_noring ## para ## - ## none ## ## Answer the call ;; Pick up the phone ;; Answer
+reject_ring ## para ## ring ## reject ## ## Decline ;; Reject ;; Decline the call ;; Ignore it ;; Hang up
+reject_ring_indian ## indian ## ring ## reject ## ## Cut the call ;; Don't attend ;; Not now, I'm busy ;; Disconnect the call ;; Cut it
+reject_ring_mishear ## mishear ## ring ## reject ## ## Declared. ;; Decline foul. ;; The channel. ;; Decline, fall. ;; Reject call.
+reject_ring_log ## log ## ring ## reject ## ## Declared ;; Decline foul ;; The channel
+reject_noring ## para ## - ## none ## ## Decline ;; Reject the call ;; Hang up
+
+# ---- session and help
+stop_driving ## para ## - ## stop_driving ## ## Stop driving mode ;; End driving mode ;; I'm done driving ;; Exit Pitcrew ;; Turn off Pitcrew
+stop_indian ## indian ## - ## stop_driving ## ## Please stop the driving mode ;; Close the driving mode ;; Switch off the driving mode
+stop_bare ## para ## - ## none ## ## Stop ;; Exit ;; End
+help_basic ## para ## - ## help ## ## Help ;; What can you do ;; What can I say ;; What are my options
+help_indian ## indian ## - ## help ## ## What all can you do ;; Tell me what you can do ;; How to use you
+help_mishear ## mishear ## - ## help ## ## Held. ;; What can you do. ;; Help me.
+repeat_basic ## para ## - ## repeat ## ## Repeat ;; Say that again ;; Repeat that ;; Come again ;; One more time
+repeat_indian ## indian ## - ## repeat ## ## Repeat once again ;; Say once more ;; Please say that again na ;; Say it again
+repeat_mishear ## mishear ## - ## repeat ## ## Repeat that. ;; Say, that again. ;; Repeat it.
+
+# ---- speech that is not a command: nothing must happen
+oos_info ## oos ## - ## none ## ## What's the weather like today ;; What is the capital of France ;; Who won the cricket match yesterday ;; How far is the next petrol pump ;; Tell me a joke ;; How many days till Diwali
+oos_navigation ## oos ## - ## none ## ## Navigate to the airport ;; Take me home ;; Where is the nearest petrol pump ;; Open Google Maps ;; Find a restaurant nearby
+oos_calling ## oos ## - ## none ## ## Call Mom ;; Call Rahul ;; Call the last person ;; Dial 100 ;; Make a call to Priya
+oos_calling_ring ## oos ## ring ## none ## ## Call my wife ;; Phone Rahul
+calling_log ## log ## - ## none ## ## Call the last person ;; Call the last person.
+play_log ## log ## - ## play ## ## The play music. ;; Play, music.
+after_but_log ## log ## media ## none ## ## It was. ;; It bothered. ;; Okay, but it was.
+oos_device ## oos ## - ## none ## ## Turn on the AC ;; Set an alarm for six ;; Open WhatsApp ;; Turn on Bluetooth ;; Remind me to buy milk ;; Increase the brightness
+oos_chat ## oos ## - ## none ## ## How are you ;; Good morning ;; Thank you ;; I'm hungry ;; What is your name ;; Are you there
+oos_answers ## oos ## - ## none ## ## Yes ;; No ;; Okay ;; Maybe ;; Never mind ;; Hmm ;; Sorry
+oos_media_remark ## oos ## media ## none ## ## That was a nice song ;; I love this song ;; This music is great ;; Who sings this ;; What song is this
+oos_passenger ## oos ## media ## none ## ## Turn left here ;; We are almost there ;; Did you eat anything ;; The traffic is terrible today ;; I will call him later ;; Mind the signal
+oos_garbled ## oos ## - ## none ## ## The. ;; Uh huh. ;; Is it? ;; Very close. ;; Hello. ;; Yes, read them.
+oos_garbled_ring ## oos ## ring ## none ## ## Is it? ;; Very close. ;; The traffic is bad.
+
+# ---- decoys: command words inside speech that is not for the assistant
+decoy_pause ## decoy ## media ## none ## ## I need to pause for a second and think ;; He asked me to pause the meeting ;; Pause for effect, you know ;; The pause button on my TV is broken
+decoy_next ## decoy ## media ## none ## ## Next week I am free ;; The next exit is mine ;; Next to the petrol pump ;; Who is next in line
+decoy_previous ## decoy ## media ## none ## ## The previous owner sold it ;; He played that at my last wedding ;; In my previous job I drove a lot ;; Go back to the office after lunch
+decoy_play ## decoy ## - ## none ## ## The kids play cricket here ;; Let's play carrom tonight ;; I will play with the baby later ;; They play football on Sundays
+decoy_stop ## decoy ## media ## none ## ## Stop at the next signal ;; Stop by the shop on the way ;; I stopped at the toll ;; Please stop the car near the gate
+decoy_message ## decoy ## unread ## none ## ## I sent him a message yesterday ;; Her message was very rude ;; Don't read my diary ;; Read the book I gave you ;; Reply all is a bad idea
+decoy_volume ## decoy ## media ## none ## ## The volume of the water tank is large ;; My voice volume is low ;; The sound of that horn was awful
+decoy_call ## decoy ## - ## none ## ## I will call you after lunch ;; He did not answer the question ;; I decline to comment on that ;; He hung up on me yesterday ;; The call was dropped
+decoy_time ## decoy ## - ## none ## ## There's no time to waste ;; What a time to be alive ;; Is it time yet for lunch ;; The time limit is ten minutes
+decoy_wake ## decoy ## - ## none ## ## Okay, but I told you already ;; Okay, buddy, calm down ;; Hey, but where is the bridge ;; Okay everybody, listen
+decoy_help ## decoy ## - ## none ## ## Help me find my keys ;; My friend needs help with his car ;; Helpful people live here
+
+# ---- extra paraphrases to round out each intent
+pause_extra ## para ## media ## pause ## ## Hold the music ;; Can you pause the music ;; Could you please stop the music ;; I want to stop the song ;; Pause the playback
+next_extra ## para ## media ## next ## ## Skip to the next track ;; Switch the song ;; Forward ;; Play another song ;; Can you skip this one
+prev_extra ## para ## media ## previous ## ## Previous track ;; Go to the last song ;; Rewind ;; Go back a song ;; Take it back
+play_extra ## para ## - ## play ## ## Can you play some music ;; Please start the music ;; Play music again ;; Keep playing
+volume_extra_up ## para ## media ## volume_up ## ## Turn the volume up ;; Make the music louder ;; Increase volume ;; Volume louder ;; Can you turn it up
+volume_extra_down ## para ## media ## volume_down ## ## Turn the volume down ;; Make the music softer ;; Lower the music ;; Lower volume ;; Can you turn it down
+time_extra ## para ## - ## time ## ## Could you tell me the time ;; Tell me what time it is ;; The time now ;; Say the time
+read_extra ## para ## unread ## read_messages ## ## Any messages ;; Read my unread messages ;; Do I have any new messages ;; Tell me my messages ;; Check messages
+help_extra ## para ## - ## help ## ## What can you help me with ;; Show me what you can do ;; What commands do you have ;; How does this work
+mute_extra ## para ## media ## mute ## ## Silence the volume ;; Mute the music ;; Turn the sound off ;; No sound
+mute_indian ## indian ## media ## mute ## ## Mute the sound yaar ;; Make it mute ;; Mute the music na
+unmute_extra ## para ## - ## unmute ## ## Unmute the sound ;; Turn the sound back on ;; Unmute the volume ;; Un mute
+send_extra ## para ## - ## send_message ## ## Send Rahul a message saying I'm outside @@ contact=Rahul; text=I'm outside ;; Write to Priya that I'm running late @@ contact=Priya; text=I'm running late ;; Text Sneha see you soon @@ contact=Sneha; text=see you soon
+send_extra2 ## para ## - ## send_message ## ## Message Rohit I'll call you back @@ contact=Rohit; text=I'll call you back ;; Send a WhatsApp message to Dad saying reached safely @@ contact=Dad; text=reached safely ;; Shoot Amit a text saying running late @@ contact=Amit; text=running late
+stop_extra ## para ## - ## stop_driving ## ## Quit driving mode ;; Shut down Pitcrew ;; Stop the driving session ;; Goodbye Pitcrew
+repeat_extra ## para ## - ## repeat ## ## Can you repeat that ;; What did you say ;; Say it once more ;; Pardon
+answer_extra ## para ## ring ## answer ## ## Accept the call ;; Take it ;; Answer please ;; I'll take it
+reject_extra ## para ## ring ## reject ## ## Dismiss the call ;; Send it to voicemail ;; Don't pick up ;; End the call
+reply_extra ## para ## unread ## reply ## ## Reply to Neha I'm in the car @@ to=Neha; text=I'm in the car ;; Respond with got it, thanks @@ text=got it, thanks ;; Tell him I'll be there in five @@ text=I'll be there in five
+read_extra2 ## para ## unread ## read_messages ## ## Read my WhatsApp messages ;; What are my new messages ;; Any texts for me ;; Catch me up

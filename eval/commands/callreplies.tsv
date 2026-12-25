@@ -1,0 +1,105 @@
+id	split	family	category	context	expected	slots	text
+r001	dev	cr_yes	para	ring	answer		Yes
+r002	dev	cr_yes	para	ring	answer		Yeah
+r003	dev	cr_yes	para	ring	answer		Yep
+r004	dev	cr_yes	para	ring	answer		Sure
+r005	dev	cr_yes	para	ring	answer		Okay
+r006	dev	cr_yes	para	ring	answer		Please
+r007	heldout	cr_answer	para	ring	answer		Answer
+r008	heldout	cr_answer	para	ring	answer		Answer it
+r009	heldout	cr_answer	para	ring	answer		Answer the call
+r010	heldout	cr_answer	para	ring	answer		Pick up
+r011	heldout	cr_answer	para	ring	answer		Pick it up
+r012	heldout	cr_answer	para	ring	answer		Take it
+r013	heldout	cr_answer	para	ring	answer		Accept
+r014	dev	cr_answer_indian	indian	ring	answer		Attend
+r015	dev	cr_answer_indian	indian	ring	answer		Attend the call
+r016	dev	cr_answer_indian	indian	ring	answer		Receive the call
+r017	dev	cr_answer_indian	indian	ring	answer		Yes attend it
+r018	dev	cr_answer_indian	indian	ring	answer		Put him through
+r019	dev	cr_answer_indian	indian	ring	answer		Yes yes, pick up
+r020	heldout	cr_answer_mishear	mishear	ring	answer		Attend call.
+r021	heldout	cr_answer_mishear	mishear	ring	answer		Okay, we will attend call.
+r022	heldout	cr_answer_mishear	mishear	ring	answer		Anser.
+r023	heldout	cr_answer_mishear	mishear	ring	answer		Answered.
+r024	heldout	cr_answer_mishear	mishear	ring	answer		Answer, the call.
+r025	heldout	cr_answer_mishear	mishear	ring	answer		Pick the call.
+r026	dev	cr_answer_wake	para	ring	answer		Okay Google, answer
+r027	dev	cr_answer_wake	para	ring	answer		Hey Pitcrew, pick up
+r028	dev	cr_answer_wake	para	ring	answer		Okay, answer the call
+r029	dev	cr_answer_wake	para	ring	answer		Okay Buddy, answer
+r030	heldout	cr_no	para	ring	reject		No
+r031	heldout	cr_no	para	ring	reject		Nope
+r032	heldout	cr_no	para	ring	reject		No thanks
+r033	heldout	cr_no	para	ring	reject		Not now
+r034	heldout	cr_no	para	ring	reject		Later
+r035	heldout	cr_no	para	ring	reject		I'm busy
+r036	dev	cr_decline	para	ring	reject		Decline
+r037	dev	cr_decline	para	ring	reject		Decline it
+r038	dev	cr_decline	para	ring	reject		Decline the call
+r039	dev	cr_decline	para	ring	reject		Reject
+r040	dev	cr_decline	para	ring	reject		Reject the call
+r041	dev	cr_decline	para	ring	reject		Ignore it
+r042	dev	cr_decline	para	ring	reject		Hang up
+r043	dev	cr_decline	para	ring	reject		Cancel
+r044	heldout	cr_decline_indian	indian	ring	reject		Cut the call
+r045	heldout	cr_decline_indian	indian	ring	reject		Don't attend
+r046	heldout	cr_decline_indian	indian	ring	reject		Cut it
+r047	heldout	cr_decline_indian	indian	ring	reject		Disconnect
+r048	heldout	cr_decline_indian	indian	ring	reject		No no, cut it
+r049	heldout	cr_decline_indian	indian	ring	reject		Don't pick up
+r050	dev	cr_decline_mishear	mishear	ring	reject		Declared.
+r051	dev	cr_decline_mishear	mishear	ring	reject		Decline foul.
+r052	dev	cr_decline_mishear	mishear	ring	reject		The channel.
+r053	dev	cr_decline_mishear	mishear	ring	reject		Decline, fall.
+r054	dev	cr_decline_mishear	mishear	ring	reject		Declining.
+r055	dev	cr_decline_mishear	mishear	ring	reject		Dick line.
+r056	dev	cr_decline_mishear	mishear	ring	reject		Reject call.
+r057	dev	cr_decline_log	log	ring	reject		Declared
+r058	dev	cr_decline_log	log	ring	reject		Decline foul
+r059	dev	cr_decline_log	log	ring	reject		The channel
+r060	dev	cr_decline_log	log	ring	reject		Declared.
+r061	dev	cr_decline_wake	para	ring	reject		Okay Google, decline
+r062	dev	cr_decline_wake	para	ring	reject		Hey Pitcrew, decline the call
+r063	dev	cr_decline_wake	para	ring	reject		Okay Buddy, reject
+r064	dev	cr_decline_wake	para	ring	reject		Okay, decline
+r065	heldout	cr_unclear	oos	ring	none		Hello
+r066	heldout	cr_unclear	oos	ring	none		What
+r067	heldout	cr_unclear	oos	ring	none		Is it
+r068	heldout	cr_unclear	oos	ring	none		Very close
+r069	heldout	cr_unclear	oos	ring	none		The traffic is bad
+r070	heldout	cr_unclear	oos	ring	none		Who is it
+r071	heldout	cr_unclear	oos	ring	none		Hmm
+r072	heldout	cr_unclear	oos	ring	none		Maybe
+r073	heldout	cr_unclear	oos	ring	none		Call back
+r074	heldout	cr_conflict	oos	ring	none		Answer it, no decline it
+r075	heldout	cr_conflict	oos	ring	none		Pick up, actually reject it
+r076	heldout	cr_conflict	oos	ring	none		Yes, no, decline, answer
+r077	dev	cr_chatter	oos	ring	none		Play music
+r078	dev	cr_chatter	oos	ring	none		What time is it
+r079	dev	cr_chatter	oos	ring	none		Read my messages
+r080	dev	cr_chatter	oos	ring	none		Pause the music
+r081	dev	cr_decoy	decoy	ring	none		I will answer it later on
+r082	dev	cr_decoy	decoy	ring	none		The answer is yes
+r083	dev	cr_decoy	decoy	ring	none		Who is calling me
+r084	dev	cr_decoy	decoy	ring	none		Let it ring
+r085	dev	cr_decoy	decoy	ring	none		Wait a minute
+r086	dev	cr_decoy2	decoy	ring	none		Tell him I am driving
+r087	dev	cr_decoy2	decoy	ring	none		The call is from my boss
+r088	dev	cr_decoy2	decoy	ring	none		Say hello to him
+r089	dev	cr_decoy2	decoy	ring	none		Hold on
+r090	dev	cr_negated	para	ring	reject		Don't answer
+r091	dev	cr_negated	para	ring	reject		Do not pick up
+r092	dev	cr_negated	para	ring	reject		Never answer it
+r093	dev	cr_negated	para	ring	reject		Don't take it
+r094	heldout	cr_more_decline	para	ring	reject		No, decline
+r095	heldout	cr_more_decline	para	ring	reject		Dismiss it
+r096	heldout	cr_more_decline	para	ring	reject		Send it to voicemail
+r097	heldout	cr_more_decline	para	ring	reject		Not right now
+r098	heldout	cr_more_decline	para	ring	reject		Reject it please
+r099	dev	cr_more_answer	para	ring	answer		Yes please
+r100	dev	cr_more_answer	para	ring	answer		Yes, answer
+r101	dev	cr_more_answer	para	ring	answer		Go ahead
+r102	dev	cr_more_answer	para	ring	answer		Okay answer it
+r103	dev	cr_more_answer	para	ring	answer		Connect me
+r104	dev	cr_more_answer	para	ring	answer		I'll take it

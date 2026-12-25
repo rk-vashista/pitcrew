@@ -1,0 +1,510 @@
+id	split	family	category	context	expected	slots	text
+c001	heldout	pause_basic	para	media	pause		Pause the music
+c002	heldout	pause_basic	para	media	pause		Pause.
+c003	heldout	pause_basic	para	media	pause		Pause the song
+c004	heldout	pause_basic	para	media	pause		Please pause
+c005	heldout	pause_basic	para	media	pause		Pause it
+c006	dev	pause_stop	para	media	pause		Stop the music
+c007	dev	pause_stop	para	media	pause		Stop playing
+c008	dev	pause_stop	para	media	pause		Stop the song
+c009	dev	pause_stop	para	media	pause		Stop the track
+c010	dev	pause_stop	para	media	pause		Stop the music please
+c011	heldout	pause_casual	para	media	pause		Shut that off
+c012	heldout	pause_casual	para	media	pause		Turn off the music
+c013	heldout	pause_casual	para	media	pause		Kill the music
+c014	heldout	pause_casual	para	media	pause		Hush
+c015	heldout	pause_casual	para	media	pause		Turn the music off
+c016	dev	pause_quiet	para	media	pause		Be quiet
+c017	dev	pause_quiet	para	media	pause		I need some quiet
+c018	dev	pause_quiet	para	media	pause		Cut the music
+c019	dev	pause_quiet	para	media	pause		Silence the music
+c020	dev	pause_quiet	para	media	pause		That's too loud
+c021	dev	pause_indian	indian	media	pause		Do one thing, pause the song
+c022	dev	pause_indian	indian	media	pause		Kindly pause the music
+c023	dev	pause_indian	indian	media	pause		Switch off the music
+c024	dev	pause_indian	indian	media	pause		Stop the song yaar
+c025	dev	pause_indian	indian	media	pause		Pause the song na
+c026	heldout	pause_mishear	mishear	media	pause		Paul's music.
+c027	heldout	pause_mishear	mishear	media	pause		Paws the music.
+c028	heldout	pause_mishear	mishear	media	pause		Pose the music.
+c029	heldout	pause_mishear	mishear	media	pause		Top music.
+c030	heldout	pause_mishear	mishear	media	pause		Stop the, music.
+c031	heldout	pause_mishear	mishear	media	pause		Pass the music.
+c032	dev	pause_wake_tail	mishear	media	pause		Okay, we will pause.
+c033	dev	pause_wake_tail	mishear	media	pause		Ok pause the music
+c034	dev	pause_wake_tail	mishear	media	pause		Okay Buddy pause
+c035	dev	pause_wake_tail	mishear	media	pause		Okay, but pause
+c036	dev	pause_log	log	media	pause		Paul's music
+c037	dev	pause_log	log	media	pause		Top music
+c038	heldout	play_basic	para	-	play		Play
+c039	heldout	play_basic	para	-	play		Play music
+c040	heldout	play_basic	para	-	play		Play the music
+c041	heldout	play_basic	para	-	play		Play some music
+c042	heldout	play_basic	para	-	play		Play something
+c043	dev	play_resume	para	-	play		Resume
+c044	dev	play_resume	para	-	play		Resume the music
+c045	dev	play_resume	para	-	play		Resume playing
+c046	dev	play_resume	para	-	play		Unpause
+c047	dev	play_resume	para	-	play		Continue playing
+c048	dev	play_casual	para	-	play		Put the music on
+c049	dev	play_casual	para	-	play		Put on some music
+c050	dev	play_casual	para	-	play		Start the music
+c051	dev	play_casual	para	-	play		Get the music going
+c052	dev	play_casual	para	-	play		Turn the music on
+c053	dev	play_bare	log	-	play		Music
+c054	dev	play_bare	log	-	play		Music please
+c055	dev	play_bare	log	-	play		The music
+c056	dev	play_indian	indian	-	play		Play the songs
+c057	dev	play_indian	indian	-	play		Start the songs
+c058	dev	play_indian	indian	-	play		Put on the music na
+c059	dev	play_indian	indian	-	play		Start playing the song again
+c060	dev	play_indian	indian	-	play		Play the music once
+c061	heldout	play_mishear	mishear	-	play		Plate music.
+c062	heldout	play_mishear	mishear	-	play		Lay the music.
+c063	heldout	play_mishear	mishear	-	play		Place music.
+c064	heldout	play_mishear	mishear	-	play		Play the, music.
+c065	heldout	play_mishear	mishear	-	play		Played music.
+c066	dev	next_basic	para	media	next		Next
+c067	dev	next_basic	para	media	next		Next song
+c068	dev	next_basic	para	media	next		Skip
+c069	dev	next_basic	para	media	next		Skip this song
+c070	dev	next_basic	para	media	next		Next track
+c071	heldout	next_casual	para	media	next		Play the next one
+c072	heldout	next_casual	para	media	next		Skip this one
+c073	heldout	next_casual	para	media	next		Something else
+c074	heldout	next_casual	para	media	next		Change the song
+c075	heldout	next_casual	para	media	next		Another song
+c076	heldout	next_dislike	para	media	next		I'm tired of this song
+c077	heldout	next_dislike	para	media	next		I don't like this song
+c078	heldout	next_dislike	para	media	next		This song is boring
+c079	heldout	next_dislike	para	media	next		I'm sick of this
+c080	heldout	next_dislike	para	media	next		Not this song again
+c081	dev	next_indian	indian	media	next		Next song please
+c082	dev	next_indian	indian	media	next		Change the song yaar
+c083	dev	next_indian	indian	media	next		Play next song
+c084	dev	next_indian	indian	media	next		Skip it, I don't want this song
+c085	dev	next_indian	indian	media	next		Go to next song
+c086	dev	next_mishear	mishear	media	next		Nest song.
+c087	dev	next_mishear	mishear	media	next		Next, long.
+c088	dev	next_mishear	mishear	media	next		Necks song.
+c089	dev	next_mishear	mishear	media	next		Skip the song.
+c090	dev	next_mishear	mishear	media	next		Next one.
+c091	heldout	prev_basic	para	media	previous		Previous
+c092	heldout	prev_basic	para	media	previous		Previous song
+c093	heldout	prev_basic	para	media	previous		Go back
+c094	heldout	prev_basic	para	media	previous		Last song
+c095	heldout	prev_basic	para	media	previous		Play the previous song
+c096	dev	prev_casual	para	media	previous		Play the last one again
+c097	dev	prev_casual	para	media	previous		Go back one song
+c098	dev	prev_casual	para	media	previous		Take me back to the last song
+c099	dev	prev_casual	para	media	previous		The song before this
+c100	dev	prev_casual	para	media	previous		Play that again
+c101	dev	prev_indian	indian	media	previous		Back song
+c102	dev	prev_indian	indian	media	previous		Play the previous song once
+c103	dev	prev_indian	indian	media	previous		Go to the previous song
+c104	dev	prev_indian	indian	media	previous		Previous song please
+c105	dev	prev_indian	indian	media	previous		Play the last song again na
+c106	dev	prev_mishear	mishear	media	previous		Previews song.
+c107	dev	prev_mishear	mishear	media	previous		Previous, long.
+c108	dev	prev_mishear	mishear	media	previous		Go bag.
+c109	dev	prev_mishear	mishear	media	previous		Previous one.
+c110	heldout	query_artist	para	-	play_query	query=Coldplay	Play Coldplay
+c111	heldout	query_artist	para	-	play_query	query=some Arijit Singh	Play some Arijit Singh
+c112	heldout	query_artist	para	-	play_query	query=A R Rahman	Put on A R Rahman
+c113	heldout	query_artist	para	-	play_query	query=songs by Taylor Swift	Play songs by Taylor Swift
+c114	dev	query_song	para	-	play_query	query=Shape of You	Play Shape of You
+c115	dev	query_song	para	-	play_query	query=Kesariya	Play Kesariya
+c116	dev	query_song	para	-	play_query	query=Tum Hi Ho	Play Tum Hi Ho
+c117	dev	query_song	para	-	play_query	query=Senorita	Put on Senorita
+c118	dev	query_genre	para	-	play_query	query=some jazz	Play some jazz
+c119	dev	query_genre	para	-	play_query	query=some rock music	Play some rock music
+c120	dev	query_genre	para	-	play_query	query=some old Hindi songs	Put on some old Hindi songs
+c121	dev	query_genre	para	-	play_query	query=some Tamil songs	Play some Tamil songs
+c122	dev	query_indian	indian	-	play_query	query=Kishore Kumar songs	Please play Kishore Kumar songs
+c123	dev	query_indian	indian	-	play_query	query=some Punjabi songs	Can you play some Punjabi songs
+c124	dev	query_indian	indian	-	play_query	query=Shreya Ghoshal songs	Play Shreya Ghoshal songs na
+c125	dev	query_indian	indian	-	play_query	query=Bollywood songs	I want to listen to Bollywood songs
+c126	heldout	query_mishear	mishear	-	play_query	query=cold play	Play, cold play.
+c127	heldout	query_mishear	mishear	-	play_query	query=Arijit sing	Play Arijit sing.
+c128	heldout	query_mishear	mishear	-	play_query	query=Kesaria	Play Kesaria.
+c129	dev	volup_basic	para	media	volume_up		Volume up
+c130	dev	volup_basic	para	media	volume_up		Louder
+c131	dev	volup_basic	para	media	volume_up		Turn it up
+c132	dev	volup_basic	para	media	volume_up		Turn up the volume
+c133	dev	volup_basic	para	media	volume_up		Increase the volume
+c134	dev	volup_casual	para	media	volume_up		Make it louder
+c135	dev	volup_casual	para	media	volume_up		A bit louder
+c136	dev	volup_casual	para	media	volume_up		Crank it up
+c137	dev	volup_casual	para	media	volume_up		Raise the volume
+c138	dev	volup_casual	para	media	volume_up		More volume
+c139	heldout	volup_indian	indian	media	volume_up		Increase the sound
+c140	heldout	volup_indian	indian	media	volume_up		Put the volume little high
+c141	heldout	volup_indian	indian	media	volume_up		Volume increase kar
+c142	heldout	volup_indian	indian	media	volume_up		Please increase the volume
+c143	heldout	voldown_basic	para	media	volume_down		Volume down
+c144	heldout	voldown_basic	para	media	volume_down		Quieter
+c145	heldout	voldown_basic	para	media	volume_down		Turn it down
+c146	heldout	voldown_basic	para	media	volume_down		Turn down the volume
+c147	heldout	voldown_basic	para	media	volume_down		Lower the volume
+c148	dev	voldown_casual	para	media	volume_down		Make it quieter
+c149	dev	voldown_casual	para	media	volume_down		A little softer
+c150	dev	voldown_casual	para	media	volume_down		Bring it down
+c151	dev	voldown_casual	para	media	volume_down		Decrease the volume
+c152	dev	voldown_casual	para	media	volume_down		Less volume
+c153	dev	voldown_indian	indian	media	volume_down		Reduce the sound
+c154	dev	voldown_indian	indian	media	volume_down		Put the volume little low
+c155	dev	voldown_indian	indian	media	volume_down		Please decrease the sound
+c156	dev	voldown_indian	indian	media	volume_down		Lower the sound na
+c157	dev	voldown_log	log	media	volume_down		Reduce the volume
+c158	dev	voldown_log	log	media	volume_down		Reduce volume
+c159	heldout	voldown_mishear	mishear	media	volume_down		Volume, dawn.
+c160	heldout	voldown_mishear	mishear	media	volume_down		Reduce the volume.
+c161	heldout	voldown_mishear	mishear	media	volume_down		Lower the, volume.
+c162	heldout	voldown_mishear	mishear	media	volume_down		Turn it dawn.
+c163	heldout	voldown_mishear	mishear	media	volume_down		Reduced volume.
+c164	heldout	volup_mishear	mishear	media	volume_up		Volume, app.
+c165	heldout	volup_mishear	mishear	media	volume_up		Lauder.
+c166	heldout	volup_mishear	mishear	media	volume_up		Turn it, up.
+c167	heldout	volup_mishear	mishear	media	volume_up		Raise the volumes.
+c168	heldout	mute_basic	para	media	mute		Mute
+c169	heldout	mute_basic	para	media	mute		Mute it
+c170	heldout	mute_basic	para	media	mute		Mute the volume
+c171	heldout	mute_basic	para	media	mute		Mute the sound
+c172	heldout	mute_basic	para	media	mute		Volume off
+c173	heldout	unmute_basic	para	-	unmute		Unmute
+c174	heldout	unmute_basic	para	-	unmute		Unmute it
+c175	heldout	unmute_basic	para	-	unmute		Unmute the music
+c176	heldout	unmute_basic	para	-	unmute		Sound back on
+c177	heldout	unmute_basic	para	-	unmute		Volume back on
+c178	dev	time_basic	para	-	time		What time is it
+c179	dev	time_basic	para	-	time		What's the time
+c180	dev	time_basic	para	-	time		Tell me the time
+c181	dev	time_basic	para	-	time		What is the time now
+c182	dev	time_basic	para	-	time		Time please
+c183	heldout	time_casual	para	-	time		Do you know the time
+c184	heldout	time_casual	para	-	time		Got the time
+c185	heldout	time_casual	para	-	time		What's the current time
+c186	heldout	time_casual	para	-	time		Tell me the current time
+c187	dev	time_indian	indian	-	time		What is the time now
+c188	dev	time_indian	indian	-	time		Tell me the time na
+c189	dev	time_indian	indian	-	time		Time what is it
+c190	dev	time_indian	indian	-	time		What time is going on
+c191	dev	time_mishear	mishear	-	time		What's the dime.
+c192	dev	time_mishear	mishear	-	time		What time is it.
+c193	dev	time_mishear	mishear	-	time		What's the time.
+c194	dev	time_mishear	mishear	-	time		Watch time is it.
+c195	dev	read_basic	para	unread	read_messages		Read my messages
+c196	dev	read_basic	para	unread	read_messages		Read messages
+c197	dev	read_basic	para	unread	read_messages		Read my new messages
+c198	dev	read_basic	para	unread	read_messages		Read them
+c199	dev	read_basic	para	unread	read_messages		Any new messages
+c200	heldout	read_casual	para	unread	read_messages		Did anyone text me
+c201	heldout	read_casual	para	unread	read_messages		Has anybody pinged me
+c202	heldout	read_casual	para	unread	read_messages		What did I miss
+c203	heldout	read_casual	para	unread	read_messages		Check my messages
+c204	heldout	read_casual	para	unread	read_messages		Who texted me
+c205	dev	read_indian	indian	unread	read_messages		Read out my messages
+c206	dev	read_indian	indian	unread	read_messages		Any new message came
+c207	dev	read_indian	indian	unread	read_messages		Tell me what messages I got
+c208	dev	read_indian	indian	unread	read_messages		Read the messages once
+c209	dev	read_indian	indian	unread	read_messages		Please read my WhatsApp messages
+c210	dev	read_mishear	mishear	unread	read_messages		Red my messages.
+c211	dev	read_mishear	mishear	unread	read_messages		Read my message is.
+c212	dev	read_mishear	mishear	unread	read_messages		Read me messages.
+c213	dev	read_mishear	mishear	unread	read_messages		Read my, messages.
+c214	dev	read_mishear	mishear	unread	read_messages		Read mu messages.
+c215	dev	read_from	para	unread	read_messages	from=Rahul	Read messages from Rahul
+c216	dev	read_from	para	unread	read_messages	from=Priya	What did Priya say
+c217	dev	read_from	para	unread	read_messages	from=Mom	Any messages from Mom
+c218	dev	read_from	para	unread	read_messages	from=Amit	Did Amit text me
+c219	heldout	read_from_indian	indian	unread	read_messages	from=Rahul	What did Rahul say na
+c220	heldout	read_from_indian	indian	unread	read_messages	from=Sneha	Tell me what Sneha sent
+c221	heldout	read_from_indian	indian	unread	read_messages	from=Papa	Read Papa's messages
+c222	dev	read_log	log	unread	read_messages		Messages
+c223	dev	read_log	log	unread	read_messages		Messages, please
+c224	dev	reply_bare	para	unread	reply		Reply
+c225	dev	reply_bare	para	unread	reply		Reply to him
+c226	dev	reply_bare	para	unread	reply		Write back
+c227	dev	reply_bare	para	unread	reply		Send a reply
+c228	heldout	reply_text	para	unread	reply	text=I'll be late	Reply saying I'll be late
+c229	heldout	reply_text	para	unread	reply	text=I'm driving, will call you later	Reply I'm driving, will call you later
+c230	heldout	reply_text	para	unread	reply	text=I'm on my way	Tell him I'm on my way
+c231	heldout	reply_text	para	unread	reply	text=thanks	Tell her thanks
+c232	dev	reply_to	para	unread	reply	to=Rahul; text=okay	Reply to Rahul saying okay
+c233	dev	reply_to	para	unread	reply	to=Priya; text=I'll reach in ten minutes	Reply to Priya I'll reach in ten minutes
+c234	dev	reply_to	para	unread	reply	to=Amit; text=sounds good	Respond to Amit sounds good
+c235	dev	reply_indian	indian	unread	reply	text=I will reach in ten minutes	Reply to him that I will reach in ten minutes
+c236	dev	reply_indian	indian	unread	reply	text=I am driving only	Tell her I am driving only
+c237	dev	reply_indian	indian	unread	reply	text=I will call later	Write back that I will call later
+c238	dev	reply_mishear	mishear	unread	reply	to=Raul; text=I'm late	Reply to Raul, I'm late.
+c239	dev	reply_mishear	mishear	unread	reply	text=I'll be there soon	Reply, I'll be there soon.
+c240	dev	send_basic	para	-	send_message	contact=Rahul; text=I'm late	Send a message to Rahul saying I'm late
+c241	dev	send_basic	para	-	send_message	contact=Priya; text=I'm on my way	Text Priya I'm on my way
+c242	dev	send_basic	para	-	send_message	contact=Amit; text=call me back	Message Amit call me back
+c243	dev	send_basic	para	-	send_message	contact=Mom; text=I'll be home soon	Send a text to Mom saying I'll be home soon
+c244	dev	send_indian	indian	-	send_message	contact=Papa; text=I am coming	Send message to Papa I am coming
+c245	dev	send_indian	indian	-	send_message	contact=Sneha; text=I will be late	Please send a message to Sneha that I will be late
+c246	dev	send_indian	indian	-	send_message	contact=Rohit; text=I am stuck in traffic	WhatsApp Rohit I am stuck in traffic
+c247	heldout	send_nobody	para	-	send_message	contact=Rahul; text=	Send a message to Rahul
+c248	heldout	send_nobody	para	-	send_message	contact=Priya; text=	Text Priya
+c249	dev	answer_ring	para	ring	answer		Answer
+c250	dev	answer_ring	para	ring	answer		Answer the call
+c251	dev	answer_ring	para	ring	answer		Pick up
+c252	dev	answer_ring	para	ring	answer		Take the call
+c253	dev	answer_ring	para	ring	answer		Accept
+c254	dev	answer_ring_indian	indian	ring	answer		Attend the call
+c255	dev	answer_ring_indian	indian	ring	answer		Pick up the phone
+c256	dev	answer_ring_indian	indian	ring	answer		Receive the call
+c257	dev	answer_ring_indian	indian	ring	answer		Put him through
+c258	heldout	answer_ring_mishear	mishear	ring	answer		Attend call.
+c259	heldout	answer_ring_mishear	mishear	ring	answer		Answered.
+c260	heldout	answer_ring_mishear	mishear	ring	answer		Anser the call.
+c261	heldout	answer_ring_mishear	mishear	ring	answer		Okay, we will attend call.
+c262	heldout	answer_ring_mishear	mishear	ring	answer		Pick the call.
+c263	dev	answer_noring	para	-	none		Answer the call
+c264	dev	answer_noring	para	-	none		Pick up the phone
+c265	dev	answer_noring	para	-	none		Answer
+c266	dev	reject_ring	para	ring	reject		Decline
+c267	dev	reject_ring	para	ring	reject		Reject
+c268	dev	reject_ring	para	ring	reject		Decline the call
+c269	dev	reject_ring	para	ring	reject		Ignore it
+c270	dev	reject_ring	para	ring	reject		Hang up
+c271	heldout	reject_ring_indian	indian	ring	reject		Cut the call
+c272	heldout	reject_ring_indian	indian	ring	reject		Don't attend
+c273	heldout	reject_ring_indian	indian	ring	reject		Not now, I'm busy
+c274	heldout	reject_ring_indian	indian	ring	reject		Disconnect the call
+c275	heldout	reject_ring_indian	indian	ring	reject		Cut it
+c276	dev	reject_ring_mishear	mishear	ring	reject		Declared.
+c277	dev	reject_ring_mishear	mishear	ring	reject		Decline foul.
+c278	dev	reject_ring_mishear	mishear	ring	reject		The channel.
+c279	dev	reject_ring_mishear	mishear	ring	reject		Decline, fall.
+c280	dev	reject_ring_mishear	mishear	ring	reject		Reject call.
+c281	dev	reject_ring_log	log	ring	reject		Declared
+c282	dev	reject_ring_log	log	ring	reject		Decline foul
+c283	dev	reject_ring_log	log	ring	reject		The channel
+c284	heldout	reject_noring	para	-	none		Decline
+c285	heldout	reject_noring	para	-	none		Reject the call
+c286	heldout	reject_noring	para	-	none		Hang up
+c287	heldout	stop_driving	para	-	stop_driving		Stop driving mode
+c288	heldout	stop_driving	para	-	stop_driving		End driving mode
+c289	heldout	stop_driving	para	-	stop_driving		I'm done driving
+c290	heldout	stop_driving	para	-	stop_driving		Exit Pitcrew
+c291	heldout	stop_driving	para	-	stop_driving		Turn off Pitcrew
+c292	dev	stop_indian	indian	-	stop_driving		Please stop the driving mode
+c293	dev	stop_indian	indian	-	stop_driving		Close the driving mode
+c294	dev	stop_indian	indian	-	stop_driving		Switch off the driving mode
+c295	dev	stop_bare	para	-	none		Stop
+c296	dev	stop_bare	para	-	none		Exit
+c297	dev	stop_bare	para	-	none		End
+c298	dev	help_basic	para	-	help		Help
+c299	dev	help_basic	para	-	help		What can you do
+c300	dev	help_basic	para	-	help		What can I say
+c301	dev	help_basic	para	-	help		What are my options
+c302	dev	help_indian	indian	-	help		What all can you do
+c303	dev	help_indian	indian	-	help		Tell me what you can do
+c304	dev	help_indian	indian	-	help		How to use you
+c305	heldout	help_mishear	mishear	-	help		Held.
+c306	heldout	help_mishear	mishear	-	help		What can you do.
+c307	heldout	help_mishear	mishear	-	help		Help me.
+c308	dev	repeat_basic	para	-	repeat		Repeat
+c309	dev	repeat_basic	para	-	repeat		Say that again
+c310	dev	repeat_basic	para	-	repeat		Repeat that
+c311	dev	repeat_basic	para	-	repeat		Come again
+c312	dev	repeat_basic	para	-	repeat		One more time
+c313	dev	repeat_indian	indian	-	repeat		Repeat once again
+c314	dev	repeat_indian	indian	-	repeat		Say once more
+c315	dev	repeat_indian	indian	-	repeat		Please say that again na
+c316	dev	repeat_indian	indian	-	repeat		Say it again
+c317	heldout	repeat_mishear	mishear	-	repeat		Repeat that.
+c318	heldout	repeat_mishear	mishear	-	repeat		Say, that again.
+c319	heldout	repeat_mishear	mishear	-	repeat		Repeat it.
+c320	dev	oos_info	oos	-	none		What's the weather like today
+c321	dev	oos_info	oos	-	none		What is the capital of France
+c322	dev	oos_info	oos	-	none		Who won the cricket match yesterday
+c323	dev	oos_info	oos	-	none		How far is the next petrol pump
+c324	dev	oos_info	oos	-	none		Tell me a joke
+c325	dev	oos_info	oos	-	none		How many days till Diwali
+c326	dev	oos_navigation	oos	-	none		Navigate to the airport
+c327	dev	oos_navigation	oos	-	none		Take me home
+c328	dev	oos_navigation	oos	-	none		Where is the nearest petrol pump
+c329	dev	oos_navigation	oos	-	none		Open Google Maps
+c330	dev	oos_navigation	oos	-	none		Find a restaurant nearby
+c331	heldout	oos_calling	oos	-	none		Call Mom
+c332	heldout	oos_calling	oos	-	none		Call Rahul
+c333	heldout	oos_calling	oos	-	none		Call the last person
+c334	heldout	oos_calling	oos	-	none		Dial 100
+c335	heldout	oos_calling	oos	-	none		Make a call to Priya
+c336	heldout	oos_calling_ring	oos	ring	none		Call my wife
+c337	heldout	oos_calling_ring	oos	ring	none		Phone Rahul
+c338	dev	calling_log	log	-	none		Call the last person
+c339	dev	calling_log	log	-	none		Call the last person.
+c340	dev	play_log	log	-	play		The play music.
+c341	dev	play_log	log	-	play		Play, music.
+c342	dev	after_but_log	log	media	none		It was.
+c343	dev	after_but_log	log	media	none		It bothered.
+c344	dev	after_but_log	log	media	none		Okay, but it was.
+c345	dev	oos_device	oos	-	none		Turn on the AC
+c346	dev	oos_device	oos	-	none		Set an alarm for six
+c347	dev	oos_device	oos	-	none		Open WhatsApp
+c348	dev	oos_device	oos	-	none		Turn on Bluetooth
+c349	dev	oos_device	oos	-	none		Remind me to buy milk
+c350	dev	oos_device	oos	-	none		Increase the brightness
+c351	heldout	oos_chat	oos	-	none		How are you
+c352	heldout	oos_chat	oos	-	none		Good morning
+c353	heldout	oos_chat	oos	-	none		Thank you
+c354	heldout	oos_chat	oos	-	none		I'm hungry
+c355	heldout	oos_chat	oos	-	none		What is your name
+c356	heldout	oos_chat	oos	-	none		Are you there
+c357	dev	oos_answers	oos	-	none		Yes
+c358	dev	oos_answers	oos	-	none		No
+c359	dev	oos_answers	oos	-	none		Okay
+c360	dev	oos_answers	oos	-	none		Maybe
+c361	dev	oos_answers	oos	-	none		Never mind
+c362	dev	oos_answers	oos	-	none		Hmm
+c363	dev	oos_answers	oos	-	none		Sorry
+c364	dev	oos_media_remark	oos	media	none		That was a nice song
+c365	dev	oos_media_remark	oos	media	none		I love this song
+c366	dev	oos_media_remark	oos	media	none		This music is great
+c367	dev	oos_media_remark	oos	media	none		Who sings this
+c368	dev	oos_media_remark	oos	media	none		What song is this
+c369	dev	oos_passenger	oos	media	none		Turn left here
+c370	dev	oos_passenger	oos	media	none		We are almost there
+c371	dev	oos_passenger	oos	media	none		Did you eat anything
+c372	dev	oos_passenger	oos	media	none		The traffic is terrible today
+c373	dev	oos_passenger	oos	media	none		I will call him later
+c374	dev	oos_passenger	oos	media	none		Mind the signal
+c375	dev	oos_garbled	oos	-	none		The.
+c376	dev	oos_garbled	oos	-	none		Uh huh.
+c377	dev	oos_garbled	oos	-	none		Is it?
+c378	dev	oos_garbled	oos	-	none		Very close.
+c379	dev	oos_garbled	oos	-	none		Hello.
+c380	dev	oos_garbled	oos	-	none		Yes, read them.
+c381	dev	oos_garbled_ring	oos	ring	none		Is it?
+c382	dev	oos_garbled_ring	oos	ring	none		Very close.
+c383	dev	oos_garbled_ring	oos	ring	none		The traffic is bad.
+c384	dev	decoy_pause	decoy	media	none		I need to pause for a second and think
+c385	dev	decoy_pause	decoy	media	none		He asked me to pause the meeting
+c386	dev	decoy_pause	decoy	media	none		Pause for effect, you know
+c387	dev	decoy_pause	decoy	media	none		The pause button on my TV is broken
+c388	dev	decoy_next	decoy	media	none		Next week I am free
+c389	dev	decoy_next	decoy	media	none		The next exit is mine
+c390	dev	decoy_next	decoy	media	none		Next to the petrol pump
+c391	dev	decoy_next	decoy	media	none		Who is next in line
+c392	heldout	decoy_previous	decoy	media	none		The previous owner sold it
+c393	heldout	decoy_previous	decoy	media	none		He played that at my last wedding
+c394	heldout	decoy_previous	decoy	media	none		In my previous job I drove a lot
+c395	heldout	decoy_previous	decoy	media	none		Go back to the office after lunch
+c396	heldout	decoy_play	decoy	-	none		The kids play cricket here
+c397	heldout	decoy_play	decoy	-	none		Let's play carrom tonight
+c398	heldout	decoy_play	decoy	-	none		I will play with the baby later
+c399	heldout	decoy_play	decoy	-	none		They play football on Sundays
+c400	heldout	decoy_stop	decoy	media	none		Stop at the next signal
+c401	heldout	decoy_stop	decoy	media	none		Stop by the shop on the way
+c402	heldout	decoy_stop	decoy	media	none		I stopped at the toll
+c403	heldout	decoy_stop	decoy	media	none		Please stop the car near the gate
+c404	heldout	decoy_message	decoy	unread	none		I sent him a message yesterday
+c405	heldout	decoy_message	decoy	unread	none		Her message was very rude
+c406	heldout	decoy_message	decoy	unread	none		Don't read my diary
+c407	heldout	decoy_message	decoy	unread	none		Read the book I gave you
+c408	heldout	decoy_message	decoy	unread	none		Reply all is a bad idea
+c409	dev	decoy_volume	decoy	media	none		The volume of the water tank is large
+c410	dev	decoy_volume	decoy	media	none		My voice volume is low
+c411	dev	decoy_volume	decoy	media	none		The sound of that horn was awful
+c412	dev	decoy_call	decoy	-	none		I will call you after lunch
+c413	dev	decoy_call	decoy	-	none		He did not answer the question
+c414	dev	decoy_call	decoy	-	none		I decline to comment on that
+c415	dev	decoy_call	decoy	-	none		He hung up on me yesterday
+c416	dev	decoy_call	decoy	-	none		The call was dropped
+c417	dev	decoy_time	decoy	-	none		There's no time to waste
+c418	dev	decoy_time	decoy	-	none		What a time to be alive
+c419	dev	decoy_time	decoy	-	none		Is it time yet for lunch
+c420	dev	decoy_time	decoy	-	none		The time limit is ten minutes
+c421	heldout	decoy_wake	decoy	-	none		Okay, but I told you already
+c422	heldout	decoy_wake	decoy	-	none		Okay, buddy, calm down
+c423	heldout	decoy_wake	decoy	-	none		Hey, but where is the bridge
+c424	heldout	decoy_wake	decoy	-	none		Okay everybody, listen
+c425	heldout	decoy_help	decoy	-	none		Help me find my keys
+c426	heldout	decoy_help	decoy	-	none		My friend needs help with his car
+c427	heldout	decoy_help	decoy	-	none		Helpful people live here
+c428	dev	pause_extra	para	media	pause		Hold the music
+c429	dev	pause_extra	para	media	pause		Can you pause the music
+c430	dev	pause_extra	para	media	pause		Could you please stop the music
+c431	dev	pause_extra	para	media	pause		I want to stop the song
+c432	dev	pause_extra	para	media	pause		Pause the playback
+c433	dev	next_extra	para	media	next		Skip to the next track
+c434	dev	next_extra	para	media	next		Switch the song
+c435	dev	next_extra	para	media	next		Forward
+c436	dev	next_extra	para	media	next		Play another song
+c437	dev	next_extra	para	media	next		Can you skip this one
+c438	heldout	prev_extra	para	media	previous		Previous track
+c439	heldout	prev_extra	para	media	previous		Go to the last song
+c440	heldout	prev_extra	para	media	previous		Rewind
+c441	heldout	prev_extra	para	media	previous		Go back a song
+c442	heldout	prev_extra	para	media	previous		Take it back
+c443	dev	play_extra	para	-	play		Can you play some music
+c444	dev	play_extra	para	-	play		Please start the music
+c445	dev	play_extra	para	-	play		Play music again
+c446	dev	play_extra	para	-	play		Keep playing
+c447	dev	volume_extra_up	para	media	volume_up		Turn the volume up
+c448	dev	volume_extra_up	para	media	volume_up		Make the music louder
+c449	dev	volume_extra_up	para	media	volume_up		Increase volume
+c450	dev	volume_extra_up	para	media	volume_up		Volume louder
+c451	dev	volume_extra_up	para	media	volume_up		Can you turn it up
+c452	dev	volume_extra_down	para	media	volume_down		Turn the volume down
+c453	dev	volume_extra_down	para	media	volume_down		Make the music softer
+c454	dev	volume_extra_down	para	media	volume_down		Lower the music
+c455	dev	volume_extra_down	para	media	volume_down		Lower volume
+c456	dev	volume_extra_down	para	media	volume_down		Can you turn it down
+c457	heldout	time_extra	para	-	time		Could you tell me the time
+c458	heldout	time_extra	para	-	time		Tell me what time it is
+c459	heldout	time_extra	para	-	time		The time now
+c460	heldout	time_extra	para	-	time		Say the time
+c461	heldout	read_extra	para	unread	read_messages		Any messages
+c462	heldout	read_extra	para	unread	read_messages		Read my unread messages
+c463	heldout	read_extra	para	unread	read_messages		Do I have any new messages
+c464	heldout	read_extra	para	unread	read_messages		Tell me my messages
+c465	heldout	read_extra	para	unread	read_messages		Check messages
+c466	heldout	help_extra	para	-	help		What can you help me with
+c467	heldout	help_extra	para	-	help		Show me what you can do
+c468	heldout	help_extra	para	-	help		What commands do you have
+c469	heldout	help_extra	para	-	help		How does this work
+c470	dev	mute_extra	para	media	mute		Silence the volume
+c471	dev	mute_extra	para	media	mute		Mute the music
+c472	dev	mute_extra	para	media	mute		Turn the sound off
+c473	dev	mute_extra	para	media	mute		No sound
+c474	dev	mute_indian	indian	media	mute		Mute the sound yaar
+c475	dev	mute_indian	indian	media	mute		Make it mute
+c476	dev	mute_indian	indian	media	mute		Mute the music na
+c477	dev	unmute_extra	para	-	unmute		Unmute the sound
+c478	dev	unmute_extra	para	-	unmute		Turn the sound back on
+c479	dev	unmute_extra	para	-	unmute		Unmute the volume
+c480	dev	unmute_extra	para	-	unmute		Un mute
+c481	heldout	send_extra	para	-	send_message	contact=Rahul; text=I'm outside	Send Rahul a message saying I'm outside
+c482	heldout	send_extra	para	-	send_message	contact=Priya; text=I'm running late	Write to Priya that I'm running late
+c483	heldout	send_extra	para	-	send_message	contact=Sneha; text=see you soon	Text Sneha see you soon
+c484	dev	send_extra2	para	-	send_message	contact=Rohit; text=I'll call you back	Message Rohit I'll call you back
+c485	dev	send_extra2	para	-	send_message	contact=Dad; text=reached safely	Send a WhatsApp message to Dad saying reached safely
+c486	dev	send_extra2	para	-	send_message	contact=Amit; text=running late	Shoot Amit a text saying running late
+c487	dev	stop_extra	para	-	stop_driving		Quit driving mode
+c488	dev	stop_extra	para	-	stop_driving		Shut down Pitcrew
+c489	dev	stop_extra	para	-	stop_driving		Stop the driving session
+c490	dev	stop_extra	para	-	stop_driving		Goodbye Pitcrew
+c491	heldout	repeat_extra	para	-	repeat		Can you repeat that
+c492	heldout	repeat_extra	para	-	repeat		What did you say
+c493	heldout	repeat_extra	para	-	repeat		Say it once more
+c494	heldout	repeat_extra	para	-	repeat		Pardon
+c495	heldout	answer_extra	para	ring	answer		Accept the call
+c496	heldout	answer_extra	para	ring	answer		Take it
+c497	heldout	answer_extra	para	ring	answer		Answer please
+c498	heldout	answer_extra	para	ring	answer		I'll take it
+c499	heldout	reject_extra	para	ring	reject		Dismiss the call
+c500	heldout	reject_extra	para	ring	reject		Send it to voicemail
+c501	heldout	reject_extra	para	ring	reject		Don't pick up
+c502	heldout	reject_extra	para	ring	reject		End the call
+c503	heldout	reply_extra	para	unread	reply	to=Neha; text=I'm in the car	Reply to Neha I'm in the car
+c504	heldout	reply_extra	para	unread	reply	text=got it, thanks	Respond with got it, thanks
+c505	heldout	reply_extra	para	unread	reply	text=I'll be there in five	Tell him I'll be there in five
+c506	dev	read_extra2	para	unread	read_messages		Read my WhatsApp messages
+c507	dev	read_extra2	para	unread	read_messages		What are my new messages
+c508	dev	read_extra2	para	unread	read_messages		Any texts for me
+c509	dev	read_extra2	para	unread	read_messages		Catch me up
