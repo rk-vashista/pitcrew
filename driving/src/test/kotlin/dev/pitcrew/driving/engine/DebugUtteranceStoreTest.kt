@@ -1,5 +1,7 @@
 package dev.pitcrew.driving.engine
 
+import dev.pitcrew.core.wake.JudgedBurst
+import dev.pitcrew.core.wake.WakeBurstTap
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -18,6 +20,7 @@ class DebugUtteranceStoreTest {
 
     @After
     fun tearDown() {
+        WakeBurstTap.observer = null
         dir.deleteRecursively()
         evalDir.deleteRecursively()
     }
@@ -187,5 +190,158 @@ class DebugUtteranceStoreTest {
     fun aSessionNeedsADebugBuild() {
         assertNull(store(enabled = false).startEval("x"))
         assertTrue(evalDir.listFiles()!!.isEmpty())
+    }
+
+    // ---------------------------------------------------------------- judged wake bursts
+
+    private fun judged(heard: String, accepted: Boolean, score: Float = 0.4f) =
+        JudgedBurst(pcm(1.2f), heard, score, threshold = 0.75f, accepted = accepted, kind = "COMPLETE", decodeMillis = 120)
+
+    @Test
+    fun everyJudgedBurstIsSavedWithItsPhraseHitsAndMissesAlike() {
+        val s = DebugUtteranceStore(
+            directory = { dir }, enabled = { true }, scope = CoroutineScope(Dispatchers.Unconfined + Job()), evalRoot = { evalDir },
+            wakePhrase = { "Ok Buddy" },
+        )
+        val folder = s.startEval("wake one")!!
+        assertTrue("the listener now has somewhere to report to", WakeBurstTap.observer != null)
+
+        WakeBurstTap.report { judged("Okay, but", accepted = false, score = 0.62f) }
+        WakeBurstTap.report { judged("Ok buddy play music", accepted = true, score = 0.97f) }
+        WakeBurstTap.report { judged("", accepted = false, score = 0f) }
+        s.record(pcm(0.5f), "pause") // a command beside them keeps its own numbering
+        val result = s.stopEval()!!
+
+        assertEquals(1, result.count)
+        assertEquals(3, result.bursts)
+        assertEquals(listOf("burst-001", "burst-002", "burst-003"), folder.listFiles { f -> f.name.startsWith("burst") && f.extension == "wav" }!!.map { it.nameWithoutExtension }.sorted())
+        assertEquals(listOf("001"), folder.listFiles { f -> f.name[0].isDigit() && f.extension == "wav" }!!.map { it.nameWithoutExtension })
+        val first = File(folder, "burst-001.txt").readLines()
+        assertEquals("Okay, but", first[0])
+        assertEquals("phrase=Ok Buddy", first[1])
+        assertEquals("result=miss score=0.62 threshold=0.75 kind=COMPLETE", first[2])
+        assertTrue(File(folder, "burst-002.txt").readText().contains("result=WAKE score=0.97"))
+        assertTrue(File(folder, "burst-003.txt").readText().startsWith("(nothing recognized)"))
+        val index = File(folder, "bursts.tsv").readLines()
+        assertEquals(3, index.size)
+        assertEquals(listOf("miss", "WAKE", "miss"), index.map { it.split('\t')[3] })
+        assertEquals("Ok Buddy", index[0].split('\t')[7])
+        assertEquals("the commands' own index is untouched", 1, File(folder, "index.tsv").readLines().size)
+    }
+
+    @Test
+    fun nothingIsHandedOutOrKeptOutsideARecordingSession() {
+        val s = store()
+        assertNull(WakeBurstTap.observer)
+        WakeBurstTap.report { error("nobody observes, so the burst must not even be built") }
+
+        s.startEval("x")
+        s.stopEval()
+        assertNull("the tap is closed again", WakeBurstTap.observer)
+        assertTrue(dir.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun aSessionWithBurstsOffNeverOpensTheTap() {
+        val s = store()
+        val folder = s.startEval("quiet", bursts = false)!!
+        assertNull(WakeBurstTap.observer)
+        assertNull(s.writeBurst(pcm(1f), judged("x", false), "Ok Buddy", 1))
+        s.stopEval()
+        assertTrue(folder.listFiles { f -> f.name.startsWith("burst") }!!.isEmpty())
+    }
+
+    @Test
+    fun burstsStopAtTheCapAndSaySoOnce() {
+        val s = store()
+        val folder = s.startEval("cap", maxBursts = 3)!!
+        repeat(10) { WakeBurstTap.report { judged("burst $it", false) } }
+        s.stopEval()
+        assertEquals(3, folder.listFiles { f -> f.name.startsWith("burst") && f.extension == "wav" }!!.size)
+    }
+
+    @Test
+    fun aBurstNeverReceivesTheNotesOfATurnAndNeverReachesTheRollingList() {
+        val s = store()
+        val folder = s.startEval("notes")!!
+        s.record(pcm(0.4f), "pause")
+        WakeBurstTap.report { judged("somebody else talking", false) }
+        s.annotate("turn 1: routed MediaPause (RULES, 0.95)")
+        s.stopEval()
+
+        assertTrue(File(folder, "001.txt").readText().contains("turn 1: routed MediaPause"))
+        assertFalse(File(folder, "burst-001.txt").readText().contains("turn 1"))
+        assertTrue("TRANSCRIPTS reads the rolling folder only", s.latest().isEmpty())
+    }
+
+    @Test
+    fun aSessionLabelCanNeverLeaveTheRecordingsFolder() {
+        val s = store()
+        val outside = File(evalDir.parentFile, "outside-${System.nanoTime()}").also { it.mkdirs() }
+        try {
+            File(outside, "keep.txt").writeText("keep")
+            val dotted = s.startEval("..")!!
+            assertEquals(evalDir.canonicalPath, dotted.parentFile!!.canonicalPath)
+            s.stopEval()
+            val slashed = s.startEval("../${outside.name}")!!
+            assertEquals(evalDir.canonicalPath, slashed.parentFile!!.canonicalPath)
+            s.stopEval()
+
+            // The same name is made safe the same way, so it finds (and removes) only the folder it made inside the recordings folder.
+            assertEquals(DebugUtteranceStore.DeleteResult(1, 0), s.delete("../${outside.name}", all = false))
+            assertFalse(slashed.exists())
+            assertNull("a bare dot is not a folder name", s.delete(".", all = false))
+            assertTrue(File(outside, "keep.txt").exists())
+        } finally {
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deletingASessionStopsItAndRemovesItsRecordings() {
+        val s = store()
+        val folder = s.startEval("gone")!!
+        s.record(pcm(0.3f), "pause")
+        WakeBurstTap.report { judged("x", false) }
+        val other = s.run { stopEval(); startEval("stays")!! }
+        s.record(pcm(0.3f), "play")
+
+        val result = s.delete("gone", all = false)!!
+        assertEquals(1, result.folders)
+        assertTrue(result.files > 0)
+        assertFalse(folder.exists())
+        assertTrue(other.exists())
+        assertTrue("the running session was not the one deleted", s.evaluating)
+
+        assertEquals(1, s.delete("stays", all = false)!!.folders)
+        assertFalse("the running session was stopped before it was deleted", s.evaluating)
+        assertNull(WakeBurstTap.observer)
+        assertFalse(other.exists())
+    }
+
+    @Test
+    fun deletingEverythingClearsTheSessionsAndTheRollingFolder() {
+        val s = store()
+        s.write(pcm(0.2f), "rolling", 1)
+        s.startEval("a")
+        s.record(pcm(0.2f), "in a")
+        s.stopEval()
+        s.startEval("b")
+        WakeBurstTap.report { judged("x", false) }
+
+        val result = s.delete(null, all = true)!!
+
+        assertEquals(2, result.folders)
+        assertTrue(evalDir.listFiles()!!.isEmpty())
+        assertTrue(dir.listFiles()!!.isEmpty())
+        assertFalse(s.evaluating)
+        assertNull(WakeBurstTap.observer)
+    }
+
+    @Test
+    fun deletingNeedsToBeToldWhatAndNeedsADebugBuild() {
+        val s = store()
+        assertNull(s.delete(null, all = false))
+        assertNull(store(enabled = false).delete("x", all = true))
     }
 }

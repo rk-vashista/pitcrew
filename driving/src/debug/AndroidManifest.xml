@@ -17,6 +17,7 @@
                 <action android:name="dev.pitcrew.debug.EVAL_START" />
                 <action android:name="dev.pitcrew.debug.EVAL_STOP" />
                 <action android:name="dev.pitcrew.debug.EVAL_MARK" />
+                <action android:name="dev.pitcrew.debug.RECORDINGS_DELETE" />
                 <action android:name="dev.pitcrew.debug.KEEP" />
                 <action android:name="dev.pitcrew.debug.CALL_MIC_PROBE" />
             </intent-filter>

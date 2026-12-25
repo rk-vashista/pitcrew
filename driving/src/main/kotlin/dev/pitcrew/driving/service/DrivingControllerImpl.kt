@@ -78,7 +78,7 @@ internal class DrivingControllerImpl(
     private val thinkers = LlamaThinkerHost(context, deps.models)
     private val cues = ToneCues(context)
     private val notifications = SessionNotifications(context)
-    private val debugUtterances = DebugUtteranceStore(context)
+    private val debugUtterances = DebugUtteranceStore(context, wakePhrase = { deps.settings.settings.value.wakePhrase })
     private val recordingDiagnostics = AudioRecordingDiagnostics(context.getSystemService(AudioManager::class.java))
 
     private val rules = RulesIntentRouter()
