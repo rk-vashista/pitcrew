@@ -19,6 +19,10 @@ import dev.pitcrew.core.wake.WakeMatcher
  *   look nothing alike ("attempt", "client").
  * - **Decline wins** whenever both sides are present: "okay google decline" is a decline, not the "okay" of an answer. Only
  *   two real verbs that disagree ("answer ... decline") are [UNKNOWN].
+ * - **A long sentence is not a reply.** The microphone is open while the phone rings, so it also hears the car. The
+ *   longer the sentence, the plainer it must be: a sound-alike counts in up to 3 words, a "yes", "no" or "not" in up to
+ *   4, and only a plain verb such as "answer" or "decline" in up to 7. Otherwise "take that exit on the left" answers.
+ *   This gate can only turn an answer or a decline into [UNKNOWN].
  */
 public enum class CallReply {
     ANSWER,
@@ -72,6 +76,28 @@ public enum class CallReply {
 
         private const val SKELETON_MIN = 0.85f
 
+        // The longest reply, in words, in which each kind of match still counts.
+        private const val LOOSE_MAX_WORDS = 3
+        private const val SHORT_MAX_WORDS = 4
+        private const val VERB_MAX_WORDS = 7
+
+        /** Verbs plain enough to count in a longer sentence. Past tenses are left out: "I attended the class". */
+        private val plainAnswerVerbs = setOf("answer", "accept", "attend")
+        private val plainDeclineVerbs = setOf("decline", "reject", "refuse", "ignore", "dismiss")
+        private val negatedAnswer = Regex("""\b(?:don't|dont|do not|never|not) (?:answer|pick|take|attend|accept)""")
+
+        /** Whether [words] are few or plain enough for [reply] to be meant for the phone. */
+        private fun plainEnough(reply: CallReply, words: List<String>, n: String): Boolean {
+            if (words.size <= LOOSE_MAX_WORDS) return true
+            if (words.size > VERB_MAX_WORDS) return false
+            val decline = reply == DECLINE
+            if (decline && negatedAnswer.containsMatchIn(n)) return true
+            if (words.any { it in if (decline) plainDeclineVerbs else plainAnswerVerbs }) return true
+            if (words.size > SHORT_MAX_WORDS) return false
+            val said = if (decline) declineWords else answerWords
+            return words.any { it in said } || (if (decline) declinePhrases else answerPhrases).any { phrase(n, it) }
+        }
+
         /** Which side a single spoken word is on, or null. [strong] is true for a real verb and false for "yes", "no", "okay". */
         private fun classify(word: String, byLettersOnly: Boolean = false): Pair<Side, Boolean>? {
             if (word in declineVerbs) return Side.DECLINE to true
@@ -112,7 +138,7 @@ public enum class CallReply {
             val answerHit = hits.any { it.first == Side.ANSWER } || answerPhrase
             val strongDecline = hits.any { it.first == Side.DECLINE && it.second } || declinePhrases.any { it != "do not" && phrase(n, it) }
             val strongAnswer = hits.any { it.first == Side.ANSWER && it.second } || answerPhrase
-            return when {
+            val reply = when {
                 negated -> DECLINE
                 // Two real verbs that disagree ("answer it ... no, decline it") cannot be settled: ask again.
                 strongDecline && strongAnswer -> UNKNOWN
@@ -122,6 +148,7 @@ public enum class CallReply {
                 answerHit -> ANSWER
                 else -> UNKNOWN
             }
+            return if (reply != UNKNOWN && !plainEnough(reply, words, n)) UNKNOWN else reply
         }
     }
 }

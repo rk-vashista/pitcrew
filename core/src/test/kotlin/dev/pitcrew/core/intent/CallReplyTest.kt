@@ -81,4 +81,19 @@ class CallReplyTest {
 
     @Test
     fun twoVerbsThatDisagreeAreAskedAgain() = assertReply(CallReply.UNKNOWN, "answer decline", "decline answer it", "pick up, no reject")
+
+    @Test
+    fun talkInTheCarWhileThePhoneRingsDoesNothing() = assertReply(
+        CallReply.UNKNOWN,
+        "I don't know who that is", "turn the music down please", "yeah so I told him we will see", "no but listen to this",
+        "we should stop for fuel soon", "can you slow down please", "I'm not ready for the exam", "I never liked this ringtone",
+        "take that exit on the left", "get it from the shop", "I attended the class yesterday", "what did you decide",
+        "the client is waiting", "which channel is this",
+    )
+
+    @Test
+    fun aLongerSentenceWithAPlainVerbStillCounts() {
+        assertReply(CallReply.ANSWER, "I think you should answer it", "can you answer that call for me")
+        assertReply(CallReply.DECLINE, "I want you to decline it", "no please don't answer that one")
+    }
 }
