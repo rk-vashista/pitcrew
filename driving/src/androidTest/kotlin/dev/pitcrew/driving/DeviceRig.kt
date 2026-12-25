@@ -49,12 +49,11 @@ object DeviceRig {
         Triple("parakeet-tdt-0.6b-v2-int8", ModelSlot.LISTENER, "Parakeet"),
         Triple("piper-en-us-amy-medium", ModelSlot.VOICE, "Piper Amy"),
         Triple("silero-vad", ModelSlot.VAD, "Silero VAD"),
-        Triple("functiongemma-270m-it-q4km", ModelSlot.THINKER, "FunctionGemma 270M"),
         Triple("gemma-3-1b-it-q4km", ModelSlot.THINKER, "Gemma 3 1B"),
     )
 
     /** Which listener to use: Moonshine base (quick to load) when pushed, else whatever is there. */
-    private val preferred = mapOf(ModelSlot.LISTENER to "moonshine-base-en", ModelSlot.THINKER to "functiongemma-270m-it-q4km")
+    private val preferred = mapOf(ModelSlot.LISTENER to "moonshine-base-en", ModelSlot.THINKER to "gemma-3-1b-it-q4km")
 
     fun hasModel(id: String) = File(modelRoot(), id).isDirectory
 

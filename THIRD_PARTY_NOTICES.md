@@ -50,7 +50,7 @@ carries its own licence, which the app shows next to the model:
 | Parakeet TDT 0.6B v2 (int8) | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution: "Parakeet TDT 0.6B v2" by NVIDIA (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), licensed under CC BY 4.0, converted to int8 ONNX by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx). The model is not modified by Pitcrew. |
 | Moonshine base (English, v2) | MIT |
 | Silero VAD | MIT |
-| Gemma 3 1B, FunctionGemma 270M | Gemma Terms of Use (https://ai.google.dev/gemma/terms) |
+| Gemma 3 1B | Gemma Terms of Use (https://ai.google.dev/gemma/terms) |
 | Piper voices (Amy, Lessac) | Unverified. The app marks them "review before release". The voice licences are not confirmed yet. |
 
 The GPL on Pitcrew's own code does not apply to downloaded models. Read a model's licence before

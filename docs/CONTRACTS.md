@@ -92,14 +92,9 @@ default, so tests can write `RouterContext(mediaPlaying = true)`.
   original wording, so "Reply, I'm ten minutes away." gives `Reply("I'm ten minutes away")` exactly.
 - `CompositeIntentRouter(rules, model, threshold = 0.7)` returns the rules result when it is confident and
   not `FreeForm`, otherwise asks the model. A model that also gives up keeps the rules' guess if it was a real command.
-- `ModelIntentRouter` (driving) uses the thinker: FunctionGemma through `FunctionGemmaPrompt` with eleven
-  declarations, worked examples and a model turn that already opens a call (the declarations and examples are a
-  cached prompt prefix, see `GenerationOptions.cachePrefix`), or one line of a tiny text grammar for a chat model.
-  Greedy decoding, a 2 s budget, and `FreeForm` on timeout, error, no model or `useThinker` off. `warmUp()` loads
-  the model and reads the prefix when driving starts. The manifest labels FunctionGemma
-  and Gemma 3 both "gemma", so the choice goes by model id. When FunctionGemma is installed it routes
-  and a chat model, if installed, answers `FreeForm`; with only FunctionGemma, `FreeForm` answers
-  "I can't help with that one yet." Both load lazily and stay loaded.
+- The app routes with `RulesIntentRouter` alone (`CompositeIntentRouter` is not used by the app since the model
+  router was removed, see `eval/README.md`). `FreeForm` goes to the chat model if one is installed and
+  `useThinker` is on, and otherwise gets "I can't help with that one yet."
 - `GenerationOptions.cachePrefix` (optional, `null` by default) and `Reasoner.prepareFixedPrefix(prefix)` (default
   no-op) are additive: a `Reasoner` may keep an unchanging prompt start in its model state so that later calls
   evaluate only what follows. A call with a different prefix, or none, behaves as before.

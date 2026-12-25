@@ -47,6 +47,8 @@ def noise(name, split, length, rng):
         x = read_wav(AUDIO / "noise" / f"{name}.wav")
         half = len(x) // 2
         x = x[:half] if split == "dev" else x[half:]
+    if len(x) < length:
+        x = np.tile(x, length // len(x) + 1)
     at = rng.randrange(0, max(1, len(x) - length))
     return x[at:at + length]
 

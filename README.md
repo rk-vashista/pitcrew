@@ -37,16 +37,17 @@ Models are downloaded on demand, checked against a SHA-256, and stored in the ap
 | Crew member | Job | Runtime | Models you can choose |
 |---|---|---|---|
 | Listener | Speech to text | sherpa-onnx | Parakeet TDT 0.6B (482 MB, most accurate, recommended), Moonshine base (111 MB, fast; also hears the wake phrase). Both English |
-| Thinker | Fuzzy requests and chat; turns unclear commands into actions | llama.cpp | FunctionGemma 270M (253 MB, recommended), Gemma 3 1B (806 MB, optional, smarter) |
+| Thinker | Open questions and message summaries (commands never need it) | llama.cpp | Gemma 3 1B (806 MB, optional) |
 | Voice | Text to speech | sherpa-onnx with Piper | Piper Amy and Piper Lessac (US English, 67 MB each). Falls back to the phone's own voice |
 | Voice detector | Finds where you stop speaking | sherpa-onnx | Silero VAD (0.6 MB) |
 | Wake phrase | Hears the phrase you chose | sherpa-onnx | Moonshine base again (no extra download) |
 
-The recommended crew (Parakeet, Moonshine base, FunctionGemma, Piper Amy, Silero) is 915 MB. Onboarding downloads it
+The recommended crew (Parakeet, Moonshine base, Piper Amy, Silero) is 662 MB. Onboarding downloads it
 with one button, and "Customize" opens the Crew screen.
 
 Common commands (read messages, reply, answer, decline, play, pause, next, time, stop) are matched by rules in
-microseconds, with no model. The thinker is only asked when the rules are unsure, so most requests answer fast.
+microseconds, with no model. What the rules do not know is not guessed at: see [eval/README.md](eval/README.md)
+for the measurements behind that.
 
 ### Measured on a Pixel 9a
 
@@ -61,7 +62,6 @@ Real-time factor (RTF) is processing time divided by audio length; lower is fast
 
 | Thinker | Decode | Prefill | Resident memory |
 |---|---|---|---|
-| FunctionGemma 270M | 40 to 61 tok/s | about 200 tok/s | about 730 MB |
 | Gemma 3 1B | 13 to 20 tok/s | about 40 tok/s | about 1.5 GB |
 
 The Benchmark screen runs the same tests on your phone, only when you tap, and refuses to start when the

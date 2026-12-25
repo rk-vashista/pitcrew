@@ -98,7 +98,7 @@ recording, not that the room was quiet.
  (16 kHz,   (50 ms        (Silero,     (Parakeet /    │      ▲                │
   mono)      frames)       trims,       Moonshine)     │      │                ▼
                            ends on                     │      │          action result
-                           silence)                    │      └─ model (FunctionGemma) fallback
+                           silence)                    │      (rules only)
                                                        ▼
                                           FreeForm ─► Reasoner (Gemma 3 1B) ─► text
                                                                                  │
@@ -114,9 +114,8 @@ recording, not that the room was quiet.
 2. **Transcribe.** `Transcriber.transcribe(pcm)` returns text (state `Transcribing`). Long audio is
    chunked inside the runtime.
 3. **Route.** `IntentRouter` maps the text to an `Intent`. Rules handle the common commands (play,
-   pause, next, read messages, answer, reject, time, stop, repeat, help) without any model. If no rule matches
-   with enough confidence, FunctionGemma 270M runs as a function-calling classifier with greedy sampling. An
-   utterance that matches nothing becomes `FreeForm`. State is `Thinking`.
+   pause, next, read messages, answer, reject, time, stop, repeat, help) without any model. No model has a say
+   in which action runs: an utterance that matches no rule becomes `FreeForm`. State is `Thinking`.
 4. **Act.** Tool intents call `MessagesTool`, `MediaTool` or `CallTool`. A reply is dictated, read back, and
    goes through `AwaitingConfirmation` before `MessagesTool.reply` is called. `FreeForm` goes to the
    `Reasoner` (Gemma 3 1B) as a short chat turn.
@@ -305,34 +304,19 @@ threads), while on the phone the two are level, so the laptop is no proxy for th
 
 | Thinker | Decode | Prefill | Resident memory |
 |---|---|---|---|
-| FunctionGemma 270M | 40-61 tok/s | about 200 tok/s | about 730 MB RSS |
 | Gemma 3 1B | 13-20 tok/s | about 40 tok/s | about 1.5 GB RSS |
 
 What this means for the design (estimates derived from the numbers above, not measured end to end):
 
 - Transcribing a 4 s utterance takes about 0.45 s with Parakeet and about 0.5 s with Moonshine base, measured.
-- FunctionGemma routing without a cache reads its whole 500-token prompt every time, about 3.3 s of prefill
-  on the Pixel 9a plus 0.1 to 0.4 s to decode a short call. The declarations, instruction and worked examples
-  are the same on every request, so `LlamaReasoner` keeps them in the KV cache (see "Prompt-prefix cache"
-  below) and a request evaluates only its own 15 to 25 tokens: **0.35 s for a call with no arguments and
-  0.6 s for one with an argument**, measured through `ModelIntentRouter` on the device. Reading the
-  declarations once takes about 3.8 s, done in the background when driving starts. Rules still go first, as
-  they answer in a microsecond or so and the model is the fallback.
 - Gemma 3 1B decodes at 13-20 tok/s, so a 30-token spoken answer takes 1.5-2.5 s after about 1 s of prefill
   for a small prompt. Stream tokens to the voice by sentence rather than waiting for the full reply.
 - Piper speaks faster than real time (RTF 0.11-0.16), so synthesising a sentence finishes well before it has
   been played. Synthesise the next sentence while the current one plays.
-- Memory: the two language models together are about 2.2 GB. The speech models were not measured separately.
-  The project goal is to keep the models resident for the whole driving session and not cold-start one per
-  request, so budget their sum against the device RAM. `minRamMb` in the manifest warns the user, and a
-  phone that cannot hold both should be steered to a smaller thinker. How far this holds on a phone with
-  less RAM than the Pixel 9a is not measured yet.
+- Memory: the chat model is about 1.5 GB resident; the speech models were not measured separately. `minRamMb` in
+  the manifest warns the user.
 - Latency: the goal is about 1.5 s from the end of speech to the start of the reply. A rules-routed command
-  fits it (transcription about 0.25 s, then a tool call and the first audio). The FunctionGemma fallback,
-  at about 0.4 to 0.7 s with the cache warm, adds that on top of the transcription, and a request that
-  arrives while the declarations are still being read (the first seconds of a session) waits for that read
-  and is likely to time out at the 2 s budget, so keep the rule set broad. It is an unreliable classifier:
-  see "Routing accuracy" below.
+  fits it (transcription about 0.25 s, then a tool call and the first audio).
 
 Where the numbers come from, once measured: the session's `lastTiming.captureEndToSpeakMillis` runs from the
 end of the capture to the moment the voice is asked to speak. It leaves out the 0.7 s of silence the VAD waits
@@ -453,11 +437,7 @@ other `Reasoner`s are unaffected). `LlamaReasoner` implements it:
 - At least one prompt token is always evaluated, since its logits start the reply. The context keeps the
   full-size sliding-window cache (`swa_full`), so the prefix is never evicted.
 - A cancelled prefill keeps the chunks (512 tokens) that were completed. One chunk covers a 500-token
-  prefix, so an aborted first read is lost: `ModelIntentRouter` reads the prefix in the background
-  (`warmUp()` at session start, and again after a request that timed out) instead of inside the budget.
-  `DrivingLifecycle` runs the warm-up once the session is live, on its own scope. A stop cancels it
-  straight after the microphone is released, waits for it at most one teardown bound, and only then frees
-  the model, which also makes a native call that ignored the cancellation return.
+  prefix, so an aborted first read is lost. Nothing in the app uses the cache at present.
 - Numerics: reading the prefix and then the request splits the prompt in two batches where an uncached
   call evaluates it in one, which changes floating-point rounding slightly, and this model's borderline greedy
   choices flip with it (12 of 77 phrasings in a host run). With the split in the same place for both, the
@@ -465,31 +445,21 @@ other `Reasoner`s are unaffected). `LlamaReasoner` implements it:
   cancel in the middle of decoding. So the cache itself is exact; the variation is the model's.
 
 `FunctionGemmaPrompt.buildPrefix(declarations, instruction, examples)` and `userTurn(request, primeCall)`
-split the official prompt; `prefix + userTurn(r)` equals `build(...)`. The routing prompt is in
-`CommandMapping`: eleven functions, each with a few words of hint in brackets, an instruction line ("Always
-call one function that fits ... Never apologize") and five worked examples in call syntax, all in the
-developer turn. The model turn is opened with `<start_function_call>call:`, so the model can only continue
-with a function name and cannot refuse or chat. Host experiments (same GGUF, x86) found that worked examples
-as earlier user/model turns made this model copy the last answers, and that accuracy falls as functions are added.
+split FunctionGemma's official prompt. The app no longer routes with it; the evaluation harness still builds the
+former routing prompt (`eval/src/main/kotlin/dev/pitcrew/eval/CommandMapping.kt`) so the comparison can be repeated.
 
-## Routing accuracy
+## Why no model routes commands
 
-The 270M FunctionGemma is a weak classifier for casual speech. On 82 phrasings written for the purpose
-(host runs of the same model; only a sample was run on the phone) it picks the intended function about
-60 percent of the time, and not reliably: borderline cases flip with small numeric changes. That is why
-rules come first, and why `CommandMapping.fromCall` maps near misses (a `help` call or an unknown name for an
-utterance that mentions messages; `play_music` with a query like "something else" or "this track"; placeholder
-arguments such as `from: sender name`). Anything else it cannot name becomes `FreeForm`. Because the call is
-primed, the model cannot decline, so for small talk it names something: `CommandMapping.gate` refuses
-`answer_call` and `reject_call` unless a call is ringing and `stop_driving` unless the words are about driving
-mode ("stop", "I'm home" and "please stop talking" never end it). What is left is harmless when wrong: a skip,
-the time, reading messages. Do not add model-routed functions with side effects.
+Measured on the command text set in `eval/commands` (held-out half, 191 utterances): rules plus FunctionGemma 270M
+acted wrongly on 44 to 47 of them, and on 29 of the 40 that were not commands. Rules alone acted wrongly on 1. A
+nearest-neighbour classifier, Model2Vec and Gemma 3 1B held to a grammar added at most two correct answers to the
+rules at their safe thresholds. Details and limits are in `eval/README.md`.
 
 ## Models that were retired
 
-The catalogue was trimmed to Parakeet TDT 0.6B v2 and Moonshine base (listeners), FunctionGemma 270M and Gemma 3 1B
-(thinkers), Piper Amy and Lessac (voices) and Silero VAD. Whisper tiny and base, Moonshine tiny, the GigaSpeech keyword
-spotter, Qwen2.5 1.5B and Llama 3.2 1B are gone. A phone that has them installed is cleaned up when the app starts
+The catalogue was trimmed to Parakeet TDT 0.6B v2 and Moonshine base (listeners), Gemma 3 1B
+(thinker), Piper Amy and Lessac (voices) and Silero VAD. Whisper tiny and base, Moonshine tiny, the GigaSpeech keyword
+spotter, Qwen2.5 1.5B, Llama 3.2 1B and FunctionGemma 270M are gone. A phone that has them installed is cleaned up when the app starts
 (`createModelRepository` runs `RetiredModels.cleanUp`, logged with tag `ModelRetire`): every directory under the models
 root whose name is not a catalogue id is deleted and its size counted, stored defaults that name an unknown model
 (including the removed `wake` slot) are cleared, and a slot that lost its default gets an installed catalogue model of the

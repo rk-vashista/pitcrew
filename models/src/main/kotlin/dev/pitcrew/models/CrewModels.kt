@@ -24,10 +24,7 @@ public object CrewModels {
      */
     public const val DEFAULT_LISTENER: String = PARAKEET
 
-    /** The small language model that turns fuzzy requests into commands. */
-    public const val FUNCTION_GEMMA: String = "functiongemma-270m-it-q4km"
-
-    /** The optional, larger language model for open questions. */
+    /** The optional language model for open questions. Commands are understood by rules alone, without a model. */
     public const val GEMMA: String = "gemma-3-1b-it-q4km"
 
     /** The default voice. */
@@ -40,5 +37,5 @@ public object CrewModels {
      * The models of the recommended crew, in the order they are downloaded. Moonshine base is always in it: it hears
      * the wake phrase even when Parakeet is the listener.
      */
-    public val Recommended: List<String> = listOf(DEFAULT_LISTENER, MOONSHINE_BASE, FUNCTION_GEMMA, PIPER_AMY, SILERO_VAD).distinct()
+    public val Recommended: List<String> = listOf(DEFAULT_LISTENER, MOONSHINE_BASE, PIPER_AMY, SILERO_VAD).distinct()
 }

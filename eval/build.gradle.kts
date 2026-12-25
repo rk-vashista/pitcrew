@@ -21,7 +21,6 @@ kotlin {
 // They only use `core`, but sit in Android modules this plain JVM module cannot depend on.
 val sharedSources = layout.buildDirectory.dir("generated/shared")
 val copyShared = tasks.register<Sync>("copyShared") {
-    from(rootProject.file("driving/src/main/kotlin/dev/pitcrew/driving/router/CommandMapping.kt"))
     from(rootProject.file("runtime-llama/src/main/kotlin/dev/pitcrew/runtime/llama/FunctionGemmaPrompt.kt"))
     into(sharedSources)
 }

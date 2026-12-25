@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pushes the models and WAVs the driving device tests use to the test app's external files directory.
-# Reuses the cache made by runtime-sherpa/scripts/fetch-test-models.py, and takes the FunctionGemma .gguf
-# from <cache>/functiongemma-270m-it-q4km/. Install the test APK first so the directory exists:
+# Reuses the cache made by runtime-sherpa/scripts/fetch-test-models.py, and takes an optional Gemma .gguf
+# from <cache>/gemma-3-1b-it-q4km/. Install the test APK first so the directory exists:
 #
 #   ./gradlew :driving:assembleDebugAndroidTest
 #   adb install -r -t driving/build/outputs/apk/androidTest/debug/driving-debug-androidTest.apk
@@ -13,7 +13,7 @@ cache="${1:?usage: push-test-models.sh <cache-dir>}"
 dest=/sdcard/Android/data/dev.pitcrew.driving.test/files/models
 
 adb shell mkdir -p "$dest"
-for dir in moonshine-base-en piper-en-us-amy-medium silero-vad functiongemma-270m-it-q4km test_wavs; do
+for dir in moonshine-base-en piper-en-us-amy-medium silero-vad gemma-3-1b-it-q4km test_wavs; do
     [ -d "$cache/$dir" ] && adb push "$cache/$dir" "$dest/"
 done
 adb shell chmod -R a+rwX "$dest"

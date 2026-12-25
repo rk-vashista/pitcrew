@@ -12,6 +12,7 @@ redistributed. Re-running skips what is already there.
 import random
 import subprocess
 import tarfile
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -101,25 +102,43 @@ def fma(count=200, workers=8):
         list(ex.map(grab, [picked[i::workers] for i in range(workers)]))
 
 
-def vctk_real(per_speaker=30):
+def vctk_real(per_speaker=20):
+    """The server drops range requests now and then, so each file is retried on a fresh connection; files already there are kept."""
     out = AUDIO / "vctk-real"
     out.mkdir(parents=True, exist_ok=True)
     if (out / "index.tsv").exists():
         return
+    z = None
+
+    def read(member):
+        nonlocal z
+        for attempt in range(6):
+            try:
+                z = z or _remote(VCTK_ZIP)
+                return z.read(member)
+            except KeyError:
+                raise
+            except Exception:
+                z = None
+                time.sleep(5 * (attempt + 1))
+        raise RuntimeError(f"could not fetch {member}")
+
     rows = []
-    with _remote(VCTK_ZIP) as z:
-        names = set(z.namelist())
-        for spk in ["p248", "p251", "p376"]:
-            n = 0
-            for k in range(2, 200):
-                base = f"{spk}_{k:03d}"
-                flac, txt = f"wav48_silence_trimmed/{spk}/{base}_mic1.flac", f"txt/{spk}/{base}.txt"
-                if flac in names and txt in names:
-                    (out / f"{base}.flac").write_bytes(z.read(flac))
-                    rows.append(f"{base}\t{spk}\t" + " ".join(z.read(txt).decode().split()))
-                    n += 1
-                    if n >= per_speaker:
-                        break
+    for spk in ["p248", "p251", "p376"]:
+        n = 0
+        for k in range(2, 200):
+            base = f"{spk}_{k:03d}"
+            dest = out / f"{base}.flac"
+            try:
+                text = " ".join(read(f"txt/{spk}/{base}.txt").decode().split())
+                if not dest.exists():
+                    dest.write_bytes(read(f"wav48_silence_trimmed/{spk}/{base}_mic1.flac"))
+            except KeyError:
+                continue
+            rows.append(f"{base}\t{spk}\t{text}")
+            n += 1
+            if n >= per_speaker:
+                break
     (out / "index.tsv").write_text("id\tspeaker\ttext\n" + "\n".join(rows) + "\n")
 
 
