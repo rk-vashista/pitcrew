@@ -120,6 +120,7 @@ internal class DrivingControllerImpl(
         sharedWakeTranscriber = {
             if (lifecycle.active.value && deps.models.defaultModel(ModelSlot.LISTENER)?.id == CrewModels.WAKE_DETECTOR) transcriber else null
         },
+        sharedListener = { if (lifecycle.active.value) transcriber else null },
     )
 
     /** Latest notification text, so the service can show it the moment it becomes foreground. */

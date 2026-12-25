@@ -6,12 +6,13 @@ package dev.pitcrew.core.wake
  * Misses are as useful as hits when the phrase "never works", so every judged burst is reported, not only the wakes.
  *
  * @property audio the audio that was transcribed, 16 kHz mono floats in `[-1, 1]` (the listener's own array, not to be changed).
- * @property heard what the wake model wrote for it, which is empty when it wrote nothing. It may be anybody's speech.
+ * @property heard what the deciding model wrote for it (the main listener when its second opinion found the phrase), which is
+ *   empty when it wrote nothing. It may be anybody's speech.
  * @property score the best matcher score of the burst against the phrase, `0..1`.
  * @property threshold the acceptance threshold the score was held against.
  * @property accepted true when the burst matched, so the listener goes on to wake the assistant.
  * @property kind how the listener cut the burst: `COMPLETE` (judged whole) or `PREVIEW` (the first seconds of a long burst).
- * @property decodeMillis how long the wake model took on it.
+ * @property decodeMillis how long the decision took, the second opinion included.
  */
 public class JudgedBurst(
     public val audio: FloatArray,
@@ -36,7 +37,7 @@ public fun interface WakeBurstObserver {
  * audio. The listener calls [report] once for every burst it decodes:
  *
  * ```
- * WakeBurstTap.report { JudgedBurst(audio, text, evaluation.bestScore, evaluation.threshold, match != null, b.kind.name, took) }
+ * WakeBurstTap.report { JudgedBurst(audio, decision.heard, decision.score, decision.threshold, decision.match != null, b.kind.name, took) }
  * ```
  *
  * The lambda is only run when somebody is observing, and it is inline, so there is no cost otherwise. The observer must not block:

@@ -1,6 +1,9 @@
 package dev.pitcrew.runtime.sherpa
 
 import dev.pitcrew.core.Transcriber
+import dev.pitcrew.core.wake.JudgedBurst
+import dev.pitcrew.core.wake.WakeBurstObserver
+import dev.pitcrew.core.wake.WakeBurstTap
 import dev.pitcrew.core.wake.WakeMatcher
 import java.io.File
 import kotlin.math.PI
@@ -308,5 +311,80 @@ class WakeListenerTest {
         assertEquals(2, h.listener.stats.bursts)
         assertEquals(2, h.listener.stats.decoded)
         assertEquals(0, h.listener.stats.wakes)
+    }
+
+    private fun TestScope.judged(h: Harness, input: List<FloatArray>): List<JudgedBurst> {
+        val seen = ArrayList<JudgedBurst>()
+        WakeBurstTap.observer = WakeBurstObserver { seen += it }
+        try {
+            val job = play(h, input)
+            advanceUntilIdle()
+            job.cancel()
+        } finally {
+            WakeBurstTap.observer = null
+        }
+        return seen
+    }
+
+    @Test
+    fun everyJudgedBurstIsReportedWithTheDecisionAfterTheSecondOpinion() = runTest(StandardTestDispatcher()) {
+        val h = Harness(ScriptedTranscriber { _, _ -> "a pick curve" }, ScriptedTranscriber { _, _ -> "Hey Pitcrew, pause." })
+
+        val burst = judged(h, frames(-1f, 1.5f, -2f)).single()
+
+        assertTrue(burst.accepted)
+        assertEquals("Hey Pitcrew, pause.", burst.heard)
+        assertTrue(burst.score >= burst.threshold)
+        assertEquals("COMPLETE", burst.kind)
+    }
+
+    @Test
+    fun aMissIsReportedToo() = runTest(StandardTestDispatcher()) {
+        val h = Harness(ScriptedTranscriber { _, _ -> "what time is it" }, ScriptedTranscriber { _, _ -> "x" })
+
+        val burst = judged(h, frames(-1f, 1.5f, -2f)).single()
+
+        assertEquals(false, burst.accepted)
+        assertEquals("what time is it", burst.heard)
+    }
+
+    @Test
+    fun aLongBurstIsReportedOnceAsItsPreview() = runTest(StandardTestDispatcher()) {
+        val h = Harness(ScriptedTranscriber { _, _ -> "hey pitcrew read my messages" }, ScriptedTranscriber { _, _ -> "Hey Pitcrew, read my messages." })
+
+        assertEquals(listOf("PREVIEW"), judged(h, frames(-1f, 6f, -2f)).map { it.kind })
+    }
+
+    @Test
+    fun theDeciderGivesTheListenersVerdictForANearMiss() = runTest {
+        // What "Test it" runs: the same decider on the same audio must say what driving says.
+        val audio = FloatArray(rate)
+        for ((main, woke) in listOf("Hey Pitcrew." to true, "A pick curve." to false)) {
+            var asked = 0
+            val decision = WakeDecider(
+                WakeMatcher("Hey Pitcrew"),
+                ScriptedTranscriber { _, _ -> "a pick curve" },
+                { asked++; ScriptedTranscriber { _, _ -> main } },
+            ).decide(audio)
+
+            assertEquals(woke, decision.match != null)
+            assertEquals(woke, decision.fromSecondOpinion)
+            assertEquals(1, asked)
+        }
+    }
+
+    @Test
+    fun theMainListenerIsNotEvenAskedForWhenItIsNotNeeded() = runTest {
+        for (heard in listOf("Hey, pit crew.", "tomorrow")) {
+            var asked = 0
+            WakeDecider(WakeMatcher("Hey Pitcrew"), ScriptedTranscriber { _, _ -> heard }, { asked++; null }).decide(FloatArray(rate))
+            assertEquals(heard, 0, asked)
+        }
+    }
+
+    @Test
+    fun testItJudgesNoMoreOfACaptureThanDrivingWould() {
+        assertEquals((2.8f * rate).toInt(), WakeDecider.judgedPart(FloatArray(4 * rate)).size)
+        assertEquals(rate, WakeDecider.judgedPart(FloatArray(rate)).size)
     }
 }

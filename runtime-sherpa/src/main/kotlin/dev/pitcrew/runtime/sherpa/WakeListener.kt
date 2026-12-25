@@ -2,7 +2,8 @@ package dev.pitcrew.runtime.sherpa
 
 import dev.pitcrew.core.Transcriber
 import dev.pitcrew.core.log.PitcrewLog
-import dev.pitcrew.core.wake.WakeEvaluation
+import dev.pitcrew.core.wake.JudgedBurst
+import dev.pitcrew.core.wake.WakeBurstTap
 import dev.pitcrew.core.wake.WakeMatch
 import dev.pitcrew.core.wake.WakeMatcher
 import java.io.File
@@ -142,6 +143,13 @@ public class WakeListener internal constructor(
 ) : AutoCloseable {
     /** Measurements since this listener was created. */
     public val stats: WakeStats = WakeStats()
+
+    private val decider = WakeDecider(
+        matcher,
+        wakeTranscriber,
+        if (commandTranscriber === wakeTranscriber) null else ({ commandTranscriber }),
+        config.secondOpinionReach,
+    )
 
     private val frameMillis = 50
     private val leadInFrames = (config.leadInSeconds * 1000 / frameMillis).toInt().coerceAtLeast(0)
@@ -295,56 +303,30 @@ public class WakeListener internal constructor(
         }
         // Judge at most the preview length of a COMPLETE or PREVIEW burst; bursts only get longer if they match.
         val audio = AudioNormalizer.normalize(b.pcm)
-        var text = wakeTranscriber.transcribe(audio).trim()
-        var took = clock() - started
+        val decision = decider.decide(audio)
+        val took = clock() - started
         stats.decode(audio.size * 1000L / MicRecorder.SAMPLE_RATE, took)
-        val evaluation = matcher.evaluate(text)
-        var match = evaluation.match
-        var fromListener = false
-        if (match == null && nearly(evaluation)) {
-            secondOpinion(audio)?.let { (heard, found) ->
-                text = heard
-                match = found
-                fromListener = true
-                took = clock() - started
-            }
-        }
+        val match = decision.match
+        val text = decision.heard
+        WakeBurstTap.report { JudgedBurst(audio, text, decision.score, decision.threshold, match != null, b.kind.name, took) }
         // Misses are as useful as hits when the phrase "never works": what the model wrote and how far it was from the threshold.
         PitcrewLog.user(TAG) {
-            "burst ${"%.1f".format(audio.size / 16000f)} s, ${b.kind}, $took ms: heard \"$text\" -> score ${"%.2f".format(evaluation.bestScore)} " +
-                "vs threshold ${"%.2f".format(evaluation.threshold)}: ${if (match != null) "WAKE" else "miss"}"
+            "burst ${"%.1f".format(audio.size / 16000f)} s, ${b.kind}, $took ms: heard \"$text\" -> score ${"%.2f".format(decision.score)} " +
+                "vs threshold ${"%.2f".format(decision.threshold)}: ${if (match != null) "WAKE" else "miss"}"
         }
         if (match == null) {
             PitcrewLog.i(
                 TAG,
-                "wake miss: burst ${"%.1f".format(audio.size / 16000f)} s decoded in $took ms, score ${"%.2f".format(evaluation.bestScore)} " +
-                    "vs threshold ${"%.2f".format(evaluation.threshold)}",
+                "wake miss: burst ${"%.1f".format(audio.size / 16000f)} s decoded in $took ms, score ${"%.2f".format(decision.score)} " +
+                    "vs threshold ${"%.2f".format(decision.threshold)}",
             )
             return
         }
         if (b.kind == Kind.PREVIEW) {
-            pendingPreview = b.id to match!!
+            pendingPreview = b.id to match
             return
         }
-        wake(b, match!!, text, started, onWake, accepting, fromListener)
-    }
-
-    private fun nearly(evaluation: WakeEvaluation): Boolean =
-        commandTranscriber !== wakeTranscriber && config.secondOpinionReach > 0f && evaluation.bestScore >= evaluation.threshold - config.secondOpinionReach
-
-    /** What the main listener wrote and where the phrase is in it, or null if it is not there or the model failed. */
-    private suspend fun secondOpinion(audio: FloatArray): Pair<String, WakeMatch>? {
-        val heard = try {
-            commandTranscriber.transcribe(audio).trim()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            PitcrewLog.w(TAG, "the main listener could not check a near miss", e)
-            return null
-        }
-        val found = matcher.match(heard)
-        PitcrewLog.user(TAG) { "near miss checked by the main listener: heard \"$heard\" -> ${if (found != null) "WAKE" else "miss"}" }
-        return found?.let { heard to it }
+        wake(b, match, text, started, onWake, accepting, decision.fromSecondOpinion)
     }
 
     private suspend fun wake(
