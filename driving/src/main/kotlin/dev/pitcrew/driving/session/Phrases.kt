@@ -21,6 +21,8 @@ internal object Phrases {
     const val NO_CALL = "No call is ringing."
     const val CANNOT_ANSWER = "I couldn't pick up. Answer on your phone."
     const val CANNOT_DECLINE = "I couldn't decline it. Use your phone."
+    const val CANNOT_END_CALL = "I couldn't end the call. Use your phone."
+    const val CANNOT_END_CALL_PERMISSION = "I need call permission to end a call. Turn it on in Pitcrew settings."
     const val ASK_CALL_AGAIN = "Answer or decline?"
     const val STOPPING = "Stopping driving mode."
     const val HELP = "I can read and reply to your messages, control your music, answer calls and tell the time. Say your wake phrase first."

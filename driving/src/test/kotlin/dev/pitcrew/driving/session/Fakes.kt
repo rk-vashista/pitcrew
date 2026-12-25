@@ -246,9 +246,17 @@ internal class FakeCalls : CallTool {
     var answerResult: ToolResult = ToolResult.Success
     override suspend fun ringing(): IncomingCall? = ringing
     override suspend fun answer(): ToolResult = answerResult.also { actions += "answer" }
-    override suspend fun reject(): ToolResult = ToolResult.Success.also { actions += "reject" }
-    override suspend fun hangUp(): ToolResult = hangUpResult.also { actions += "hangup" }
+    var rejectResult: ToolResult = ToolResult.Success
+    override suspend fun reject(): ToolResult = rejectResult.also { actions += "reject" }
+    override suspend fun hangUp(): ToolResult {
+        actions += "hangup"
+        if (hangUpMillis > 0) delay(hangUpMillis)
+        return hangUpResult
+    }
     var hangUpResult: ToolResult = ToolResult.Success
+
+    /** How long a hang-up takes to be verified, so a second tap can arrive while the first is still working. */
+    var hangUpMillis: Long = 0
 }
 
 internal fun message(

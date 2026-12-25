@@ -993,6 +993,48 @@ internal class DrivingAssistantSession(
         }
     }
 
+    /**
+     * The user tapped End call, on the Drive screen or in the notification. Only a call in progress ([CallPhase.OFFHOOK]) is ended:
+     * a ringing call is answered or declined through the question, and with no call there is nothing to do. The tool presses
+     * the platform's end-call and then the dialer's Hang up button, and says which worked, so a failure is shown, not hidden.
+     * There is no voice route: during a call the microphone is the call's, so Pitcrew does not listen.
+     */
+    fun endCall() {
+        scope.launch {
+            if (!started || phase != CallPhase.OFFHOOK) {
+                PitcrewLog.i(PitcrewLog.CALLS, "end call ignored: no call in progress (phone ${phase.name.lowercase()})")
+                return@launch
+            }
+            if (endingCall) {
+                PitcrewLog.i(PitcrewLog.CALLS, "end call ignored: already ending the call")
+                return@launch
+            }
+            endingCall = true
+            try {
+                PitcrewLog.i(PitcrewLog.CALLS, "ending the call")
+                when (val result = tools.calls.hangUp()) {
+                    ToolResult.Success -> {
+                        PitcrewLog.i(PitcrewLog.CALLS, "the call was ended")
+                        append(TurnRole.SYSTEM_EVENT, "Ended call", ActionSummary("Ended call", ActionKind.CALL))
+                    }
+                    is ToolResult.Failure -> {
+                        PitcrewLog.w(PitcrewLog.CALLS, "could not end the call: ${result.reason} (${result.message})")
+                        append(TurnRole.SYSTEM_EVENT, "Could not end the call")
+                        // Nothing is spoken over a call, so the failure goes on the screen and in the notification text.
+                        _state.value = AssistantState.Error(
+                            if (result.reason == FailureReason.PERMISSION_MISSING) Phrases.CANNOT_END_CALL_PERMISSION else Phrases.CANNOT_END_CALL,
+                            recoverable = true,
+                        )
+                    }
+                }
+            } finally {
+                endingCall = false
+            }
+        }
+    }
+
+    private var endingCall = false
+
     // -- free form
 
     private suspend fun freeForm(text: String) {
@@ -1045,6 +1087,8 @@ internal class DrivingAssistantSession(
                             engines.speaker.stop()
                         }
                     }
+                    // What waited for the ringing to end (a message) may go now.
+                    pump()
                 } else {
                     PitcrewLog.i(PitcrewLog.CALLS, "a call is ringing: ${Redact.text(call.displayName)} ${Redact.number(call.number)}, driving=$drivingMode")
                     if (drivingMode) {
@@ -1080,6 +1124,8 @@ internal class DrivingAssistantSession(
                 if (_state.value is AssistantState.Listening || _state.value is AssistantState.Speaking) _state.value = restingState()
             }
             CallPhase.IDLE -> {
+                // A failed End call stays on screen only while the call is up.
+                (_state.value as? AssistantState.Error)?.let { if (it.message == Phrases.CANNOT_END_CALL || it.message == Phrases.CANNOT_END_CALL_PERMISSION) _state.value = restingState() }
                 queue.removeAll { it is Announcement.Call }
                 if (awaiting is Awaiting.CallOffer) {
                     clearAwaiting()
@@ -1136,6 +1182,8 @@ internal class DrivingAssistantSession(
         // In a call the speaker is the call's. Messages wait; there is nothing to say about a call that is already answered.
         if (phase == CallPhase.OFFHOOK) return
         val next = queue.first()
+        // A ringing phone owns the speaker too: a message waits for the ringing to end, even after the call question has lapsed.
+        if (callRinging && next !is Announcement.Call) return
         // A pending reply confirmation waits for the user, except that a ringing call takes precedence.
         if (awaiting != null && next !is Announcement.Call) return
         queue.removeFirst()
