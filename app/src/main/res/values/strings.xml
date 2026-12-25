@@ -188,6 +188,7 @@
     <string name="qa_music_cd">Play or pause music</string>
     <string name="qa_next_cd">Next song</string>
 
+    <string name="error_dismiss">Dismiss</string>
     <string name="error_try_again">Try again</string>
     <string name="error_open_crew">Open Crew</string>
 

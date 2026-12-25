@@ -412,12 +412,12 @@ internal fun ConfirmationCard(confirmation: Confirmation, onConfirm: (Boolean) -
     }
 }
 
-/** An error from the session, with the one thing that can help. */
+/** An error from the session, with the one thing that can help. During a call the button only dismisses: End call is the retry. */
 @Composable
-internal fun ErrorPanel(error: DriveError, onTryAgain: () -> Unit, onOpenCrew: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ErrorPanel(error: DriveError, onTryAgain: () -> Unit, onOpenCrew: () -> Unit, modifier: Modifier = Modifier, duringCall: Boolean = false) {
     Column(modifier = modifier.fillMaxWidth().heightIn(min = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         if (error.recoverable) {
-            PrimaryButton(stringResource(R.string.error_try_again), onClick = onTryAgain, modifier = Modifier.fillMaxWidth(), height = TouchTarget.Driving, icon = R.drawable.ic_refresh)
+            PrimaryButton(stringResource(if (duringCall) R.string.error_dismiss else R.string.error_try_again), onClick = onTryAgain, modifier = Modifier.fillMaxWidth(), height = TouchTarget.Driving, icon = if (duringCall) R.drawable.ic_close else R.drawable.ic_refresh)
         } else {
             PrimaryButton(stringResource(R.string.error_open_crew), onClick = onOpenCrew, modifier = Modifier.fillMaxWidth(), height = TouchTarget.Driving)
         }
