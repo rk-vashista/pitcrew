@@ -328,6 +328,22 @@ class CallActionsTest {
     // ------------------------------------------------------------------ hanging up a call in progress
 
     @Test
+    fun withACallWaitingTheCallInProgressIsEndedByItsOwnButtonOnly() = runTest {
+        val phone = FakePhone(this).apply { state = CallPhase.RINGING; hangUpNotification = NotificationOutcome.SENT }
+
+        assertEquals(ToolResult.Success, chain(phone).hangUp())
+        assertEquals(listOf("notification-hangup"), phone.steps)
+    }
+
+    @Test
+    fun withACallWaitingAndNoButtonEndCallIsAskedOnceAndTheWaitingCallIsNeverDeclined() = runTest {
+        val phone = FakePhone(this).apply { state = CallPhase.RINGING }
+
+        assertEquals(ToolResult.Success, chain(phone).hangUp())
+        assertEquals(listOf("notification-hangup", "end"), phone.steps)
+    }
+
+    @Test
     fun hangUpEndsTheCallInProgressAndVerifiesIdle() = runTest {
         val phone = FakePhone(this).apply { state = CallPhase.OFFHOOK; onEnd = CallPhase.IDLE to 200 }
 
@@ -364,13 +380,6 @@ class CallActionsTest {
         val phone = FakePhone(this).apply { state = CallPhase.IDLE }
         assertEquals(FailureReason.NOT_FOUND, (chain(phone).hangUp() as ToolResult.Failure).reason)
         assertTrue(phone.steps.isEmpty())
-    }
-
-    @Test
-    fun hangUpOfARingingCallDeclinesIt() = runTest {
-        val phone = FakePhone(this).apply { onEnd = CallPhase.IDLE to 100 }
-        assertEquals(ToolResult.Success, chain(phone).hangUp())
-        assertTrue(log.any { it.contains("decline: step 1 verified") })
     }
 
     @Test

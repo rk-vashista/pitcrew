@@ -168,6 +168,13 @@ Announcements (a message, a call) queue until the turn ends, except that a ringi
   ("I couldn't end the call. Use your phone.") rather than hiding it. There is **no voice hang-up**: the call owns the
   microphone, and whether Android hands a third-party recorder any audio during a call is not verified (the debug
   recording diagnostics below are there to settle it). No accessibility service is used.
+- **Call waiting.** Android reports a second, waiting call as "ringing" over the call in progress. After off hook, the
+  session treats that as still in the call until the phone is off hook or idle again: nothing is asked or said, the
+  microphone stays released and End call stays. The call state does not say when the first call ends while the second
+  still rings, so Pitcrew stays quiet then too. End call presses only the call notification's Hang up button, or, when
+  there is none, `TelecomManager.endCall()` once. AOSP's `endCall` ends the foreground (active) call, but the API
+  documentation says a ringing call is rejected first, so on the fallback there is **no guarantee** which call ends,
+  and the state cannot show which did. Not tried on a phone.
 - The transcript keeps the last 50 turns in memory. Nothing is written to disk.
 - Message text, transcripts and prompts are never logged. Debug logs show states and lengths. The one exception is
   Pitcrew's own debug fake-message notifications (`dev.pitcrew.debug.FAKE_MESSAGE`), whose text is test data and

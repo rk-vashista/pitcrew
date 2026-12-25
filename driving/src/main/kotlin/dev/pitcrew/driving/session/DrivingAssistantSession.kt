@@ -119,7 +119,10 @@ internal class DrivingAssistantSession(
     private val callRinging: Boolean
         get() = phase == CallPhase.RINGING || (ringingCall != null && phase != CallPhase.OFFHOOK)
 
-    /** What the phone is doing about calls. The runtime releases the microphone while this is [CallPhase.OFFHOOK]. */
+    /**
+     * What the phone is doing about calls. The runtime releases the microphone while this is [CallPhase.OFFHOOK], which it
+     * stays while a second call waits.
+     */
     val callPhase: StateFlow<CallPhase> = _callPhase.asStateFlow()
 
     // Who the last read-out covered when it covered several conversations, so "reply" asks instead of guessing.
@@ -1074,6 +1077,11 @@ internal class DrivingAssistantSession(
         jobs += scope.launch { tools.calls.phases.collect { onCallPhase(it) } }
         jobs += scope.launch {
             tools.calls.ringingChanges.collect { call ->
+                if (call != null && phase == CallPhase.OFFHOOK) {
+                    // Call waiting: nothing is said or asked over the call in progress.
+                    PitcrewLog.i(PitcrewLog.CALLS, "a second call is waiting")
+                    return@collect
+                }
                 ringingCall = call
                 if (call == null) {
                     PitcrewLog.i(PitcrewLog.CALLS, "the call stopped ringing (phone ${phase.name.lowercase()})")
@@ -1106,11 +1114,15 @@ internal class DrivingAssistantSession(
      * was saying or listening to stops at once, the call question is forgotten, and nothing is spoken until it ends. When
      * a call stops ringing without being answered (the caller gave up, or it was declined) the question stops too.
      */
-    private fun onCallPhase(next: CallPhase) {
+    private fun onCallPhase(reported: CallPhase) {
         val before = phase
+        // Android calls a waiting call "ringing", over the call still in progress. Until the phone is idle or off-hook again
+        // this stays a call in progress: the microphone and the speaker are that call's. The phone state does not say when
+        // the first call ends with the second still ringing, so Pitcrew stays quiet then too.
+        val next = if (before == CallPhase.OFFHOOK && reported == CallPhase.RINGING) CallPhase.OFFHOOK else reported
         phase = next
         _callPhase.value = next
-        PitcrewLog.i(PitcrewLog.CALLS, "call state $before -> $next")
+        PitcrewLog.i(PitcrewLog.CALLS, "call state $before -> $reported${if (next != reported) " (call waiting, still in the call)" else ""}")
         if (next == before) return
         when (next) {
             CallPhase.OFFHOOK -> {

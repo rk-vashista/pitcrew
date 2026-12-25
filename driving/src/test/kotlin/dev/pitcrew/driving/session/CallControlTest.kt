@@ -297,4 +297,73 @@ class CallControlTest {
         h.elapse(500)
         assertTrue(h.calls.actions.isEmpty())
     }
+
+    // ---------------------------------------------------------------- call waiting
+
+    private suspend fun Harness.secondCallWaits() {
+        goOffHook()
+        elapse(500)
+        ring(IncomingCall("+4915199999", "Asha"))
+        elapse(5_000)
+    }
+
+    @Test
+    fun aSecondCallDuringACallIsNotAskedAboutAndTheMicrophoneStaysClosed() = runTest {
+        val h = Harness(this)
+        h.begin()
+        h.capturer.hear("answer")
+
+        h.secondCallWaits()
+
+        assertTrue("not a word over the call: ${h.speaker.spoken}", h.speaker.spoken.isEmpty())
+        assertEquals(0, h.capturer.begins)
+        assertTrue(h.calls.actions.isEmpty())
+        assertEquals("End call stays and the microphone stays released", CallPhase.OFFHOOK, h.session.callPhase.value)
+        h.session.onTalk()
+        h.elapse(3_000)
+        assertEquals(0, h.capturer.begins)
+        assertFalse(h.session.acceptsWake)
+    }
+
+    @Test
+    fun endCallStillWorksWhileASecondCallWaits() = runTest {
+        val h = Harness(this)
+        h.begin()
+        h.secondCallWaits()
+
+        h.session.endCall()
+        h.elapse(500)
+
+        assertEquals(listOf("hangup"), h.calls.actions)
+    }
+
+    @Test
+    fun whenTheWaitingCallGivesUpTheCallGoesOn() = runTest {
+        val h = Harness(this)
+        h.begin()
+        h.secondCallWaits()
+
+        h.goOffHook()
+        h.elapse(5_000)
+
+        assertEquals(CallPhase.OFFHOOK, h.session.callPhase.value)
+        assertTrue(h.speaker.spoken.isEmpty())
+        assertEquals(0, h.capturer.begins)
+    }
+
+    @Test
+    fun onceThePhoneIsIdleTheNextCallIsAskedAboutAsUsual() = runTest {
+        val h = Harness(this)
+        h.begin()
+        h.secondCallWaits()
+        h.stopRinging()
+        h.elapse(2_000)
+        assertEquals(CallPhase.IDLE, h.session.callPhase.value)
+
+        h.ring()
+        h.elapse(5_000)
+
+        assertEquals(CallPhase.RINGING, h.session.callPhase.value)
+        assertTrue(h.speaker.spoken.isNotEmpty())
+    }
 }

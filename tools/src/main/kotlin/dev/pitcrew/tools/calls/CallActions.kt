@@ -135,14 +135,14 @@ internal class CallActions(
 
     /**
      * Ends the call in progress: `endCall` first, then the Hang up button of the call notification, each checked by the
-     * call state going [CallPhase.IDLE]. A ringing call is declined instead, and with no call there is nothing to end.
+     * call state going [CallPhase.IDLE]. With no call there is nothing to end. While a second call waits, see [hangUpBesideWaiting].
      */
     suspend fun hangUp(): ToolResult {
         val start = controls.phase()
         log("hang up: phone is $start, answer permission ${controls.hasAnswerPermission()}")
         when (start) {
             CallPhase.IDLE -> return ToolResult.Failure(FailureReason.NOT_FOUND, "There is no call to end")
-            CallPhase.RINGING -> return reject()
+            CallPhase.RINGING -> return hangUpBesideWaiting()
             CallPhase.OFFHOOK -> Unit
         }
         var permissionMissing = false
@@ -168,6 +168,23 @@ internal class CallActions(
         } else {
             ToolResult.Failure(FailureReason.NOT_SUPPORTED, "Could not end the call: no method ended it")
         }
+    }
+
+    /**
+     * The phone says "ringing" while a call is to be ended: a second call is waiting. Exactly one action is taken and the
+     * waiting call's Decline button is never pressed. The call notification's Hang up button comes first because it belongs
+     * to the call in progress. `endCall` is the fallback: the platform's source ends the foreground call, which is the
+     * active one, but its documentation says a ringing call is rejected first, and a phone maker may follow that. The call
+     * state stays "ringing" either way, so the result cannot be verified.
+     */
+    private fun hangUpBesideWaiting(): ToolResult {
+        val sent = controls.hangUpFromNotification()
+        log("hang up with a call waiting: notification Hang up action -> $sent")
+        if (sent == NotificationOutcome.SENT) return ToolResult.Success
+        if (!controls.hasAnswerPermission()) return ToolResult.Failure(FailureReason.PERMISSION_MISSING, "Call permission is off")
+        val ended = controls.endCall()
+        log("hang up with a call waiting: endCall -> $ended")
+        return if (ended) ToolResult.Success else ToolResult.Failure(FailureReason.NOT_SUPPORTED, "Could not end the call: no method ended it")
     }
 
     private enum class Verdict { Reached, CallerGone, TimedOut }

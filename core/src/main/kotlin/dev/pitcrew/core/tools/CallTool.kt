@@ -48,7 +48,9 @@ public interface CallTool : Tool {
      * Ends the call that is in progress ([CallPhase.OFFHOOK]) and returns once the phone is idle: the platform's own
      * end-call first, then the Hang up button of the phone app's call notification, each checked against the call state.
      * Fails with [FailureReason.NOT_FOUND] when there is no call to end and [FailureReason.NOT_SUPPORTED] when no way
-     * worked. A ringing call is rejected instead. Added after the first version, so the default says it cannot.
+     * worked. Only for use when a call is in progress: if the phone reports ringing then, a second call is waiting, one
+     * attempt is made to end the call in progress and its outcome cannot be verified. Added after the first version, so the
+     * default says it cannot.
      */
     public suspend fun hangUp(): ToolResult = ToolResult.Failure(FailureReason.NOT_SUPPORTED, "Ending a call is not supported")
 }

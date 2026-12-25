@@ -132,7 +132,8 @@ small, and none of them throws for expected problems:
   the platform's own call, then the dialer notification's Answer or Decline button, and check the call state after each
   (off hook, or no longer ringing, within 1.5 s). `hangUp()` ends a call that is off hook the same way (the platform's
   end-call, then the dialer's Hang up button, verified by the phone going idle); it is what End call presses, and no
-  intent reaches it. While a call rings, every utterance is a reply to the call and nothing else is routed or spoken. While a call is off hook the session says and listens to nothing, the
+  intent reaches it. If the phone reports ringing while a call is to be ended (call waiting), `hangUp()` makes one attempt
+  (the notification's Hang up, else `endCall`), never presses Decline and cannot verify the result. While a call rings, every utterance is a reply to the call and nothing else is routed or spoken. While a call is off hook the session says and listens to nothing, the
   runtime closes the microphone, and the wake phrase is paused until the phone is idle again.
 - `ToolAvailability.missing: StateFlow<Set<Requirement>>` lists what the user still has to grant:
   `NOTIFICATION_ACCESS`, `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`, `READ_CONTACTS`. Each `Tool` also
