@@ -36,7 +36,13 @@ public class SherpaTranscriber(
     override suspend fun load(modelDir: File) {
         withContext(Dispatchers.Default) {
             loadLock.withLock {
-                val files = AsrModelFiles.detect(modelDir)
+                val detected = AsrModelFiles.detect(modelDir)
+                // A Parakeet downloaded before its vocabulary file came with it gets one made here.
+                val files = if (detected is AsrModelFiles.NemoTransducer && detected.bpeVocab == null) {
+                    detected.copy(bpeVocab = BpeVocab.derive(detected.tokens))
+                } else {
+                    detected
+                }
                 val started = System.nanoTime()
                 // Command words can be favoured only with the vocabulary file; without it the decode stays greedy.
                 val hotwords = (files as? AsrModelFiles.NemoTransducer)?.bpeVocab?.let { runCatching { Hotwords.write(modelDir) }.getOrNull() }
