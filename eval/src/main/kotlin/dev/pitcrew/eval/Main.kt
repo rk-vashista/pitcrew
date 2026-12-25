@@ -37,7 +37,7 @@ fun main(argv: Array<String>) {
         "commands" -> {
             val split = one("split") ?: "all"
             val rows = CommandEval.rows(File(one("data") ?: "eval/commands", "commands.tsv"), split)
-            val texts = one("texts")?.let { f -> Tsv.read(File(f)).rows.associate { it[0] to it[1] } } ?: emptyMap()
+            val texts = one("texts")?.let { f -> Tsv.read(File(f)).rows.groupBy({ it[0] }, { it.getOrElse(1) { "" } }) } ?: emptyMap()
             val rules = RulesIntentRouter()
             val chains = ArrayList<Chain>()
             chains += Chain(rules, null)
@@ -63,7 +63,7 @@ fun main(argv: Array<String>) {
         "callreplies" -> {
             val split = one("split") ?: "all"
             val rows = CommandEval.rows(File(one("data") ?: "eval/commands", "callreplies.tsv"), split)
-            val texts = one("texts")?.let { f -> Tsv.read(File(f)).rows.associate { it[0] to it[1] } } ?: emptyMap()
+            val texts = one("texts")?.let { f -> Tsv.read(File(f)).rows.groupBy({ it[0] }, { it.getOrElse(1) { "" } }) } ?: emptyMap()
             val rs = CommandEval.callReplies(rows, texts)
             println(CommandEval.header())
             println(CommandEval.line(CommandEval.Summary("CallReply", rs)))

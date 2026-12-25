@@ -38,14 +38,16 @@ object CommandEval {
         }
     }
 
-    fun run(chain: Chain, rows: List<Row>, texts: Map<String, String>): List<Result> = rows.mapNotNull { row ->
-        val text = texts[row.id] ?: if (texts.isEmpty()) row.text else return@mapNotNull null
-        val context = contextOf(row.context)
-        val started = System.nanoTime()
-        val verdict = chain.decide(row, text, context)
-        val ms = (System.nanoTime() - started) / 1_000_000
-        // An answer or decline with no call ringing is dropped before it is scored: it cannot run.
-        Result(row, text, verdict, classify(row, context, verdict), ms)
+    /** [texts] holds, per row id, what each recording of the row was heard as; empty to score the written text. */
+    fun run(chain: Chain, rows: List<Row>, texts: Map<String, List<String>>): List<Result> = rows.flatMap { row ->
+        val heard = if (texts.isEmpty()) listOf(row.text) else texts[row.id].orEmpty()
+        heard.map { text ->
+            val context = contextOf(row.context)
+            val started = System.nanoTime()
+            val verdict = chain.decide(row, text, context)
+            val ms = (System.nanoTime() - started) / 1_000_000
+            Result(row, text, verdict, classify(row, context, verdict), ms)
+        }
     }
 
     class Summary(val label: String, val results: List<Result>) {
@@ -88,8 +90,11 @@ object CommandEval {
     )
 
     /** The replies to "Answer?" scored against CallReply. */
-    fun callReplies(rows: List<Row>, texts: Map<String, String>): List<Result> = rows.mapNotNull { row ->
-        val text = texts[row.id] ?: if (texts.isEmpty()) row.text else return@mapNotNull null
+    fun callReplies(rows: List<Row>, texts: Map<String, List<String>>): List<Result> = rows.flatMap { row ->
+        (if (texts.isEmpty()) listOf(row.text) else texts[row.id].orEmpty()).map { text -> callReply(row, text) }
+    }
+
+    private fun callReply(row: Row, text: String): Result {
         val started = System.nanoTime()
         val reply = CallReply.parse(text, WAKE_PHRASE)
         val ms = (System.nanoTime() - started) / 1_000_000
@@ -98,6 +103,6 @@ object CommandEval {
             CallReply.DECLINE -> Verdict.Act(Intent.RejectCall, Source.RULES)
             CallReply.UNKNOWN -> Verdict.Abstain()
         }
-        Result(row, text, verdict, classify(row, contextOf("ring"), verdict), ms)
+        return Result(row, text, verdict, classify(row, contextOf("ring"), verdict), ms)
     }
 }

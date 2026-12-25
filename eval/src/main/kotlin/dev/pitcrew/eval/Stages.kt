@@ -69,14 +69,14 @@ class FunctionGemmaStage(private val llm: LlmClient, private val minProbability:
     }
 }
 
-/** A Python-side classifier's answers, read from a file of `id <tab> label <tab> score <tab> margin`. */
+/** A Python-side classifier's answers, read from a file of `command <tab> label <tab> score <tab> margin`. */
 class PrecomputedStage(file: File, private val minScore: Double, private val minMargin: Double, override val name: String) : Stage2 {
     private data class Answer(val label: String, val score: Double, val margin: Double)
 
     private val answers: Map<String, Answer> = Tsv.read(file).rows.associate { it[0] to Answer(it[1], it[2].toDouble(), it[3].toDouble()) }
 
     override fun decide(row: Row, command: String, context: RouterContext): Verdict {
-        val a = answers[row.id] ?: return Verdict.Abstain("no answer")
+        val a = answers[command] ?: return Verdict.Abstain("no answer")
         if (a.label == "none" || a.score < minScore || a.margin < minMargin) return Verdict.Abstain("${a.label} %.2f/%.2f".format(a.score, a.margin))
         val intent = intentOfWord(a.label) ?: return Verdict.Abstain("${a.label}: needs slots")
         return Verdict.Act(CommandMapping.gate(intent, command, context), Source.CLASSIFIER, a.score.toFloat(), "${a.label} %.2f/%.2f".format(a.score, a.margin))
