@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,7 +45,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import dev.pitcrew.app.R
 import dev.pitcrew.app.ui.components.PillKind
 import dev.pitcrew.app.ui.components.PrimaryButton
+import dev.pitcrew.app.ui.components.QuietButton
 import dev.pitcrew.app.ui.components.SecondaryButton
 import dev.pitcrew.app.ui.theme.PillShape
 import dev.pitcrew.app.ui.theme.PitcrewTheme
@@ -225,24 +231,73 @@ private fun CrewChipView(chip: CrewChip, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-/** Shown while not driving: a short hint and the big Start button. */
+/**
+ * Shown while not driving: a short hint and the big Start button. From the tap until the session is live the button is disabled
+ * and says "Starting", with how far the crew has loaded under it, and a Cancel that gives the start up. (A failed start's reason is
+ * the caption above the orb.)
+ */
 @Composable
-internal fun StartPanel(onStart: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StartPanel(
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+    starting: Boolean = false,
+    progress: StartProgress? = null,
+    onCancel: () -> Unit = {},
+) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         Text(
-            text = stringResource(R.string.drive_not_driving_hint),
+            text = when {
+                starting && progress != null -> stringResource(R.string.drive_starting_progress, progress.ready, progress.total)
+                starting -> stringResource(R.string.drive_starting_hint)
+                else -> stringResource(R.string.drive_not_driving_hint)
+            },
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (starting && progress != null && progress.total > 0) {
+            LinearProgressIndicator(progress = { progress.ready.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
+        } else if (starting) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        PrimaryButton(
+            text = stringResource(if (starting) R.string.drive_starting else R.string.drive_start),
+            onClick = onStart,
+            modifier = Modifier.fillMaxWidth(),
+            height = 80.dp,
+            icon = if (starting) null else R.drawable.ic_play_arrow,
+            enabled = !starting,
+        )
+        if (starting) QuietButton(stringResource(R.string.drive_cancel_start), onClick = onCancel, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** What replaces the talk controls during a call: why Pitcrew is quiet, and a large End call button. */
+@Composable
+internal fun EndCallPanel(onEndCall: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+        Text(
+            text = stringResource(R.string.drive_on_call_hint),
             modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        PrimaryButton(
-            text = stringResource(R.string.drive_start),
-            onClick = onStart,
-            modifier = Modifier.fillMaxWidth(),
-            height = 80.dp,
-            icon = R.drawable.ic_play_arrow,
-        )
+        Button(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onEndCall()
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+            shape = PillShape,
+            colors = ButtonDefaults.buttonColors(containerColor = PitcrewTheme.colors.error, contentColor = MaterialTheme.colorScheme.onError),
+        ) {
+            Icon(painterResource(R.drawable.ic_phone), contentDescription = null, modifier = Modifier.size(32.dp))
+            Box(Modifier.size(Spacing.Xs))
+            Text(stringResource(R.string.drive_end_call), style = PitcrewTheme.text.driveLabel.copy(color = Color.Unspecified))
+        }
     }
 }
 
@@ -357,12 +412,12 @@ internal fun ConfirmationCard(confirmation: Confirmation, onConfirm: (Boolean) -
     }
 }
 
-/** An error from the session, with the one thing that can help. */
+/** An error from the session, with the one thing that can help. During a call the button only dismisses: End call is the retry. */
 @Composable
-internal fun ErrorPanel(error: DriveError, onTryAgain: () -> Unit, onOpenCrew: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ErrorPanel(error: DriveError, onTryAgain: () -> Unit, onOpenCrew: () -> Unit, modifier: Modifier = Modifier, duringCall: Boolean = false) {
     Column(modifier = modifier.fillMaxWidth().heightIn(min = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         if (error.recoverable) {
-            PrimaryButton(stringResource(R.string.error_try_again), onClick = onTryAgain, modifier = Modifier.fillMaxWidth(), height = TouchTarget.Driving, icon = R.drawable.ic_refresh)
+            PrimaryButton(stringResource(if (duringCall) R.string.error_dismiss else R.string.error_try_again), onClick = onTryAgain, modifier = Modifier.fillMaxWidth(), height = TouchTarget.Driving, icon = if (duringCall) R.drawable.ic_close else R.drawable.ic_refresh)
         } else {
             PrimaryButton(stringResource(R.string.error_open_crew), onClick = onOpenCrew, modifier = Modifier.fillMaxWidth(), height = TouchTarget.Driving)
         }

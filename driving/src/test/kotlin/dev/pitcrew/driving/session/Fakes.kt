@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal class FakeClock(private val scheduler: TestCoroutineScheduler) : SessionClock {
     override fun elapsedMillis(): Long = scheduler.currentTime
@@ -66,6 +67,9 @@ internal class FakeCapturer : Capturer {
 
     val begins: Int get() = noSpeechTimeouts.size
 
+    /** The captures (counted from 1, in the order they began) that were ended early with [CaptureHandle.finish]. */
+    val finished = mutableListOf<Int>()
+
     /** Whether the car microphone was allowed, for each [prepare], in order. */
     val prepares = mutableListOf<Boolean>()
     var cancelledPrepares = 0
@@ -83,26 +87,30 @@ internal class FakeCapturer : Capturer {
         this.options += options
         val item = queue.removeFirstOrNull() ?: Item.Silence
         val release = CompletableDeferred<Unit>()
+        val finishedEarly = CompletableDeferred<Unit>()
+        val number = begins
         val level = MutableStateFlow(0f)
+        // What a real capture does when it is finished before anybody spoke: it ends at once, with nothing in it.
+        val tooEarly = Captured(FloatArray(1_600), speech = false)
         return object : CaptureHandle {
             override val level: StateFlow<Float> = level
             override fun finish() {
+                finished += number
+                finishedEarly.complete(Unit)
                 release.complete(Unit)
             }
             override fun cancel() {
                 release.complete(Unit)
             }
             override suspend fun await(): Captured = when (item) {
-                is Item.Heard -> {
-                    delay(item.durationMillis)
-                    captured(item.text)
-                }
+                is Item.Heard -> if (withTimeoutOrNull(item.durationMillis) { finishedEarly.await() } != null) tooEarly else captured(item.text)
                 is Item.Held -> {
                     release.await()
                     captured(item.text)
                 }
-                Item.Silence -> {
-                    delay(((noSpeechTimeoutSeconds ?: 6f) * 1000).toLong())
+                Item.Silence -> if (withTimeoutOrNull(((noSpeechTimeoutSeconds ?: 6f) * 1000).toLong()) { finishedEarly.await() } != null) {
+                    tooEarly
+                } else {
                     // A real capture of nobody speaking is the whole recording, seconds of it.
                     Captured(FloatArray(((noSpeechTimeoutSeconds ?: 6f) * 16_000).toInt()), speech = false)
                 }
@@ -222,6 +230,7 @@ internal class FakeMedia : MediaTool {
     override suspend fun next(): ToolResult = result.also { calls += "next" }
     override suspend fun previous(): ToolResult = result.also { calls += "previous" }
     override suspend fun playFromSearch(query: String): ToolResult = result.also { calls += "search:$query" }
+    override suspend fun changeVolume(change: dev.pitcrew.core.intent.VolumeChange): ToolResult = result.also { calls += "volume:$change" }
     override suspend fun nowPlaying(): NowPlaying? = if (playing) NowPlaying("com.spotify", "Spotify", "Song", "Artist") else null
     override suspend fun isPlaying(): Boolean = playing
 }
@@ -237,7 +246,17 @@ internal class FakeCalls : CallTool {
     var answerResult: ToolResult = ToolResult.Success
     override suspend fun ringing(): IncomingCall? = ringing
     override suspend fun answer(): ToolResult = answerResult.also { actions += "answer" }
-    override suspend fun reject(): ToolResult = ToolResult.Success.also { actions += "reject" }
+    var rejectResult: ToolResult = ToolResult.Success
+    override suspend fun reject(): ToolResult = rejectResult.also { actions += "reject" }
+    override suspend fun hangUp(): ToolResult {
+        actions += "hangup"
+        if (hangUpMillis > 0) delay(hangUpMillis)
+        return hangUpResult
+    }
+    var hangUpResult: ToolResult = ToolResult.Success
+
+    /** How long a hang-up takes to be verified, so a second tap can arrive while the first is still working. */
+    var hangUpMillis: Long = 0
 }
 
 internal fun message(

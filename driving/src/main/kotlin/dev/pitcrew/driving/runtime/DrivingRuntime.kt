@@ -11,6 +11,8 @@ import dev.pitcrew.core.settings.PitcrewSettings
 import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.core.tools.MediaKeyGate
 import dev.pitcrew.driving.engine.AndroidModelLoader
+import dev.pitcrew.driving.engine.AudioRecordingDiagnostics
+import dev.pitcrew.driving.engine.CallMicProbe
 import dev.pitcrew.driving.engine.MicLease
 import dev.pitcrew.driving.engine.ToneCues
 import dev.pitcrew.driving.service.RuntimeHandle
@@ -53,11 +55,14 @@ internal class DrivingRuntime(
     private val lease: MicLease,
     private val loader: AndroidModelLoader,
     private val cues: ToneCues,
-    private val notifier: (String) -> Unit,
+    private val notifier: (text: String, callActive: Boolean) -> Unit,
     private val onFailure: (message: String, recoverable: Boolean) -> Unit,
     private val onDegraded: (message: String) -> Unit,
+    /** Debug builds: watches what the system makes of the recordings for the length of the session. */
+    private val recordings: AudioRecordingDiagnostics? = null,
 ) : RuntimeHandle {
     private var headset: HeadsetButton? = null
+    private val callProbe = CallMicProbe(mic, scope)
     private var jobs: List<Job> = emptyList()
 
     @Volatile
@@ -71,6 +76,7 @@ internal class DrivingRuntime(
         private set
 
     override suspend fun start() {
+        recordings?.start()
         lease.acquire()
         headset = try {
             HeadsetButton(context) { session.onTalk() }.also { button ->
@@ -86,15 +92,29 @@ internal class DrivingRuntime(
         }
         val started = mutableListOf<Job>()
         started += scope.launch {
-            combine(session.state, settings.map { if (it.wakeWordEnabled) it.wakePhrase else null }.distinctUntilChanged(), mic.failure) { state, wake, failure ->
-                StatusText.of(state, wake, failure != null)
-            }.distinctUntilChanged().collect { notifier(it) }
+            combine(
+                session.state,
+                settings.map { if (it.wakeWordEnabled) it.wakePhrase else null }.distinctUntilChanged(),
+                mic.failure,
+                session.callPhase,
+            ) { state, wake, failure, phase ->
+                val callActive = phase == CallPhase.OFFHOOK
+                StatusText.of(state, wake, failure != null, callActive) to callActive
+            }.distinctUntilChanged().collect { (text, callActive) -> notifier(text, callActive) }
         }
         started += scope.launch {
             // A call owns the microphone from the moment it is answered (or placed): let go of it, and take it back at IDLE.
             // The wake listener is paused by the session while a call rings or runs (it stops accepting wakes).
             session.callPhase.collect { phase ->
-                if (phase == CallPhase.OFFHOOK) lease.suspendForCall() else lease.resumeAfterCall()
+                if (phase == CallPhase.OFFHOOK) {
+                    lease.suspendForCall()
+                    // Debug builds only: one short look at whether Android silences a third-party recorder during a call.
+                    callProbe.start()
+                } else {
+                    // The probe holds the microphone open; it must have let go before the lease opens it again.
+                    callProbe.stop()
+                    lease.resumeAfterCall()
+                }
             }
         }
         started += scope.launch {
@@ -177,7 +197,7 @@ internal class DrivingRuntime(
                     accepting = { session.acceptsWake && !WakeGate.testing },
                 ) { event ->
                     PitcrewLog.user(TAG) { "wake: heard \"${event.heard}\", command \"${event.command}\"" }
-                    if (event.command.isNotEmpty()) session.submitText(event.command) else session.onWake(event.preRollSeconds)
+                    if (event.command.isNotEmpty()) session.submitWakeCommand(event.command, event.audio, event.heard) else session.onWake(event.preRollSeconds)
                 }
             }
         } finally {
@@ -193,7 +213,15 @@ internal class DrivingRuntime(
      */
     override suspend fun stop() {
         running = false
+        // The probe opens and closes the shared microphone on its own: end it before anything else, or it would close the
+        // microphone of the next session when its window runs out.
+        try {
+            withTimeoutOrNull(JOIN_TIMEOUT_MILLIS) { callProbe.stop() }
+        } catch (e: Throwable) {
+            PitcrewLog.w(TAG, "the call microphone probe did not stop cleanly", e)
+        }
         lease.releaseAll()
+        recordings?.stop()
         val ending = jobs
         jobs = emptyList()
         try {

@@ -35,9 +35,7 @@
     <string name="dialog_cancel">Cancel</string>
 
     <string name="add_title">Add your own models</string>
-    <string name="add_explanation">Pitcrew finds models in a JSON manifest. Each entry names a model, the crew slot it fills, where to download it, its size and its SHA-256 checksum, so every download is verified.</string>
-    <string name="add_manifest_label">Custom manifest URL</string>
-    <string name="add_coming_soon">Coming soon</string>
+    <string name="add_explanation">Pitcrew finds models in a JSON manifest that ships inside the app. Each entry names a model, the crew slot it fills, where to download it, its size and its SHA-256 checksum, so every download is verified. A model is added by adding an entry to that manifest in the source, as a pull request.</string>
     <string name="add_contribute">Add a model by pull request</string>
     <string name="contributing_url" translatable="false">https://github.com/rk-vashista/pitcrew/blob/main/CONTRIBUTING.md</string>
 
@@ -146,11 +144,19 @@
     <!-- Drive -->
     <string name="drive_start">Start driving</string>
     <string name="drive_stop">End drive</string>
+    <string name="drive_starting">Starting…</string>
+    <string name="drive_cancel_start">Cancel</string>
+    <string name="drive_starting_hint">Starting. This takes a few seconds.</string>
+    <string name="drive_starting_progress">Loading the crew: %1$d of %2$d ready</string>
+    <string name="drive_end_call">End call</string>
+    <string name="drive_on_call_hint">You are on a call. Pitcrew does not listen during a call.</string>
     <string name="drive_driving">Driving</string>
     <string name="drive_private">Everything stays on this phone</string>
     <string name="drive_not_driving_hint">Tap Start, then put your phone away. Pitcrew talks to you from there.</string>
 
     <string name="caption_not_driving">Ready when you are</string>
+    <string name="caption_starting">Starting…</string>
+    <string name="caption_on_call">On a call</string>
     <string name="caption_loading">Waking the crew</string>
     <string name="caption_wake_word">Say “%1$s”</string>
     <string name="caption_push_to_talk">Hold to talk</string>
@@ -182,6 +188,7 @@
     <string name="qa_music_cd">Play or pause music</string>
     <string name="qa_next_cd">Next song</string>
 
+    <string name="error_dismiss">Dismiss</string>
     <string name="error_try_again">Try again</string>
     <string name="error_open_crew">Open Crew</string>
 

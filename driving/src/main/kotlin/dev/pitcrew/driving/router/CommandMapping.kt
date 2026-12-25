@@ -56,7 +56,7 @@ internal object CommandMapping {
         FunctionExample("shush the radio", FunctionCall("pause_music", emptyMap())),
         FunctionExample("skip this one", FunctionCall("next_song", emptyMap())),
         FunctionExample("did anyone text me", FunctionCall("read_messages", emptyMap())),
-        FunctionExample("put on some jazz", FunctionCall("play_music", mapOf("query" to "jazz"))),
+        FunctionExample("put on some Arijit Singh", FunctionCall("play_music", mapOf("query" to "Arijit Singh"))),
         FunctionExample("what's the capital of Spain", FunctionCall("answer_question", emptyMap())),
     )
 

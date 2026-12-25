@@ -372,7 +372,7 @@ private fun SettingsPreview() {
                 settings = previewSettings,
                 permissions = PermissionsState(setOf(AppPermission.Microphone, AppPermission.Notifications)),
             ),
-            versionName = "0.1.0",
+            versionName = "0.1.0-beta.2",
             actions = SettingsActions.None,
         )
     }
@@ -387,7 +387,7 @@ private fun SettingsQuietPreview() {
                 settings = previewSettings.copy(wakeWordEnabled = false, announceMessages = false, readMessageBody = MessageReadMode.SENDER_ONLY, followUpSeconds = 0, carDevices = emptySet()),
                 permissions = PermissionsState(AppPermission.entries.toSet()),
             ),
-            versionName = "0.1.0",
+            versionName = "0.1.0-beta.2",
             actions = SettingsActions.None,
         )
     }

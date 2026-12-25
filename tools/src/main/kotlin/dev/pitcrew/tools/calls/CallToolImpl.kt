@@ -144,6 +144,8 @@ internal class CallToolImpl(
 
     override suspend fun reject(): ToolResult = actions.reject()
 
+    override suspend fun hangUp(): ToolResult = actions.hangUp()
+
     private val actions = CallActions(AndroidCallControls(), log = { PitcrewLog.i(PitcrewLog.CALLS, it) })
 
     /** The real phone behind [CallActions]. */
@@ -172,6 +174,8 @@ internal class CallToolImpl(
         override fun answerFromNotification(): NotificationOutcome = send(Notifications.calls.ringing()?.answer, "Answer")
 
         override fun declineFromNotification(): NotificationOutcome = send(Notifications.calls.ringing()?.decline, "Decline")
+
+        override fun hangUpFromNotification(): NotificationOutcome = send(Notifications.calls.ongoing()?.hangUp, "Hang up")
 
         private fun send(intent: PendingIntent?, what: String): NotificationOutcome {
             if (intent == null) return NotificationOutcome.NO_ACTION

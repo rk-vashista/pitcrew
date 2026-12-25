@@ -2,12 +2,10 @@ package dev.pitcrew.app.ui.models
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -24,8 +22,8 @@ import dev.pitcrew.app.R
 import dev.pitcrew.app.ui.theme.PitcrewTheme
 
 /**
- * The Add tab. Custom manifests are not supported yet, so the field is disabled and the only
- * working route is a pull request, linked to the contributing guide.
+ * The Add tab. Pitcrew reads one manifest that ships inside the app, and loading a manifest from a URL is not supported, so this
+ * says how a model gets added (a pull request, linked to the contributing guide) and offers no field that does nothing.
  */
 @Composable
 fun AddTab(modifier: Modifier = Modifier) {
@@ -38,15 +36,6 @@ fun AddTab(modifier: Modifier = Modifier) {
             text = stringResource(R.string.add_explanation),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedTextField(
-            value = "",
-            onValueChange = {},
-            modifier = Modifier.fillMaxWidth(),
-            enabled = false,
-            singleLine = true,
-            label = { Text(stringResource(R.string.add_manifest_label)) },
-            supportingText = { Text(stringResource(R.string.add_coming_soon)) },
         )
         Text(
             text = buildAnnotatedString {

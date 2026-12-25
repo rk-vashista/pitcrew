@@ -41,6 +41,8 @@ internal class SharedMicCapturer(
     private val startToneSeconds: Float = 0.2f,
     private val route: CommunicationRoute = CommunicationRoute.None,
     private val routeTimeoutMillis: Long = ROUTE_TIMEOUT_MILLIS,
+    /** Debug builds: what Android says about the recording when a capture begins and ends (silenced or not, source, device). */
+    private val probe: RecordingProbe = RecordingProbe.None,
 ) : Capturer {
     /** [prepare] selected the car's microphone and found it live; the next [begin] owns the hold. */
     private val routeHeld = AtomicBoolean(false)
@@ -101,6 +103,7 @@ internal class SharedMicCapturer(
         // Audio from before the route changed came from the phone, or is silence: it cannot be the start of the command.
         val preRoll = if (ownsRoute) 0f else options.preRollSeconds
         val session: UtteranceSession = UtteranceCapture(vadModel(), config).startFrom(scope, mic, startToneSeconds, preRoll)
+        probe.snapshot("capture begins (car microphone ${if (ownsRoute) "selected" else "not selected"})")
         // A microphone that never opens, or stops, would leave the capture waiting for frames forever.
         val watcher = scope.launch {
             mic.failure.filterNotNull().first()
@@ -127,6 +130,7 @@ internal class SharedMicCapturer(
                     // A quiet phone on a dashboard: bring the speech up to a level the model handles well.
                     return Captured(if (utterance.speechDetected) AudioNormalizer.normalize(utterance.pcm) else utterance.pcm, utterance.speechDetected)
                 } finally {
+                    probe.snapshot("capture ends")
                     watcher.cancel()
                     release()
                 }

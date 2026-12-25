@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import dev.pitcrew.core.ModelSlot
@@ -16,9 +17,11 @@ import dev.pitcrew.core.assistant.LoadState
 import dev.pitcrew.core.intent.CompositeIntentRouter
 import dev.pitcrew.core.intent.RulesIntentRouter
 import dev.pitcrew.core.log.PitcrewLog
+import dev.pitcrew.core.tools.CallPhase
 import dev.pitcrew.driving.DrivingDependencies
 import dev.pitcrew.driving.announce.ThinkerSummarizer
 import dev.pitcrew.driving.engine.AndroidModelLoader
+import dev.pitcrew.driving.engine.AudioRecordingDiagnostics
 import dev.pitcrew.driving.engine.CarAudioRoute
 import dev.pitcrew.driving.engine.DebugUtteranceStore
 import dev.pitcrew.driving.engine.DelegatingSpeaker
@@ -41,7 +44,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -73,10 +78,11 @@ internal class DrivingControllerImpl(
     private val thinkers = LlamaThinkerHost(context, deps.models)
     private val cues = ToneCues(context)
     private val notifications = SessionNotifications(context)
-    private val debugUtterances = DebugUtteranceStore(context)
+    private val debugUtterances = DebugUtteranceStore(context, wakePhrase = { deps.settings.settings.value.wakePhrase })
+    private val recordingDiagnostics = AudioRecordingDiagnostics(context.getSystemService(AudioManager::class.java))
 
     private val rules = RulesIntentRouter()
-    private val modelRouter = ModelIntentRouter(thinkers, deps.settings.settings, log = { PitcrewLog.d(TAG, it) })
+    private val modelRouter = ModelIntentRouter(thinkers, deps.settings.settings, log = { PitcrewLog.d(TAG, it) }, trace = { line -> PitcrewLog.user(PitcrewLog.TURN, line) })
     private val sessionImpl: DrivingAssistantSession = DrivingAssistantSession(
         scope = scope,
         settings = deps.settings.settings,
@@ -87,7 +93,7 @@ internal class DrivingControllerImpl(
             router = CompositeIntentRouter(rules, modelRouter),
             fastRouter = rules,
             chatter = ThinkerChatter(thinkers, deps.settings.settings),
-            capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }, route = carRoute),
+            capturer = SharedMicCapturer(mic, lease, vadModel = { loader.vadModel }, route = carRoute, probe = recordingDiagnostics),
             loader = loader,
             cues = cues,
             utterances = debugUtterances,
@@ -146,12 +152,14 @@ internal class DrivingControllerImpl(
 
         override fun createRuntime(onFailure: (String, Boolean) -> Unit, onDegraded: (String) -> Unit): RuntimeHandle = DrivingRuntime(
             context, scope, sessionImpl, deps.settings.settings, deps.models, mic, lease, loader, cues,
-            notifier = { text ->
+            notifier = { text, callActive ->
                 statusText = text
+                notifications.callActive = callActive
                 notifications.update(text)
             },
             onFailure = onFailure,
             onDegraded = onDegraded,
+            recordings = recordingDiagnostics,
         )
 
         override fun releaseMicrophone() {
@@ -190,7 +198,11 @@ internal class DrivingControllerImpl(
     // The warm-up has its own scope: loading the model must not occupy the single session thread.
     private val lifecycle: DrivingLifecycle = DrivingLifecycle(scope, host, control, warmScope = audioScope)
 
+    // Declared before [init]: the collector there writes it from another thread as soon as it is launched.
+    private val _callInProgress = MutableStateFlow(false)
+
     init {
+        scope.launch { sessionImpl.callPhase.collect { _callInProgress.value = it == CallPhase.OFFHOOK } }
         scope.launch { sessionImpl.refreshCrew() }
         scope.launch {
             sessionImpl.state.map { it::class.simpleName }.distinctUntilChanged().collect { PitcrewLog.i(PitcrewLog.SESSION, "state -> $it") }
@@ -206,6 +218,12 @@ internal class DrivingControllerImpl(
     internal val utterancesForDebug: DebugUtteranceStore get() = debugUtterances
 
     override val active: StateFlow<Boolean> get() = lifecycle.active
+
+    override val starting: StateFlow<Boolean> get() = lifecycle.starting
+
+    override val callInProgress: StateFlow<Boolean> = _callInProgress.asStateFlow()
+
+    override fun endCall() = sessionImpl.endCall()
 
     override fun startDriving(): Unit = lifecycle.startDriving()
 

@@ -23,6 +23,8 @@ class CallActionsTest {
         var endReturns = true
         var answerNotification = NotificationOutcome.NO_ACTION
         var declineNotification = NotificationOutcome.NO_ACTION
+        var hangUpNotification = NotificationOutcome.NO_ACTION
+        var onNotificationHangUp: Pair<CallPhase, Long>? = null
 
         /** What a method does to the call state: to which state, and how long afterwards (null: nothing happens). */
         var onAccept: Pair<CallPhase, Long>? = null
@@ -73,6 +75,12 @@ class CallActionsTest {
             steps += "notification-answer"
             schedule(onNotificationAnswer)
             return answerNotification
+        }
+
+        override fun hangUpFromNotification(): NotificationOutcome {
+            steps += "notification-hangup"
+            schedule(onNotificationHangUp)
+            return hangUpNotification
         }
 
         override fun declineFromNotification(): NotificationOutcome {
@@ -257,5 +265,123 @@ class CallActionsTest {
         val phone = FakePhone(this).apply { callerGivesUpAt = 300 }
 
         assertEquals(ToolResult.Success, chain(phone).reject())
+    }
+
+    // ------------------------------------------------------------------ declining, in order
+
+    @Test
+    fun declineTriesEndCallFirstThenTheNotificationAndChecksTheStateAfterEach() = runTest {
+        val phone = FakePhone(this).apply {
+            onEnd = null // endCall returns true and the phone keeps ringing
+            declineNotification = NotificationOutcome.SENT
+            onNotificationDecline = CallPhase.IDLE to 100
+        }
+
+        assertEquals(ToolResult.Success, chain(phone).reject())
+
+        assertEquals("endCall, then the dialer's Decline", listOf("end", "notification-decline"), phone.steps)
+        assertTrue("endCall's true was not taken for success", log.any { it.contains("step 1 did not stop the ringing") })
+        assertTrue("the IDLE check is logged after the second", log.any { it.contains("step 2 verified, the phone stopped ringing") })
+        assertEquals(CallPhase.IDLE, phone.phase())
+    }
+
+    @Test
+    fun aNotificationDeclineThatIsSentButChangesNothingIsAFailureNotASuccess() = runTest {
+        val phone = FakePhone(this).apply {
+            endReturns = false
+            declineNotification = NotificationOutcome.SENT
+        }
+
+        val result = chain(phone).reject() as ToolResult.Failure
+
+        assertEquals(FailureReason.NOT_SUPPORTED, result.reason)
+        assertEquals(CallPhase.RINGING, phone.phase())
+        assertTrue("it waited the full window before giving up: $currentTime", currentTime >= 1_500)
+    }
+
+    @Test
+    fun withoutTheAnswerPermissionDeclineGoesStraightToTheNotification() = runTest {
+        val phone = FakePhone(this).apply {
+            permission = false
+            declineNotification = NotificationOutcome.SENT
+            onNotificationDecline = CallPhase.IDLE to 100
+        }
+
+        assertEquals(ToolResult.Success, chain(phone).reject())
+        assertEquals(listOf("notification-decline"), phone.steps)
+        assertTrue(log.any { it.contains("step 1 skipped") })
+    }
+
+    @Test
+    fun noPermissionAndNoNotificationButtonIsAPermissionProblem() = runTest {
+        val phone = FakePhone(this).apply { permission = false }
+        assertEquals(FailureReason.PERMISSION_MISSING, (chain(phone).reject() as ToolResult.Failure).reason)
+    }
+
+    @Test
+    fun aDeclineOfACallThatWasAnsweredMeanwhileSaysSo() = runTest {
+        val phone = FakePhone(this).apply { state = CallPhase.OFFHOOK }
+        assertEquals(FailureReason.NOT_FOUND, (chain(phone).reject() as ToolResult.Failure).reason)
+        assertTrue(phone.steps.isEmpty())
+    }
+
+    // ------------------------------------------------------------------ hanging up a call in progress
+
+    @Test
+    fun hangUpEndsTheCallInProgressAndVerifiesIdle() = runTest {
+        val phone = FakePhone(this).apply { state = CallPhase.OFFHOOK; onEnd = CallPhase.IDLE to 200 }
+
+        assertEquals(ToolResult.Success, chain(phone).hangUp())
+        assertEquals(listOf("end"), phone.steps)
+        assertTrue(log.any { it.contains("hang up: step 1 verified") })
+    }
+
+    @Test
+    fun anEndCallThatLeavesTheCallGoingFallsToTheNotificationHangUp() = runTest {
+        val phone = FakePhone(this).apply {
+            state = CallPhase.OFFHOOK
+            hangUpNotification = NotificationOutcome.SENT
+            onNotificationHangUp = CallPhase.IDLE to 300
+        }
+
+        assertEquals(ToolResult.Success, chain(phone).hangUp())
+        assertEquals(listOf("end", "notification-hangup"), phone.steps)
+        assertTrue(currentTime in 1_500..2_300)
+    }
+
+    @Test
+    fun hangUpThatNothingCarriesOutFailsAndTheCallIsStillUp() = runTest {
+        val phone = FakePhone(this).apply { state = CallPhase.OFFHOOK; endReturns = false }
+
+        val result = chain(phone).hangUp() as ToolResult.Failure
+
+        assertEquals(FailureReason.NOT_SUPPORTED, result.reason)
+        assertEquals(CallPhase.OFFHOOK, phone.phase())
+    }
+
+    @Test
+    fun hangUpWithNoCallIsNotFound() = runTest {
+        val phone = FakePhone(this).apply { state = CallPhase.IDLE }
+        assertEquals(FailureReason.NOT_FOUND, (chain(phone).hangUp() as ToolResult.Failure).reason)
+        assertTrue(phone.steps.isEmpty())
+    }
+
+    @Test
+    fun hangUpOfARingingCallDeclinesIt() = runTest {
+        val phone = FakePhone(this).apply { onEnd = CallPhase.IDLE to 100 }
+        assertEquals(ToolResult.Success, chain(phone).hangUp())
+        assertTrue(log.any { it.contains("decline: step 1 verified") })
+    }
+
+    @Test
+    fun withoutThePermissionHangUpTriesOnlyTheNotification() = runTest {
+        val phone = FakePhone(this).apply {
+            state = CallPhase.OFFHOOK
+            permission = false
+            hangUpNotification = NotificationOutcome.SENT
+            onNotificationHangUp = CallPhase.IDLE to 100
+        }
+        assertEquals(ToolResult.Success, chain(phone).hangUp())
+        assertEquals(listOf("notification-hangup"), phone.steps)
     }
 }

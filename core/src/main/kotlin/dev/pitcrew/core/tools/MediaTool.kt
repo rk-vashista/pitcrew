@@ -25,6 +25,14 @@ public interface MediaTool : Tool {
 
     /** True if a session is currently playing. */
     public suspend fun isPlaying(): Boolean
+
+    /**
+     * Changes the phone's music volume by one step, or mutes or unmutes it, and returns once the change is really in effect.
+     * Fails with [FailureReason.FAILED] and a sentence for the user when nothing could change ("The volume is already
+     * at maximum."). Added after the first version, so the default says it cannot.
+     */
+    public suspend fun changeVolume(change: dev.pitcrew.core.intent.VolumeChange): ToolResult =
+        ToolResult.Failure(FailureReason.NOT_SUPPORTED, "Changing the volume is not supported")
 }
 
 /**

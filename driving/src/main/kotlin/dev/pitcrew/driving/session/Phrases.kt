@@ -21,6 +21,8 @@ internal object Phrases {
     const val NO_CALL = "No call is ringing."
     const val CANNOT_ANSWER = "I couldn't pick up. Answer on your phone."
     const val CANNOT_DECLINE = "I couldn't decline it. Use your phone."
+    const val CANNOT_END_CALL = "I couldn't end the call. Use your phone."
+    const val CANNOT_END_CALL_PERMISSION = "I need call permission to end a call. Turn it on in Pitcrew settings."
     const val ASK_CALL_AGAIN = "Answer or decline?"
     const val STOPPING = "Stopping driving mode."
     const val HELP = "I can read and reply to your messages, control your music, answer calls and tell the time. Say your wake phrase first."
@@ -51,6 +53,16 @@ internal object Phrases {
     fun askFirst(m: IncomingMessage): String = "Message from ${who(m)}. Read it?"
 
     fun confirmReply(conversation: String, text: String): String = "Reply to $conversation: '$text'. Send it?"
+
+    /** The yes-or-no question asked before a command the language model alone suggested. */
+    fun confirmAction(intent: dev.pitcrew.core.intent.Intent): String = when (intent) {
+        dev.pitcrew.core.intent.Intent.MediaNext -> "Skip to the next track?"
+        dev.pitcrew.core.intent.Intent.MediaPrevious -> "Go back to the previous track?"
+        dev.pitcrew.core.intent.Intent.Stop -> "Stop driving mode?"
+        dev.pitcrew.core.intent.Intent.AnswerCall -> "Answer the call?"
+        dev.pitcrew.core.intent.Intent.RejectCall -> "Decline the call?"
+        else -> "Do that?"
+    }
 
     fun incomingCall(name: String?, number: String?): String {
         val who = name?.takeIf { it.isNotBlank() } ?: number?.takeIf { it.isNotBlank() }?.let { spellNumber(it) }

@@ -31,13 +31,17 @@ internal class SessionNotifications(context: Context) {
         }
     }
 
-    /** The ongoing notification of a running session, with Talk and Stop. Tapping it opens the app. */
+    /** True while a call is in progress: the notification then offers End call in place of Talk. Set by the runtime. */
+    @Volatile
+    var callActive: Boolean = false
+
+    /** The ongoing notification of a running session, with Talk and Stop, or End call and Stop during a call. Tapping it opens the app. */
     fun session(text: String): Notification {
         ensureChannels()
         val open = app.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
             PendingIntent.getActivity(app, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        return NotificationCompat.Builder(app, SESSION_CHANNEL)
+        val builder = NotificationCompat.Builder(app, SESSION_CHANNEL)
             .setSmallIcon(R.drawable.ic_pitcrew_notification)
             .setContentTitle(app.getString(R.string.driving_notification_title))
             .setContentText(text)
@@ -48,9 +52,14 @@ internal class SessionNotifications(context: Context) {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, app.getString(R.string.driving_action_talk), serviceAction(DrivingService.ACTION_TALK, 1))
-            .addAction(0, app.getString(R.string.driving_action_stop), serviceAction(DrivingService.ACTION_STOP, 2))
-            .build()
+        sessionActions(callActive).forEach { action ->
+            when (action) {
+                SessionAction.TALK -> builder.addAction(0, app.getString(R.string.driving_action_talk), serviceAction(DrivingService.ACTION_TALK, 1))
+                SessionAction.STOP -> builder.addAction(0, app.getString(R.string.driving_action_stop), serviceAction(DrivingService.ACTION_STOP, 2))
+                SessionAction.END_CALL -> builder.addAction(0, app.getString(R.string.driving_action_end_call), serviceAction(DrivingService.ACTION_END_CALL, 4))
+            }
+        }
+        return builder.build()
     }
 
     fun update(text: String) {
@@ -70,7 +79,8 @@ internal class SessionNotifications(context: Context) {
     fun postStartPrompt() {
         ensureChannels()
         val start = PendingIntent.getActivity(
-            app, 3, Intent(app, DrivingTrampolineActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            app, 3,
+            Intent(app, DrivingTrampolineActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(DrivingTrampolineActivity.EXTRA_SOURCE, "car_prompt"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(app, PROMPT_CHANNEL)

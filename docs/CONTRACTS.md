@@ -130,11 +130,14 @@ small, and none of them throws for expected problems:
   notifications from messaging apps reach any of this (see "Announcements" in `ARCHITECTURE.md`): promos,
   ongoing and silent notifications, group summaries, one-time codes and "checking for new messages" placeholders do not.
 - `MediaTool` has `play`, `pause`, `next`, `previous`, `nowPlaying`, `isPlaying`, plus
-  `playFromSearch(query)` for `Intent.MediaPlayQuery`.
-- `CallTool` has `ringing()`, `answer()` and `reject()`, plus a `ringingChanges` flow for announcing a
+  `playFromSearch(query)` for `Intent.MediaPlayQuery` and `changeVolume(change)` for `Intent.Volume` (up, down, mute,
+  unmute on the music stream, checked afterwards: a refused or swallowed change is a failure with a sentence to say).
+- `CallTool` has `ringing()`, `answer()`, `reject()` and `hangUp()`, plus a `ringingChanges` flow for announcing a
   call the moment it starts and a `phases` flow (`CallPhase` IDLE, RINGING, OFFHOOK). `answer()` and `reject()` try
   the platform's own call, then the dialer notification's Answer or Decline button, and check the call state after each
-  (off hook, or no longer ringing, within 1.5 s). While a call is off hook the session says and listens to nothing, the
+  (off hook, or no longer ringing, within 1.5 s). `hangUp()` ends a call that is off hook the same way (the platform's
+  end-call, then the dialer's Hang up button, verified by the phone going idle); it is what End call presses, and no
+  intent reaches it. While a call rings, every utterance is a reply to the call and nothing else is routed or spoken. While a call is off hook the session says and listens to nothing, the
   runtime closes the microphone, and the wake phrase is paused until the phone is idle again.
 - `ToolAvailability.missing: StateFlow<Set<Requirement>>` lists what the user still has to grant:
   `NOTIFICATION_ACCESS`, `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`, `READ_CONTACTS`. Each `Tool` also
@@ -145,6 +148,12 @@ small, and none of them throws for expected problems:
   Settings, instead of failing silently.
 
 ### Confirmation, in the session
+
+An intent that only the language model suggested and that is hard to take back (next, previous, stop driving mode,
+answer, decline) is not run at once: the session asks "Skip to the next track?" and acts on a yes. A clear new command
+instead of a yes drops the guess unrun. Rules-routed commands are not asked. While a call rings none of this applies: only
+answer and decline are read.
+
 
 `submitText`, speech and the wake word all reach one function, so typed and spoken commands behave the
 same. A reply is sent only after a `PendingAction.SendReply` the user confirmed, and `MessagesTool.reply` is
@@ -176,6 +185,10 @@ state directly; the production path has none.
 `DrivingController` owns the driving session lifecycle, one per process. `session` is the live
 `AssistantSession` (usable for text and debug even when not driving), `active` is true while the foreground
 service, mic and wake word are running, and `startDriving()` / `stopDriving()` switch the mode.
+`starting` is true from the moment a start was accepted until the session is live or the start failed (every failure path
+clears it, and a minute-long watchdog does too), and a second `startDriving()` is ignored meanwhile. `callInProgress` is true
+while a phone call is off hook during a session, and `endCall()` ends it through `CallTool.hangUp()`, only then; a
+failure shows as `Error` on the session state. There is no voice route to it.
 `startDriving()` must be called while the app is visible or from a user-initiated entry point
 (notification action, tile), because Android forbids starting the microphone from the background. If it is
 refused, or `RECORD_AUDIO` is missing, `session.state` becomes `Error(message, recoverable)` and `active` stays false.
@@ -231,7 +244,7 @@ Class names the UI needs for settings intents and onboarding checks:
 |---|---|
 | Notification listener | `dev.pitcrew.tools.notifications.PitcrewNotificationListener` |
 | Quick Settings tile | `dev.pitcrew.driving.tile.DrivingTileService` |
-| Foreground service | `dev.pitcrew.driving.service.DrivingService` (actions `START`, `TALK`, `STOP`) |
+| Foreground service | `dev.pitcrew.driving.service.DrivingService` (actions `START`, `TALK`, `STOP`, `END_CALL`) |
 | Tile trampoline activity | `dev.pitcrew.driving.tile.DrivingTrampolineActivity` |
 | Car Bluetooth receiver | `dev.pitcrew.driving.car.CarConnectionReceiver` |
 
@@ -260,10 +273,11 @@ no media and the headset-button `MediaSession` does not need it), `DrivingTileSe
 
 | Entry | Does |
 |---|---|
-| App Start button | `startDriving()` while the app is visible |
+| App Start button | `startDriving()` while the app is visible. Asks for the microphone first if it is off and continues once allowed; disabled and "Starting…" until live (with Cancel) |
+| Drive screen, End call | Replaces hold-to-talk and the quick actions while a call is up: `endCall()` |
 | "Start driving mode" notification (saved car connects, `promptOnCarConnect`) | Its action starts `DrivingService` directly (a notification tap may start the microphone) |
 | Quick Settings tile | Stop is direct. Start opens `DrivingTrampolineActivity`, which starts the session while visible and finishes |
-| Session notification | Persistent, with Talk and Stop, the state ("Listening for 'Hey Pitcrew'") and a tap that opens the app |
+| Session notification | Persistent, with Talk and Stop, the state ("Listening for 'Hey Pitcrew'") and a tap that opens the app. During a call: End call and Stop, and "On a call. Pitcrew is not listening" |
 | Wake word, headset button, Talk action, app hold-to-talk, follow-up window | Start a listen. Follow-ups reopen the microphone for `followUpSeconds` after a question or a message, with no wake word |
 | "Stop driving mode", Stop action, tile, car disconnect (`stopOnCarDisconnect`) | `stopDriving()`: microphone closed, wake word freed, models unloaded, car audio route cleared |
 
@@ -283,7 +297,17 @@ adb shell am broadcast -a dev.pitcrew.debug.SAY --es text "read my messages"
 adb shell am broadcast -a dev.pitcrew.debug.WAKE         # as if the wake phrase was heard
 adb shell am broadcast -a dev.pitcrew.debug.WAV --es path /sdcard/Android/data/<package>/files/cmd.wav   # next utterance
 adb shell am broadcast -a dev.pitcrew.debug.STATUS       # logcat tag PitcrewDebug
+adb shell am broadcast -a dev.pitcrew.debug.LOGPATH      # where the rotating debug log is
+adb shell am broadcast -a dev.pitcrew.debug.EVAL_START --es label run1 [--ez bursts false] [--ei maxBursts 500]   # recording session
+adb shell am broadcast -a dev.pitcrew.debug.EVAL_MARK --es text "script line 7"
+adb shell am broadcast -a dev.pitcrew.debug.EVAL_STOP
+adb shell am broadcast -a dev.pitcrew.debug.RECORDINGS_DELETE --es label run1     # or --ez all true
+adb shell am broadcast -a dev.pitcrew.debug.CALL_MIC_PROBE --ez on false          # skip the 3 s microphone look when a call goes off hook
 ```
+
+The recording session saves commands and (unless `--ez bursts false`) every wake burst the listener judged, with the active
+phrase, in the app's own external files folder; nothing is logged or uploaded. See "Diagnostics and evaluation recordings" in
+`ARCHITECTURE.md`. In `core`, `dev.pitcrew.core.wake.WakeBurstTap` is the holder the listener reports judged bursts to.
 
 The notification listener still needs the user to grant notification access before it sees the fake message.
 
@@ -313,7 +337,7 @@ it.
 |---|---|---|---|
 | `wakeWordEnabled` | `true` | Listen for the wake phrase | Run or stop the wake listener |
 | `wakePhrase` | `"Hey Pitcrew"` | What wakes Pitcrew: 2 to 5 words of letters, no digits or punctuation, single spaces | Build the `WakeMatcher`; the notification text names it |
-| `wakeWordSensitivity` | `0.5` | 0 to 1, higher wakes more easily | Map to the matcher threshold, 0.92 down to 0.65 |
+| `wakeWordSensitivity` | `0.5` | 0 to 1, higher wakes more easily | Map to the matcher threshold, 0.90 down to 0.60 (`WakeMatcher.thresholdFor`) |
 | `announceMessages` | `true` | Read incoming messages aloud | Subscribe to `MessagesTool.incoming` |
 | `readMessageBody` | `ALWAYS` | `ALWAYS`, `ASK_FIRST` (say the sender, ask "read it?"), `SENDER_ONLY` | Decide what an announcement says |
 | `followUpSeconds` | `6` | Listen window after Pitcrew speaks, 0 to 30 | Keep the mic open without a wake word |
