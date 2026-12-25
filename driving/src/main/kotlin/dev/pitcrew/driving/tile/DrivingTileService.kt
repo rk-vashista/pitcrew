@@ -6,6 +6,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.driving.R
 import dev.pitcrew.driving.drivingControllerOrNull
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -35,7 +37,9 @@ public class DrivingTileService : TileService() {
             render(active = false, available = false)
             return
         }
-        watching = scope.launch { controller.active.collect { render(it, available = true) } }
+        watching = scope.launch {
+            combine(controller.active, controller.starting, ::Pair).collect { (active, starting) -> render(active, available = true, starting = starting) }
+        }
     }
 
     override fun onStopListening() {
@@ -52,10 +56,17 @@ public class DrivingTileService : TileService() {
         super.onClick()
         val controller = drivingControllerOrNull() ?: return
         if (controller.active.value) {
+            PitcrewLog.i(PitcrewLog.UI, "tile tapped: stopping")
             controller.stopDriving()
             return
         }
+        if (controller.starting.value) {
+            PitcrewLog.i(PitcrewLog.UI, "tile tapped: ignored, a start is already in progress")
+            return
+        }
+        PitcrewLog.i(PitcrewLog.UI, "tile tapped: starting through the trampoline")
         val intent = Intent(this, DrivingTrampolineActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(DrivingTrampolineActivity.EXTRA_SOURCE, "tile")
         if (Build.VERSION.SDK_INT >= 34) {
             val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             startActivityAndCollapse(pending)
@@ -65,12 +76,18 @@ public class DrivingTileService : TileService() {
         }
     }
 
-    private fun render(active: Boolean, available: Boolean) {
+    private fun render(active: Boolean, available: Boolean, starting: Boolean = false) {
         val tile = qsTile ?: return
-        tile.state = if (active) Tile.STATE_ACTIVE else if (available) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
+        tile.state = if (active || starting) Tile.STATE_ACTIVE else if (available) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
         tile.label = getString(R.string.driving_tile_label)
         tile.icon = Icon.createWithResource(this, R.drawable.ic_pitcrew_notification)
-        tile.subtitle = getString(if (active) R.string.driving_tile_subtitle_on else R.string.driving_tile_subtitle_off)
+        tile.subtitle = getString(
+            when {
+                active -> R.string.driving_tile_subtitle_on
+                starting -> R.string.driving_tile_subtitle_starting
+                else -> R.string.driving_tile_subtitle_off
+            },
+        )
         tile.updateTile()
     }
 }

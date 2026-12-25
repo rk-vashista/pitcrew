@@ -12,5 +12,6 @@
     <string name="driving_tile_label">Pitcrew</string>
     <string name="driving_tile_subtitle_on">Driving</string>
     <string name="driving_tile_subtitle_off">Off</string>
+    <string name="driving_tile_subtitle_starting">Starting…</string>
     <string name="driving_needs_mic">Pitcrew needs the microphone. Open the app to allow it.</string>
 </resources>

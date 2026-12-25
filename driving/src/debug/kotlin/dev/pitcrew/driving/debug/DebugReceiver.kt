@@ -152,6 +152,7 @@ public class DebugStartActivity : Activity() {
             "stop" -> controller?.stopDriving()
             else -> controller?.startDriving()
         }
+        PitcrewLog.i(PitcrewLog.UI, "debug start activity: ${intent.getStringExtra("mode") ?: "start"}")
         PitcrewLog.d(TAG, "debug start activity: mode=${intent.getStringExtra("mode") ?: "start"} controller=${controller != null}")
         finish()
     }

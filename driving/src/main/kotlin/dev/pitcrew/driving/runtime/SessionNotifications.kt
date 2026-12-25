@@ -79,7 +79,8 @@ internal class SessionNotifications(context: Context) {
     fun postStartPrompt() {
         ensureChannels()
         val start = PendingIntent.getActivity(
-            app, 3, Intent(app, DrivingTrampolineActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            app, 3,
+            Intent(app, DrivingTrampolineActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(DrivingTrampolineActivity.EXTRA_SOURCE, "car_prompt"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(app, PROMPT_CHANNEL)
