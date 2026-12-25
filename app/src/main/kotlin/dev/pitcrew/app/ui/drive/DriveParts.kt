@@ -257,7 +257,7 @@ internal fun StartPanel(
             textAlign = TextAlign.Center,
         )
         if (starting && progress != null && progress.total > 0) {
-            LinearProgressIndicator(progress = { progress.ready.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = { progress.ready.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
         } else if (starting) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
