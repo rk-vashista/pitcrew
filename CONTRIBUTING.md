@@ -23,7 +23,7 @@ git submodule update --init --depth 1
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it on a device
 or emulator with `adb install -r`. The app targets arm64-v8a only, so use an arm64 device or image.
 
-CI runs `./gradlew assembleDebug test` on every pull request; both must pass.
+CI runs `./gradlew assembleDebug assembleRelease test` on every pull request; all must pass. It has no release key, so its release APK is unsigned.
 
 ## Project layout
 
