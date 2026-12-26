@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.w3c.dom.Element
@@ -80,6 +81,18 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The release key stays outside the repository. Where its properties file is, first match wins: the Gradle property
+// pitcrew.signingProperties, the environment variable PITCREW_SIGNING_PROPERTIES, ~/.config/pitcrew/signing.properties.
+// The file holds storeFile (absolute, or relative to the file), storePassword, keyAlias and keyPassword. Without the
+// file the release build succeeds and its APK is unsigned.
+val signingPropertiesFile = file(
+    providers.gradleProperty("pitcrew.signingProperties")
+        .orElse(providers.environmentVariable("PITCREW_SIGNING_PROPERTIES"))
+        .getOrElse("${System.getProperty("user.home")}/.config/pitcrew/signing.properties"),
+)
+val signingProperties = providers.fileContents(layout.file(providers.provider { signingPropertiesFile })).asText.orNull
+    ?.let { text -> Properties().apply { load(text.reader()) } }
+
 android {
     namespace = "dev.pitcrew.app"
     compileSdk {
@@ -100,9 +113,22 @@ android {
         }
     }
 
+    val releaseSigning = signingProperties?.let { properties ->
+        fun required(key: String) = requireNotNull(properties.getProperty(key)?.takeIf { it.isNotEmpty() }) {
+            "The release signing properties file has no $key"
+        }
+        signingConfigs.create("release") {
+            storeFile = signingPropertiesFile.parentFile.resolve(required("storeFile"))
+            storePassword = required("storePassword")
+            keyAlias = required("keyAlias")
+            keyPassword = required("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = releaseSigning
         }
     }
 
