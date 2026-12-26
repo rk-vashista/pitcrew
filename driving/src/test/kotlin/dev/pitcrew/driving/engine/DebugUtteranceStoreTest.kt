@@ -1,5 +1,6 @@
 package dev.pitcrew.driving.engine
 
+import dev.pitcrew.core.log.PitcrewLog
 import dev.pitcrew.core.wake.JudgedBurst
 import dev.pitcrew.core.wake.WakeBurstTap
 import java.io.File
@@ -36,6 +37,28 @@ class DebugUtteranceStoreTest {
     )
 
     private fun pcm(seconds: Float) = FloatArray((seconds * 16_000).toInt()) { 0.25f }
+
+    @Test
+    fun byDefaultNothingIsWrittenWhenTheBuildIsNotDebuggable() {
+        val before = PitcrewLog.debug
+        PitcrewLog.debug = false
+        try {
+            // The default switch, as the app constructs the store: only PitcrewLog.debug decides.
+            val s = DebugUtteranceStore(directory = { dir }, scope = CoroutineScope(Dispatchers.Unconfined + Job()), evalRoot = { evalDir })
+
+            s.record(pcm(1f), "read my messages")
+            s.annotate("routed: read")
+            assertNull(s.startEval("run1"))
+            s.record(pcm(1f), "pause the music")
+            s.mark("line 1")
+
+            assertEquals(emptyList<File>(), dir.walkTopDown().filter { it.isFile }.toList())
+            assertEquals(emptyList<File>(), evalDir.walkTopDown().filter { it.isFile }.toList())
+            assertNull(WakeBurstTap.observer)
+        } finally {
+            PitcrewLog.debug = before
+        }
+    }
 
     @Test
     fun theWavIsA16KilohertzMonoFileOfTheSameLength() {
