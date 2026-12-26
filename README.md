@@ -92,8 +92,8 @@ Wake-phrase accuracy over real voices has not been measured; see "Not measured y
 Pitcrew needs Android 10 or later on an arm64 phone. There is no Play Store build.
 
 1. If the repository's **Releases** page has 0.1.0-beta.3 or later, take its APK, a release build signed with the
-   project's key. If not, [build it from source](#build-from-source). The APKs attached to 0.1.0-beta.1 and
-   0.1.0-beta.2 are debug builds, which keep recordings (see [Privacy](#privacy)).
+   project's key. If not, [build it from source](#build-from-source). The APKs released as 0.1.0-beta.1 and
+   0.1.0-beta.2 were debug builds, which keep recordings (see [Privacy](#privacy)).
 2. Copy the APK to the phone and open it. Android asks to allow installs from your file manager or browser; allow
    it for this install. A release build does not install over a debug build or your own build, because the
    signatures differ: uninstall the old one first, which also deletes its models and recordings.
@@ -155,14 +155,14 @@ privacy rules.
 Pitcrew's replies are not written to Android's log either; warnings and errors are. The conversation is kept in
 memory only. What is stored: your settings, the downloaded models and benchmark timings.
 
-**Debug builds** (anything from `assembleDebug`, including the APKs on 0.1.0-beta.1 and 0.1.0-beta.2) **save your
+**Debug builds** (anything from `assembleDebug`, including the APKs released as 0.1.0-beta.1 and 0.1.0-beta.2) **save your
 transcripts and utterance audio on the phone**: the last 60 things you said, as WAV and text files, and a log that
 includes what you said, under `Android/data/dev.pitcrew.app/files/`. A recording session started over adb also
 keeps every burst of speech the wake listener heard, which can include other people and the radio. Nothing is
 uploaded. Uninstalling the app deletes these files.
 
 Debug builds also accept commands from adb, including one that starts listening. From 0.1.0-beta.3 the source
-limits these to adb, so other apps cannot send them. The debug APKs attached to 0.1.0-beta.1 and 0.1.0-beta.2 do
+limits these to adb, so other apps cannot send them. The debug APKs released as 0.1.0-beta.1 and 0.1.0-beta.2 do
 not have that limit: any app on the phone can send them those commands. Uninstall those builds.
 
 ## Documentation
