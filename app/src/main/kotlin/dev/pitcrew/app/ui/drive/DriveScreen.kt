@@ -224,6 +224,27 @@ private fun DriveNotDrivingPreview() {
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 780)
 @Composable
+private fun DriveNoThinkerPreview() {
+    PitcrewTheme {
+        DriveScreen(
+            previewState(
+                OrbPhase.Off,
+                Caption.NotDriving,
+                active = false,
+                crew = listOf(
+                    previewCrew[0].copy(status = ChipStatus.Ready),
+                    CrewChip(ModelSlot.THINKER, null, ChipStatus.Optional),
+                    previewCrew[2].copy(status = ChipStatus.Ready),
+                ),
+            ),
+            level = { 0f },
+            actions = DriveActions.None,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 411, heightDp = 780)
+@Composable
 private fun DriveStartingPreview() {
     PitcrewTheme {
         DriveScreen(

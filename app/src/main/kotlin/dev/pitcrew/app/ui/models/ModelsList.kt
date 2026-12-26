@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import dev.pitcrew.core.ModelSlot
 import dev.pitcrew.app.ui.components.PitcrewCard
 import dev.pitcrew.app.ui.components.PrimaryButton
 import dev.pitcrew.app.ui.onboarding.StarterDownload
@@ -225,7 +226,12 @@ private fun SlotHeader(slot: SlotUi, modifier: Modifier = Modifier) {
             Text(
                 text = slot.onDuty?.let { stringResource(R.string.slot_on_duty, it) } ?: stringResource(R.string.slot_nobody),
                 style = MaterialTheme.typography.labelLarge,
-                color = if (slot.onDuty != null) MaterialTheme.colorScheme.primary else PitcrewTheme.colors.warning,
+                // An empty thinker slot is a choice, not a fault.
+                color = when {
+                    slot.onDuty != null -> MaterialTheme.colorScheme.primary
+                    slot.slot == ModelSlot.THINKER -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> PitcrewTheme.colors.warning
+                },
             )
         }
     }
