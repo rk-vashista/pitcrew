@@ -49,12 +49,12 @@ class NoticesParserTest {
     }
 
     @Test
-    fun `the real notices file credits the benchmark clip under CC BY 4_0`() {
+    fun `the real notices file says the benchmark clip is synthetic and how it was made`() {
         val clip = parseNotices(File("../THIRD_PARTY_NOTICES.md").readText())
             .filterIsInstance<NoticeBlock.Entry>()
             .single { it.title.contains("sample.wav") }
 
-        assertEquals("CC BY 4.0", clip.fields.first { it.first == "Licence" }.second)
-        assertTrue(clip.fields.any { it.second.contains("LibriSpeech") && it.second.contains("not been confirmed") })
+        assertTrue(clip.fields.first { it.first == "Licence" }.second.contains("Synthetic speech"))
+        assertTrue(clip.fields.any { it.second.contains("Kokoro") && it.second.contains("Apache-2.0") })
     }
 }

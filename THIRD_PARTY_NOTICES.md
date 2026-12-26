@@ -38,7 +38,8 @@ Test-only dependencies (JUnit, MockWebServer, AndroidX Test) are not shipped in 
 
 | Component | Licence | Origin | What it is used for |
 |---|---|---|---|
-| Benchmark clip (`app/src/main/assets/benchmark/sample.wav`) | CC BY 4.0 | The 6.6-second speech sample is the test clip shipped with the sherpa-onnx model packages (Apache-2.0). Its transcript matches LibriSpeech read-aloud material (Panayotov et al., CC BY 4.0). The exact source has not been confirmed. | Timing the listener on the Benchmark screen. |
+| Benchmark clip (`app/src/main/assets/benchmark/sample.wav`) | No third-party recording. Synthetic speech, distributed with Pitcrew under its licence | Generated for Pitcrew with the Kokoro v1.0 text-to-speech model (voice `af_heart`), then resampled to 16 kHz. Kokoro's weights are Apache-2.0 (https://huggingface.co/hexgrad/Kokoro-82M, checked 26 December 2026); that licence puts no condition on the audio the model produces, and no part of the model is in the app. Sentence: "The morning train leaves the station at eight o'clock, and the next one follows about twenty minutes later from the same platform." | Timing the listener on the Benchmark screen. |
+| Icons (`ic_*.xml` drawables, except the app's own launcher mark) | Apache-2.0 | Material icons by Google (https://github.com/google/material-design-icons). Some were compared with upstream and match exactly; the others were not matched path for path. | Interface and notification icons. |
 
 ## Models
 
