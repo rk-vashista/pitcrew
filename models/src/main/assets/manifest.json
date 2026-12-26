@@ -80,7 +80,7 @@
         "en-US"
       ],
       "minRamMb": 500,
-      "license": "Unverified — review before release",
+      "license": "Unverified: fine-tuned from the Lessac voice, whose data is for research only",
       "licenseUrl": "https://github.com/MycroftAI/mimic3-voices",
       "files": [
         {
@@ -103,8 +103,8 @@
         "en-US"
       ],
       "minRamMb": 500,
-      "license": "Unverified — review before release",
-      "licenseUrl": "https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/",
+      "license": "Trained on Blizzard 2013 Lessac data, licensed for research use only",
+      "licenseUrl": "https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html",
       "files": [
         {
           "path": "vits-piper-en_US-lessac-medium.tar.bz2",
