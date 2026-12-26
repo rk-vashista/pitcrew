@@ -45,8 +45,8 @@ Models are downloaded on demand, checked against a SHA-256, and stored in the ap
 The recommended crew (Parakeet, Moonshine base, Piper Amy, Silero) is 662 MB. Onboarding downloads it
 with one button, and "Customize" opens the Crew screen.
 
-**Model licences.** Models are downloaded from their publishers, not shipped with Pitcrew, and each has its own
-licence: Parakeet CC-BY-4.0, Moonshine base and Silero VAD MIT, Gemma 3 1B the
+**Model licences.** Models are not shipped with Pitcrew. The app downloads them from the sherpa-onnx project's releases and, for
+Gemma, from a third-party copy on Hugging Face. Each has its own licence: Parakeet CC-BY-4.0, Moonshine base and Silero VAD MIT, Gemma 3 1B the
 [Gemma Terms of Use](https://ai.google.dev/gemma/terms). The Piper voices are the exception to watch: Lessac was
 trained on data licensed for research use only, and Amy was fine-tuned from it. Details and sources are in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -91,9 +91,9 @@ Wake-phrase accuracy over real voices has not been measured; see "Not measured y
 
 Pitcrew needs Android 10 or later on an arm64 phone. There is no Play Store build.
 
-1. Get an APK from the repository's **Releases** page, or [build it from source](#build-from-source). From
-   0.1.0-beta.3, release APKs are release builds signed with the project's key. The APKs attached to 0.1.0-beta.1
-   and 0.1.0-beta.2 are debug builds, which keep recordings (see [Privacy](#privacy)).
+1. If the repository's **Releases** page has 0.1.0-beta.3 or later, take its APK, a release build signed with the
+   project's key. If not, [build it from source](#build-from-source). The APKs attached to 0.1.0-beta.1 and
+   0.1.0-beta.2 are debug builds, which keep recordings (see [Privacy](#privacy)).
 2. Copy the APK to the phone and open it. Android asks to allow installs from your file manager or browser; allow
    it for this install. A release build does not install over a debug build or your own build, because the
    signatures differ: uninstall the old one first, which also deletes its models and recordings.
@@ -159,8 +159,11 @@ memory only. What is stored: your settings, the downloaded models and benchmark 
 transcripts and utterance audio on the phone**: the last 60 things you said, as WAV and text files, and a log that
 includes what you said, under `Android/data/dev.pitcrew.app/files/`. A recording session started over adb also
 keeps every burst of speech the wake listener heard, which can include other people and the radio. Nothing is
-uploaded. Uninstalling the app deletes these files. Debug builds also accept commands from adb; other apps cannot
-send them.
+uploaded. Uninstalling the app deletes these files.
+
+Debug builds also accept commands from adb, including one that starts listening. From 0.1.0-beta.3 the source
+limits these to adb, so other apps cannot send them. The debug APKs attached to 0.1.0-beta.1 and 0.1.0-beta.2 do
+not have that limit: any app on the phone can send them those commands. Uninstall those builds.
 
 ## Documentation
 

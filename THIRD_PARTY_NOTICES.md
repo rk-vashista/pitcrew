@@ -4,9 +4,10 @@ Pitcrew is licensed under the GNU General Public License v3.0 or later (see [LIC
 This file lists the components that are compiled into or packaged with the app and the licence each
 one is distributed under, and the licences of the models the app can download.
 
-What was checked, on 26 December 2026: for every component in the two tables below, the upstream licence
-file (at the pinned version, except AndroidX, which was read from its main branch). All of those licences
-permit redistribution as part of a GPL-3.0-or-later work. What was not checked: the third-party code that the
+What was checked, on 26 December 2026: for the components in the two tables below, the upstream licence
+file at the pinned version, with two exceptions. AndroidX was read from its main branch, and for the libraries
+in the "those pull in" row only the licence GitHub reports for each repository was looked at. All of these
+licences permit redistribution as part of a GPL-3.0-or-later work. What was not checked: the third-party code that the
 prebuilt sherpa-onnx and ONNX Runtime libraries link into themselves is not listed or reviewed here, and
 remarks about individual files inside a component (for example the BSD parts of espeak-ng) were carried over
 from an earlier review. For the models, see the Models section, which says what is confirmed and what is not.
