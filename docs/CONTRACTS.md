@@ -99,7 +99,7 @@ default, so tests can write `RouterContext(mediaPlaying = true)`.
 - `GenerationOptions.cachePrefix` (optional, `null` by default) and `Reasoner.prepareFixedPrefix(prefix)` (default
   no-op) are additive: a `Reasoner` may keep an unchanging prompt start in its model state so that later calls
   evaluate only what follows. A call with a different prefix, or none, behaves as before.
-- `Intent.Stop` means "end driving mode", from "stop driving mode", "I'm home" and similar. A bare "stop" is
+- `Intent.Stop` means "end driving mode", from "stop driving mode", "goodbye Pitcrew" and similar. A bare "stop" is
   never `Stop`: with music playing it pauses, otherwise it falls through. Pressing Talk interrupts speech.
 - `Confirmation.parse(text, verb = "send")` reads a yes or no. `YES` needs a clear affirmative and nothing
   but polite words ("yes please send it"), `NO` is any clear negative including "don't send it", and
