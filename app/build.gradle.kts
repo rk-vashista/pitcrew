@@ -105,8 +105,8 @@ android {
         applicationId = "dev.pitcrew.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.0-beta.2"
+        versionCode = 3
+        versionName = "0.1.0-beta.3"
 
         ndk {
             abiFilters += "arm64-v8a"
