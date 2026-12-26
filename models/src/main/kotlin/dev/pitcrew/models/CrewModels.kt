@@ -8,7 +8,7 @@ package dev.pitcrew.models
  * entry up by this id. Deleting that model from the Crew screen therefore also turns the wake phrase off.
  */
 public object CrewModels {
-    /** Parakeet TDT 0.6B v2: the most accurate listener, 661 MB, about 0.45 s for a 4 s command on a Pixel 9a. */
+    /** Parakeet TDT 0.6B v2: the most accurate listener, 482 MB, about 0.45 s for a 4 s command on a Pixel 9a. */
     public const val PARAKEET: String = "parakeet-tdt-0.6b-v2-int8"
 
     /** The fast listener, which also hears the wake phrase. */

@@ -121,8 +121,9 @@ recording, not that the room was quiet.
    chunked inside the runtime. With `bpe.vocab` beside it, Parakeet decodes with beam search and favours the
    command words (`Hotwords`), otherwise greedily. New downloads carry the file; an install that predates it gets
    one made on the phone from its `tokens.txt` (`BpeVocab`, byte for byte the published file), so nothing is
-   downloaded again. The download is five files from one Hugging Face commit, each with its own SHA-256, because
-   the sherpa-onnx release archive was replaced under the same URL.
+   downloaded again. The download is the sherpa-onnx release archive, pinned by size and SHA-256. That asset is not
+   immutable: it has been replaced under the same URL once, after which new installs fail the checksum until the pin
+   is updated.
 3. **Route.** `IntentRouter` maps the text to an `Intent`. Rules handle the common commands (play,
    pause, next, read messages, answer, reject, time, stop, repeat, help) without any model. No model has a say
    in which action runs: an utterance that matches no rule becomes `FreeForm`. State is `Thinking`.

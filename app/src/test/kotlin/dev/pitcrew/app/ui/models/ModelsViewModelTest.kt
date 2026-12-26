@@ -77,14 +77,14 @@ class ModelsViewModelTest {
         runCurrent()
         val downloading = viewModel.uiState.value.item(PARAKEET).status as ModelStatus.Downloading
         assertEquals("15%", downloading.percent)
-        assertEquals("99 / 661 MB", downloading.bytes)
+        assertEquals("72 / 482 MB", downloading.bytes)
 
         finishDownloads()
         val state = viewModel.uiState.value
         assertEquals(ModelStatus.Installed, state.item(PARAKEET).status)
         assertFalse(state.item(PARAKEET).isDefault)
         assertEquals(2, state.slot(ModelSlot.LISTENER).installed.size)
-        assertEquals("772 MB", state.slot(ModelSlot.LISTENER).usedStorage)
+        assertEquals("593 MB", state.slot(ModelSlot.LISTENER).usedStorage)
     }
 
     @Test
