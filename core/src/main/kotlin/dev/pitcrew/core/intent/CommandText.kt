@@ -15,7 +15,8 @@ public object CommandText {
     private fun phrasePattern(wakePhrase: String?): Regex? {
         val words = wakePhrase?.lowercase()?.split(Regex("""[^a-z0-9']+"""))?.filter { it.isNotEmpty() }.orEmpty()
         if (words.isEmpty()) return null
-        val body = words.joinToString("""[\s,.!?-]*""") { Regex.escape(it) }
+        // A speech model writes "ok" and "okay" for the same sound: "Ok Buddy" is heard as "Okay, buddy".
+        val body = words.joinToString("""[\s,.!?-]*""") { if (it == "ok" || it == "okay") "(?:ok|okay)" else Regex.escape(it) }
         return Regex("""^(?:(?:hey|hi|ok|okay)\W+)?$body\b[\s,.!?:;-]*""", RegexOption.IGNORE_CASE)
     }
 

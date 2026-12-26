@@ -50,4 +50,10 @@ class CommandTextTest {
         assertEquals("tell him we will be late", CommandText.strip("tell him we will be late"))
         assertEquals("play okay google by someone", CommandText.strip("play okay google by someone"))
     }
+
+    @Test
+    fun `ok and okay in the wake phrase are the same word`() {
+        assertEquals("pause", CommandText.strip("Okay, buddy, pause", "Ok Buddy"))
+        assertEquals("pause", CommandText.strip("OK buddy pause", "Okay Buddy"))
+    }
 }
