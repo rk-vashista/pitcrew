@@ -237,6 +237,7 @@
     <string name="cd_collapse">Hide</string>
     <string name="slot_on_duty">On duty: %1$s</string>
     <string name="slot_nobody">Nobody on duty. Download one below.</string>
+    <string name="slot_nobody_thinker">Nobody on duty. Commands work without one.</string>
     <string name="cd_show_details">Show details for %1$s</string>
     <string name="languages_any">Any language</string>
     <string name="languages_more">%1$s and %2$d more</string>

@@ -224,7 +224,8 @@ private fun SlotHeader(slot: SlotUi, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = slot.onDuty?.let { stringResource(R.string.slot_on_duty, it) } ?: stringResource(R.string.slot_nobody),
+                text = slot.onDuty?.let { stringResource(R.string.slot_on_duty, it) }
+                    ?: stringResource(if (slot.slot == ModelSlot.THINKER) R.string.slot_nobody_thinker else R.string.slot_nobody),
                 style = MaterialTheme.typography.labelLarge,
                 // An empty thinker slot is a choice, not a fault.
                 color = when {
