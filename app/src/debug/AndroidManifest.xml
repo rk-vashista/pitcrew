@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+          Compose's preview and test libraries (debugImplementation only) export these two activities without a
+          permission. Keep them to the adb shell, which Android Studio and adb use, and to Pitcrew itself.
+        -->
+        <activity
+            android:name="androidx.compose.ui.tooling.PreviewActivity"
+            android:permission="android.permission.DUMP" />
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

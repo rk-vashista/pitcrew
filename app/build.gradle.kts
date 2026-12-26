@@ -1,4 +1,7 @@
+import com.android.build.api.artifact.SingleArtifact
+import javax.xml.parsers.DocumentBuilderFactory
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.w3c.dom.Element
 
 /** Copies the repository's THIRD_PARTY_NOTICES.md into the app's assets, so the Licences screen shows the real file. */
 abstract class CopyNotices : DefaultTask() {
@@ -13,6 +16,61 @@ abstract class CopyNotices : DefaultTask() {
         val target = outputDir.get().asFile
         target.mkdirs()
         notices.get().asFile.copyTo(File(target, "THIRD_PARTY_NOTICES.md"), overwrite = true)
+    }
+}
+
+/**
+ * Checks the merged manifests of both variants, after every library has been merged in:
+ * - every exported component that only the debug build has requires android.permission.DUMP;
+ * - nothing declared in a debug source set reaches the release manifest;
+ * - in release, every exported component other than the launcher activity requires a permission.
+ */
+abstract class CheckExportedComponents : DefaultTask() {
+    @get:InputFile
+    abstract val debugManifest: RegularFileProperty
+
+    @get:InputFile
+    abstract val releaseManifest: RegularFileProperty
+
+    @get:InputFiles
+    abstract val debugSourceManifests: ConfigurableFileCollection
+
+    private class Component(val name: String, val exported: Boolean, val permission: String)
+
+    private fun components(file: File): List<Component> {
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val document = factory.newDocumentBuilder().parse(file)
+        val android = "http://schemas.android.com/apk/res/android"
+        return listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { tag ->
+            val nodes = document.getElementsByTagName(tag)
+            (0 until nodes.length).map { i ->
+                val element = nodes.item(i) as Element
+                Component(
+                    element.getAttributeNS(android, "name"),
+                    element.getAttributeNS(android, "exported") == "true",
+                    element.getAttributeNS(android, "permission"),
+                )
+            }
+        }
+    }
+
+    @TaskAction
+    fun check() {
+        val debug = components(debugManifest.get().asFile)
+        val release = components(releaseManifest.get().asFile)
+        val releaseNames = release.map { it.name }.toSet()
+        val declaredForDebug = debugSourceManifests.files.flatMap { components(it) }.map { it.name }.toSet()
+        val debugOnly = debug.filter { it.name !in releaseNames }
+
+        val problems = mutableListOf<String>()
+        if (declaredForDebug.isEmpty() || debugOnly.isEmpty()) problems += "found no debug components, so nothing was checked"
+        debugOnly.filter { it.exported && it.permission != "android.permission.DUMP" }
+            .forEach { problems += "debug: ${it.name} is exported without android.permission.DUMP" }
+        release.filter { it.name in declaredForDebug || ".debug." in it.name }
+            .forEach { problems += "release: contains the debug component ${it.name}" }
+        release.filter { it.exported && it.permission.isEmpty() && it.name != "dev.pitcrew.app.MainActivity" }
+            .forEach { problems += "release: ${it.name} is exported without a permission" }
+        if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
     }
 }
 
@@ -89,11 +147,26 @@ val copyNotices = tasks.register<CopyNotices>("copyNotices") {
     outputDir.set(layout.buildDirectory.dir("generated/notices"))
 }
 
+val checkExportedComponents = tasks.register<CheckExportedComponents>("checkExportedComponents") {
+    group = "verification"
+    description = "Checks which components the debug and release manifests export."
+    debugSourceManifests.from(
+        rootProject.layout.projectDirectory.asFileTree.matching { include("*/src/debug/AndroidManifest.xml") },
+    )
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(copyNotices, CopyNotices::outputDir)
+        val manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
+        when (variant.name) {
+            "debug" -> checkExportedComponents.configure { debugManifest.set(manifest) }
+            "release" -> checkExportedComponents.configure { releaseManifest.set(manifest) }
+        }
     }
 }
+
+tasks.matching { it.name == "test" || it.name == "check" }.configureEach { dependsOn(checkExportedComponents) }
 
 kotlin {
     compilerOptions {
