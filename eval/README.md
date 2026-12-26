@@ -32,8 +32,8 @@ $E wake --audio $PITCREW_EVAL_WORK/audio --split held --kws a=$PITCREW_EVAL_WORK
 ```
 
 The language-model comparisons need `llama-server` built from `runtime-llama/src/main/cpp/llama.cpp`, one per model:
-`llama-server -m MODEL.gguf -c 4096 --port 8081 -np 1`, then `$E commands --fg http://localhost:8081` (FunctionGemma),
-`--gemma URL` (Gemma 3 1B). The classifiers are `--bank eval/commands/bank.tsv --ngram 0.55/0.1` and, after
+`llama-server -m MODEL.gguf -c 4096 --port 8081 -np 1`, then `$E commands --gemma URL` (Gemma 3 1B). `--fg URL` runs
+the retired FunctionGemma router, which the app no longer uses, to repeat the historical comparison below. The classifiers are `--bank eval/commands/bank.tsv --ngram 0.55/0.1` and, after
 `eval dump` and `model2vec_answers.py`, `--clf m2v=FILE:0.8:0.05`.
 
 ## The sets

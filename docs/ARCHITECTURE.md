@@ -24,7 +24,7 @@ the language model and the voice all run locally, and the only network use is do
 | `core` | pure JVM | coroutines | done | Contracts, plus `RulesIntentRouter`, `CompositeIntentRouter`, `Confirmation` and the wake phrase rules (`WakePhrase`, `WakeMatcher`, `WakePhraseTester`): `Transcriber`, `Reasoner`, `Speaker`, `ModelSlot`, and the assistant, intent and tool contracts in `dev.pitcrew.core.assistant`, `.intent` and `.tools`. No Android. |
 | `models` | Android library | `core` | done | Manifest, resumable SHA-256-verified downloads (WorkManager), repository of installed models, per-model locks. |
 | `runtime-sherpa` | Android library | `core` | done | `SherpaTranscriber` (Parakeet and other NeMo transducers, Moonshine v2, Whisper, Moonshine v1), `SherpaVad` (Silero), `WakeListener` (the wake phrase), `UtteranceCapture` and `MicRecorder`, `SherpaSpeaker` (Piper) and `SystemSpeaker` fallback, and `SharedMic` (one microphone for everything), on sherpa-onnx 2.0.4. |
-| `runtime-llama` | Android library, C++ | `core` | done | `LlamaReasoner` on llama.cpp over JNI, plus the FunctionGemma prompt builder. |
+| `runtime-llama` | Android library, C++ | `core` | done | `LlamaReasoner` on llama.cpp over JNI. It also holds the prompt builder for the retired FunctionGemma router, used only by the evaluation harness. |
 | `tools` | Android library | `core` | done, device checks pending | `PitcrewNotificationListener`, `AnnouncePolicy` and `ConversationTracker` (which messages are announced, and which are new), `MessagesTool` (inline reply through `RemoteInput`), `MediaTool` (active media sessions), `CallTool` (`TelephonyCallback`, `TelecomManager`), `ToolAvailability`, and `createToolbox(context)`. Debug builds add a fake-message receiver. |
 | `driving` | Android library | `core`, `models`, `runtime-sherpa`, `runtime-llama` | done, device checks pending | `DrivingAssistantSession` (state machine, confirmation, follow-ups), `ThinkerChatter`, `DrivingService`, the tile, the car receiver, the headset button and `drivingController(...)`. Receives the tools as a `Toolbox`. |
 | `app` | Android application | everything above | done, device checks pending | Onboarding, Drive, Crew, Benchmark, Settings, About, Privacy and Licences (see `DESIGN.md`). `AppContainer` is built in `PitcrewApplication.onCreate`, which creates the driving controller before any activity, tile or receiver runs. |
@@ -377,6 +377,9 @@ needs notification access; `TelephonyCallback` only says the phone is ringing.
 
 ### Not measured yet
 
+On a Pixel 9a, waking by voice and controlling music have been confirmed in one short session. Real phone calls and
+use in a car have not been confirmed on the current build. The rest of this section was written earlier.
+
 The phone was not attached while the driving phase was built, so these are written and compile but have not
 run: the wake listener's latency, CPU and false wakes on the phone (`WakeListenerBenchTest` measures them), and its recall on the
 user's own voice and accent; the voice-loop latency; the cost of the wake
@@ -386,7 +389,7 @@ list the commands.
 
 ## Diagnostics and evaluation recordings (debug builds only)
 
-None of this exists in a release build, and none of it is logged or uploaded.
+None of this exists in a release build. The recordings stay on the phone and are not uploaded.
 
 - **Recording view.** `AudioRecordingDiagnostics` registers an `AudioRecordingCallback` for the whole session and reads
   `activeRecordingConfigurations` where a capture begins and ends. It logs (tag `PitcrewMic`) how many recordings are active
