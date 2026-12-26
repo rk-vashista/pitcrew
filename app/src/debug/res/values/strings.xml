@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A debug build keeps recordings for diagnosis, so the Privacy page must not say otherwise. -->
+<resources>
+    <string name="privacy_mic_body">The microphone opens only while a driving session is running, and a notification says so. Audio is processed on the phone. This is a debug build: it saves what you said, as audio and text, on this phone.</string>
+    <string name="privacy_stored_body">Your settings, the models you downloaded and benchmark timings. This is a debug build, so also your recent utterances (audio and transcripts) and a developer log, in the app\'s folder on this phone.</string>
+</resources>
