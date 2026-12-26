@@ -25,6 +25,27 @@ endif()
 # (libllama, libggml*, one libggml-cpu-* per variant) gets the flag, not only the bridge.
 add_link_options(-Wl,-z,max-page-size=16384)
 
+# Keep the build machine's directories out of the libraries: __FILE__ in ggml's and llama.cpp's asserts and
+# logs would otherwise carry them, user name included. Also before add_subdirectory, so it covers every library.
+# Where two prefixes match, clang takes the one given last, so they go from general to specific.
+get_filename_component(PITCREW_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
+get_filename_component(PITCREW_SDK_DIR "${ANDROID_NDK}/../.." ABSOLUTE)
+foreach(mapping
+        "$ENV{HOME}=/userdir"
+        "${PITCREW_SDK_DIR}=/sdk"
+        "${ANDROID_NDK}=/ndk"
+        "${PITCREW_REPO_DIR}=/pitcrew"
+        "${CMAKE_CURRENT_LIST_DIR}/llama.cpp=/llama.cpp")
+    # An unset HOME would give "=/userdir", which matches every path.
+    if(NOT mapping MATCHES "^=")
+        add_compile_options("-ffile-prefix-map=${mapping}")
+    endif()
+endforeach()
+
+# The prefix maps do not reach the source locations clang writes into OpenMP's runtime strings. Those are filled
+# in only when debug information is on, which the NDK toolchain turns on and the APK strips out again.
+add_compile_options(-g0)
+
 # Only the runtime libraries are wanted: no tests, examples, tools, server or `common`.
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON   OFF CACHE BOOL "" FORCE)
